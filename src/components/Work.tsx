@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   askKnowledge, createSkill, exportRun, hookMatrix, injectSchema, listSchedules, listSkills,
-  marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, runSkill, runTask, scheduleTask, threadDna, verifyPlacement,
-  type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type Skill, type BriefingRun,
+  intentMirror, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, prospectAutopsy, runSkill, runTask, scheduleTask, shipGate, threadDna, verifyPlacement,
+  type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type BriefingRun,
 } from "../lib/api";
 
 /* ---------- Goal Autopilot: goal in, finished work out ---------- */
@@ -308,6 +308,46 @@ export function BusinessPanel() {
           <b>{proof.verdict}</b> · Page status {proof.pageStatus} · Link mila: {proof.exactLinkFound || proof.domainLinkFound ? "Haan" : "Nahi"} · Dofollow: {proof.dofollow ? "Haan" : "Nahi"}{proof.sponsoredLabel ? " · Sponsored label hai" : ""}
         </div>
       )}
+    </div>
+  );
+}
+
+/* ---------- Quality Gate: Ship Gate, Intent Mirror, Prospect Autopsy, Link Warranty ---------- */
+export function QualityPanel() {
+  const [article, setArticle] = useState("");
+  const [banned, setBanned] = useState("");
+  const [gate, setGate] = useState<{ pass: boolean; checks: ShipCheck[] } | null>(null);
+  const [urdu, setUrdu] = useState("");
+  const [mirror, setMirror] = useState("");
+  const [domain, setDomain] = useState("");
+  const [verdict, setVerdict] = useState("");
+  const [busy, setBusy] = useState(false);
+  const inputStyle = { border: "1px solid var(--border)", borderRadius: 12, padding: "9px 11px", background: "var(--card)", color: "var(--text)" } as const;
+  return (
+    <div className="canvas">
+      <div className="section-title">Quality Gate — bhejne se pehle check</div>
+      <div className="muted">Ship Gate: article client ko bhejne se pehle banned words, links, anchor risk aur editor tone check. Intent Mirror: Roman Urdu mein bolo, work order + confirmation milegi. Prospect Autopsy: domain do, Buy/Skip/Negotiate verdict saboot ke saath.</div>
+      <textarea value={article} onChange={(e) => setArticle(e.target.value)} placeholder="Article yahan paste karo…" rows={3} style={{ width: "100%", marginTop: 10, ...inputStyle }} />
+      <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <input value={banned} onChange={(e) => setBanned(e.target.value)} placeholder="Banned words (comma se)" style={{ flex: 1, minWidth: 160, ...inputStyle }} />
+        <button className="btn grad" disabled={busy} onClick={async () => { setBusy(true); setGate(await shipGate(article, banned)); setBusy(false); }}>Ship Gate chalao</button>
+      </div>
+      {gate && (
+        <div className="card" style={{ marginTop: 8 }}>
+          <b>{gate.pass ? "✅ PASS — bhej sakte hain" : "⛔ FAIL — pehle theek karo"}</b>
+          {gate.checks.map((c) => <div key={c.name} className="muted" style={{ marginTop: 4 }}>{c.pass ? "✓" : "✗"} {c.name}: {c.detail}</div>)}
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+        <input value={urdu} onChange={(e) => setUrdu(e.target.value)} placeholder="Roman Urdu mein bolo: client ko bolo 3 posts agle hafte tak…" style={{ flex: 1, minWidth: 200, ...inputStyle }} />
+        <button className="btn" disabled={busy} onClick={async () => { setBusy(true); setMirror(await intentMirror(urdu)); setBusy(false); }}>Intent Mirror</button>
+      </div>
+      {mirror && <pre className="card" style={{ marginTop: 8, whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.5 }}>{mirror}</pre>}
+      <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+        <input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="Domain: example.com" style={{ flex: 1, minWidth: 180, ...inputStyle }} />
+        <button className="btn grad" disabled={busy} onClick={async () => { setBusy(true); setVerdict(await prospectAutopsy(domain)); setBusy(false); }}>Prospect Autopsy</button>
+      </div>
+      {verdict && <pre className="card" style={{ marginTop: 8, whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.5 }}>{verdict}</pre>}
     </div>
   );
 }

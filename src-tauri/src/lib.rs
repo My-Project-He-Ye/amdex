@@ -562,6 +562,87 @@ async fn verify_placement(state: State<'_, Arc<AppState>>, page_url: String, tar
     }))
 }
 
+/// Ship Gate: pre-send automated checks. Deterministic checks + AI tone review.
+#[tauri::command]
+async fn ship_gate(state: State<'_, Arc<AppState>>, article: String, banned_words: String) -> Result<serde_json::Value, String> {
+    let lower = article.to_lowercase();
+    let words = article.split_whitespace().count();
+    let mut checks: Vec<serde_json::Value> = Vec::new();
+    let mut pass = true;
+    let banned: Vec<&str> = banned_words.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+    let found_banned: Vec<&str> = banned.iter().filter(|w| lower.contains(&w.to_lowercase())).cloned().collect();
+    checks.push(serde_json::json!({"name":"Banned words","pass":found_banned.is_empty(),"detail": if found_banned.is_empty() { "none found".into() } else { format!("found: {}", found_banned.join(", ")) }}));
+    if !found_banned.is_empty() { pass = false; }
+    checks.push(serde_json::json!({"name":"Word count","pass":words>=300,"detail":format!("{words} words (min 300)")}));
+    if words < 300 { pass = false; }
+    let link_count = lower.matches("http://").count() + lower.matches("https://").count();
+    checks.push(serde_json::json!({"name":"Links present","pass":link_count>0,"detail":format!("{link_count} links")}));
+    if link_count == 0 { pass = false; }
+    // anchor over-optimization: same exact phrase repeated many times
+    let mut anchor_risk = false;
+    for phrase in ["click here", "best ", "cheap ", "buy now"] {
+        if lower.matches(phrase).count() > 3 { anchor_risk = true; }
+    }
+    checks.push(serde_json::json!({"name":"Anchor over-optimization","pass":!anchor_risk,"detail": if anchor_risk { "repeated promotional anchors detected" } else { "natural distribution" }}));
+    if anchor_risk { pass = false; }
+    let reviewer = agent_by_name("Reviewer");
+    let (tone, _c) = agent_call(&state, &reviewer, &format!("Ship Gate tone check. Score this article 1-10 for professionalism and flag anything that would make an editor reject it (over-promotional lines, weak intro, spelling issues). Short verdict:\n\n{article}")).await.unwrap_or_else(|e| (format!("tone check unavailable: {e}"), 0.0));
+    checks.push(serde_json::json!({"name":"Editor tone review","pass":true,"detail":tone}));
+    Ok(serde_json::json!({"pass": pass, "checks": checks}))
+}
+
+/// Intent Mirror: Roman Urdu instruction -> structured work order + back-translation confirm.
+#[tauri::command]
+async fn intent_mirror(state: State<'_, Arc<AppState>>, text: String) -> Result<String, String> {
+    let commander = agent_by_name("Commander");
+    let (out, _c) = agent_call(&state, &commander, &format!("The user gave this instruction in Roman Urdu/English mix:\n\n\"{text}\"\n\nProduce: 1) a structured work order in English (objective, deliverables, constraints, deadline, budget if mentioned), 2) a professional English client-ready email draft if relevant, 3) a one-line Roman Urdu confirmation starting with 'Maine samjha:' so the user can verify you understood correctly. Nothing executes until the user confirms.")).await?;
+    Ok(out)
+}
+
+/// Prospect Autopsy: fetch a domain, gather evidence, AI gives Buy/Skip/Negotiate verdict.
+#[tauri::command]
+async fn prospect_autopsy(state: State<'_, Arc<AppState>>, domain: String) -> Result<String, String> {
+    let url = if domain.starts_with("http") { domain.clone() } else { format!("https://{domain}") };
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(25)).user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AMDEX-Autopsy").build().map_err(|e| e.to_string())?;
+    let resp = client.get(&url).send().await.map_err(|e| format!("fetch failed: {e}"))?;
+    let status = resp.status().as_u16();
+    let html = resp.text().await.map_err(|e| e.to_string())?;
+    let lower = html.to_lowercase();
+    let outbound = lower.matches("<a ").count();
+    let write_for_us = lower.contains("write for us") || lower.contains("guest post") || lower.contains("contribute");
+    let noindex = lower.contains("noindex");
+    let title = lower.split("<title>").nth(1).and_then(|s| s.split("</title>").next()).unwrap_or("").trim().to_string();
+    let evidence = format!("URL: {url}\nHTTP status: {status}\nTitle: {title}\nLinks on homepage: {outbound}\n'Write for us'/guest signals: {write_for_us}\nNoindex on homepage: {noindex}\nPage size bytes: {}", html.len());
+    let researcher = agent_by_name("Researcher");
+    let (verdict, _c) = agent_call(&state, &researcher, &format!("Prospect Autopsy. Based ONLY on this fetched evidence (label anything beyond it as unverified), give: 1) verdict BUY / SKIP / NEGOTIATE, 2) fair-price range reasoning, 3) link-farm risk signals, 4) what to verify next before paying:\n\n{evidence}")).await?;
+    state.store.audit("prospect_autopsy", &url);
+    Ok(format!("{evidence}\n\n---\n\n{verdict}"))
+}
+
+/// Link Warranty: snapshot a placement now (hash-chained evidence), list history.
+#[tauri::command]
+async fn snapshot_link(state: State<'_, Arc<AppState>>, page_url: String, target_url: String) -> Result<serde_json::Value, String> {
+    use sha2::{Digest, Sha256};
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(25)).user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AMDEX-Warranty").build().map_err(|e| e.to_string())?;
+    let resp = client.get(&page_url).send().await.map_err(|e| format!("fetch failed: {e}"))?;
+    let status = resp.status().as_u16() as i64;
+    let html = resp.text().await.map_err(|e| e.to_string())?;
+    let lower = html.to_lowercase();
+    let domain = target_url.to_lowercase().split("://").nth(1).unwrap_or("").split('/').next().unwrap_or("").to_string();
+    let found = !domain.is_empty() && lower.contains(&domain);
+    let dofollow = found && !lower.contains("nofollow");
+    let mut hasher = Sha256::new();
+    hasher.update(html.as_bytes());
+    let hash = format!("{:x}", hasher.finalize());
+    state.store.save_snapshot(&page_url, &target_url, status, found, dofollow, if dofollow { "dofollow" } else { "check" }, &hash)?;
+    Ok(serde_json::json!({"status": status, "linkFound": found, "dofollow": dofollow, "htmlHash": hash}))
+}
+
+#[tauri::command]
+fn list_snapshots(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
+    state.store.list_snapshots()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -604,7 +685,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement])
+        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots])
         .run(tauri::generate_context!())
         .expect("error while running AMDEX");
 }

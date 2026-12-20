@@ -52,6 +52,13 @@ const MIGRATIONS: &[&str] = &[
       id TEXT PRIMARY KEY, goal TEXT NOT NULL, mode TEXT NOT NULL, run_at TEXT NOT NULL,
       budget_usd REAL NOT NULL DEFAULT 1.0, last_run_day TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
     "#,
+    // v4 — Link Warranty snapshots
+    r#"
+    CREATE TABLE IF NOT EXISTS link_snapshots(
+      id TEXT PRIMARY KEY, page_url TEXT NOT NULL, target_url TEXT NOT NULL, status INTEGER NOT NULL,
+      link_found INTEGER NOT NULL, dofollow INTEGER NOT NULL, rels TEXT NOT NULL, html_hash TEXT NOT NULL,
+      created_at INTEGER NOT NULL);
+    "#,
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -368,6 +375,34 @@ impl Store {
         let rows = stmt
             .query_map(params![limit], |r| {
                 Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "goal": r.get::<_, String>(1)?, "mode": r.get::<_, String>(2)?, "status": r.get::<_, String>(3)?, "costUsd": r.get::<_, f64>(4)?, "createdAt": r.get::<_, i64>(5)?}))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(out)
+    }
+
+    pub fn save_snapshot(&self, page: &str, target: &str, status: i64, found: bool, dofollow: bool, rels: &str, hash: &str) -> Result<String, String> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute(
+            "INSERT INTO link_snapshots(id,page_url,target_url,status,link_found,dofollow,rels,html_hash,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            params![id, page, target, status, found as i64, dofollow as i64, rels, hash, now_secs()],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    pub fn list_snapshots(&self) -> Result<Vec<serde_json::Value>, String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        let mut stmt = conn
+            .prepare("SELECT page_url,target_url,status,link_found,dofollow,rels,created_at FROM link_snapshots ORDER BY created_at DESC LIMIT 50")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(serde_json::json!({"pageUrl": r.get::<_, String>(0)?, "targetUrl": r.get::<_, String>(1)?, "status": r.get::<_, i64>(2)?, "linkFound": r.get::<_, i64>(3)? != 0, "dofollow": r.get::<_, i64>(4)? != 0, "rels": r.get::<_, String>(5)?, "createdAt": r.get::<_, i64>(6)?}))
             })
             .map_err(|e| e.to_string())?;
         let mut out = Vec::new();

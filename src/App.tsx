@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getDashboard, listNotes, sendChat } from "./lib/api";
 import { AgentDna, Constellation, NightShift, TimeTravel } from "./components/Signature";
 import { AmbientOrb, Arena, DreamLab, MeetingRoom, MoneyRadar, RealityMirror } from "./components/Wave2";
-import { AutopilotPanel, BusinessPanel, KnowledgePanel, MirrorPanel, NightShiftPanel, SeoToolsPanel, SkillPanel } from "./components/Work";
+import { AutopilotPanel, BusinessPanel, KnowledgePanel, MirrorPanel, NightShiftPanel, QualityPanel, SeoToolsPanel, SkillPanel } from "./components/Work";
 import type { Agent, ChatMessage, DashboardState, Note } from "./lib/types";
 
 const NAV = [
@@ -165,6 +165,7 @@ export default function App() {
               <h1>Integrations</h1>
               <div className="sub">Skills aur safe file work — yahan asal kaam hota hai.</div>
               <BusinessPanel />
+              <QualityPanel />
               <SkillPanel />
               <SeoToolsPanel />
               <MirrorPanel />

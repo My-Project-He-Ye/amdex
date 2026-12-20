@@ -152,6 +152,21 @@ export async function verifyPlacement(pageUrl: string, targetUrl: string): Promi
   catch { return { pageStatus: 0, pageReachable: false, exactLinkFound: false, domainLinkFound: false, linkRels: [], dofollow: false, sponsoredLabel: false, verdict: "Demo — desktop app fetches the live page and checks the link." }; }
 }
 
+export interface ShipCheck { name: string; pass: boolean; detail: string }
+export async function shipGate(article: string, bannedWords: string): Promise<{ pass: boolean; checks: ShipCheck[] }> {
+  try { return await invoke("ship_gate", { article, bannedWords }); }
+  catch { return { pass: false, checks: [{ name: "Demo", pass: false, detail: "Desktop app runs real checks." }] }; }
+}
+export async function intentMirror(text: string): Promise<string> {
+  try { return await invoke<string>("intent_mirror", { text }); } catch { return "Maine samjha: (demo) desktop app Roman Urdu ko work order mein badalta hai."; }
+}
+export async function prospectAutopsy(domain: string): Promise<string> {
+  try { return await invoke<string>("prospect_autopsy", { domain }); } catch { return "Demo verdict — desktop app fetches the site and gives Buy/Skip/Negotiate."; }
+}
+export async function snapshotLink(pageUrl: string, targetUrl: string): Promise<{ status: number; linkFound: boolean; dofollow: boolean; htmlHash: string }> {
+  try { return await invoke("snapshot_link", { pageUrl, targetUrl }); } catch { return { status: 0, linkFound: false, dofollow: false, htmlHash: "demo" }; }
+}
+
 export async function saveProviderKey(providerId: string, apiKey: string): Promise<void> {
   // Keys go to the OS credential store via the Rust backend; never persisted in the frontend.
   await invoke("save_provider_key", { providerId, apiKey });
