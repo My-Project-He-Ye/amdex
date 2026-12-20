@@ -2,6 +2,13 @@ import { english } from "./locales/en";
 import { urdu } from "./locales/ur";
 import { arabic } from "./locales/ar";
 import { hindi } from "./locales/hi";
+import { spanish } from "./locales/es";
+import { french } from "./locales/fr";
+import { german } from "./locales/de";
+import { turkish } from "./locales/tr";
+import { indonesian } from "./locales/id";
+import { portuguese } from "./locales/pt";
+import { russian } from "./locales/ru";
 
 export type AppLanguage = "zh-CN" | "en" | "ur" | "ar" | "hi" | "es" | "fr" | "de" | "tr" | "id" | "pt" | "ru";
 
@@ -12,6 +19,13 @@ const LOCALE_MAPS: Partial<Record<AppLanguage, Readonly<Record<string, string>>>
   ur: urdu,
   ar: arabic,
   hi: hindi,
+  es: spanish,
+  fr: french,
+  de: german,
+  tr: turkish,
+  id: indonesian,
+  pt: portuguese,
+  ru: russian,
 };
 const RTL_LANGUAGES = new Set<AppLanguage>(["ur", "ar"]);
 function applyDirection(): void {
