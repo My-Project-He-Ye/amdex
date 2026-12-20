@@ -3906,7 +3906,11 @@ mod tests {
     let (store, _) = migrate_from_value(raw).expect("migrate topics/templates/webdav");
     assert_eq!(store.cue_direct_chats[0].active_topic_id.as_deref(), Some("t-cur"));
     assert_eq!(store.cue_direct_chats[0].archived_topics.len(), 1);
-    assert_eq!(store.prompt_templates.len(), 1);
+    // AMDEX: stored templates are kept and missing built-in packs are merged in.
+    assert_eq!(
+      store.prompt_templates.len(),
+      1 + default_prompt_templates().len()
+    );
     assert_eq!(store.prompt_templates[0].shortcut, "tldr");
     assert!(store.settings.webdav.auto_sync_enabled);
     assert!(!store.settings.webdav.auto_pull_on_startup);
