@@ -12,36 +12,6 @@ pub struct TelegramStatus {
   pub connected: bool,
   pub bot_username: String,
   pub last_error: String,
-  /// AMDEX Location & IP Changer: report the public IP + location (direct or via helper proxy).
-  pub async fn ip_info(self: &Arc<Self>, via_proxy: bool) -> Result<String, String> {
-    let proxy = if via_proxy {
-      let locked = self.inner.lock().await;
-      let p = locked.store.settings.helper_proxy_url.trim().to_string();
-      if p.is_empty() { None } else { Some(p) }
-    } else {
-      None
-    };
-    let client = tg_client(proxy.as_deref())?;
-    let resp = client
-      .get("https://ipapi.co/json/")
-      .send()
-      .await
-      .map_err(|e| format!("IP check failed: {e}"))?;
-    if !resp.status().is_success() {
-      return Err(format!("IP check failed (HTTP {})", resp.status().as_u16()));
-    }
-    let v: serde_json::Value = resp.json().await.map_err(|e| format!("IP parse failed: {e}"))?;
-    let ip = v.get("ip").and_then(|x| x.as_str()).unwrap_or("?");
-    let country = v.get("country_name").and_then(|x| x.as_str()).unwrap_or("?");
-    let code = v.get("country_code").and_then(|x| x.as_str()).unwrap_or("");
-    let city = v.get("city").and_then(|x| x.as_str()).unwrap_or("?");
-    let org = v.get("org").and_then(|x| x.as_str()).unwrap_or("");
-    let route = if via_proxy && proxy.is_some() { "via proxy" } else { "direct" };
-    Ok(format!("{ip} · {city}, {country} ({code}) · {org} · {route}"))
-  }
-
-}
-
 fn tg_client(proxy_url: &str) -> Result<reqwest::Client, String> {
   let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(40));
   let clean = proxy_url.trim();
@@ -118,6 +88,36 @@ impl SessionManager {
       if proxy_url.trim().is_empty() { " — direct" } else { " — via proxy" }
     ))
   }
+
+  /// AMDEX Location & IP Changer: report the public IP + location (direct or via helper proxy).
+  pub async fn ip_info(self: &Arc<Self>, via_proxy: bool) -> Result<String, String> {
+    let proxy = if via_proxy {
+      let locked = self.inner.lock().await;
+      let p = locked.store.settings.helper_proxy_url.trim().to_string();
+      if p.is_empty() { None } else { Some(p) }
+    } else {
+      None
+    };
+    let client = tg_client(proxy.as_deref())?;
+    let resp = client
+      .get("https://ipapi.co/json/")
+      .send()
+      .await
+      .map_err(|e| format!("IP check failed: {e}"))?;
+    if !resp.status().is_success() {
+      return Err(format!("IP check failed (HTTP {})", resp.status().as_u16()));
+    }
+    let v: serde_json::Value = resp.json().await.map_err(|e| format!("IP parse failed: {e}"))?;
+    let ip = v.get("ip").and_then(|x| x.as_str()).unwrap_or("?");
+    let country = v.get("country_name").and_then(|x| x.as_str()).unwrap_or("?");
+    let code = v.get("country_code").and_then(|x| x.as_str()).unwrap_or("");
+    let city = v.get("city").and_then(|x| x.as_str()).unwrap_or("?");
+    let org = v.get("org").and_then(|x| x.as_str()).unwrap_or("");
+    let route = if via_proxy && proxy.is_some() { "via proxy" } else { "direct" };
+    Ok(format!("{ip} · {city}, {country} ({code}) · {org} · {route}"))
+  }
+
+}
 
   pub async fn telegram_status(&self) -> TelegramStatus {
     let (token, proxy) = {
