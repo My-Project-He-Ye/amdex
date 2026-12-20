@@ -3909,7 +3909,7 @@ mod tests {
     // AMDEX: stored templates are kept and missing built-in packs are merged in.
     assert_eq!(
       store.prompt_templates.len(),
-      1 + default_prompt_templates().len()
+      1 + super::default_prompt_templates().len()
     );
     assert_eq!(store.prompt_templates[0].shortcut, "tldr");
     assert!(store.settings.webdav.auto_sync_enabled);
