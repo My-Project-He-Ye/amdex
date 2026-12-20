@@ -1565,7 +1565,7 @@ async fn check_accounts_proxy_health(
   provider_id: String,
 ) -> Result<Vec<session_manager::AccountProxyHealthResult>, String> {
   if webview.label() != "manager" {
-    return Err("仅账号管理页可以检测代理延迟".to_string());
+    return Err("Only the account manager page can test proxy latency".to_string());
   }
   mgr.check_accounts_proxy_health(&provider_id).await
 }

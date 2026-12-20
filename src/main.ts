@@ -9017,6 +9017,22 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           </div>
         </div>
 
+        <div class="settings-section-title">${tHtml("Location &amp; IP Changer")}</div>
+        <div class="modal-hint">Pick a country — your IP changes to that country, and every AMDEX account (ChatGPT, Telegram, WhatsApp…) uses it. The exit IP in the Add-account test will then show that country. Only trusted routes: random free proxies can steal logins, never use them.</div>
+        <div class="setting-row"><span class="setting-label">Your current IP</span><span id="modal-ip-current" style="font-weight:700">Checking…</span></div>
+        <div class="setting-row"><span class="setting-label">Via AMDEX proxy</span><span id="modal-ip-proxy" style="font-weight:700">—</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button id="modal-ip-refresh" type="button" class="btn">Refresh IP</button>
+          <button data-loc-country="Pakistan" type="button" class="btn">🇵🇰 Pakistan</button>
+          <button data-loc-country="United States" type="button" class="btn primary">🇺🇸 USA</button>
+          <button data-loc-country="United Kingdom" type="button" class="btn primary">🇬🇧 UK</button>
+          <button data-loc-country="Netherlands" type="button" class="btn">🇳🇱 Netherlands</button>
+          <button data-loc-country="Japan" type="button" class="btn">🇯🇵 Japan</button>
+          <button data-loc-country="Singapore" type="button" class="btn">🇸🇬 Singapore</button>
+          <button id="modal-loc-warp" type="button" class="btn">⚡ WARP (new IP, fastest)</button>
+        </div>
+        <div id="modal-ip-status" class="modal-hint"></div>
+        <div class="modal-hint"><b>Country IP in 1 minute:</b> tap a country → a free trusted VPN (Proton VPN Free for USA/Netherlands/Japan, Windscribe Free for UK/Singapore + more) opens → install, free account, connect to that country → come back here and tap Refresh IP. Your IP now shows that country, and Telegram + all accounts run from there. Per-account time zone presets (New York, London, Tokyo…) are in the Add-account dialog.</div>
         <div class="settings-section-title">${tHtml("Connection Helper (proxy for blocked services)")}</div>
         <div class="modal-hint">${tHtml("If Telegram or another service is blocked on your network, route it through a proxy. Free option: install the Cloudflare WARP app (1.1.1.1), turn on Proxy mode (port 40000), then use the WARP preset below.")}</div>
         <label class="setting-row" for="modal-helper-proxy">
@@ -24531,6 +24547,31 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     }
   });
 
+  const ipStatus = (msg: string) => { const el = document.querySelector("#modal-ip-status"); if (el) el.textContent = msg; };
+  const refreshIp = async () => {
+    const cur = document.querySelector("#modal-ip-current");
+    const prx = document.querySelector("#modal-ip-proxy");
+    if (cur) cur.textContent = "Checking…";
+    try { const r = await callCommand<string>("get_ip_info", { viaProxy: false }); if (cur) cur.textContent = r; } catch (e) { if (cur) cur.textContent = String(e); }
+    try { const r2 = await callCommand<string>("get_ip_info", { viaProxy: true }); if (prx) prx.textContent = r2; } catch { if (prx) prx.textContent = "—"; }
+  };
+  document.querySelector("#modal-ip-refresh")?.addEventListener("click", () => { void refreshIp(); });
+  document.querySelectorAll("[data-loc-country]").forEach((btn) => btn.addEventListener("click", async () => {
+    const country = (btn as HTMLElement).dataset.locCountry || "";
+    if (country === "Pakistan") {
+      try { await callCommand("save_connection_helper", { proxyUrl: "", scope: "off" }); ipStatus("Pakistan direct mode on. Refresh IP to confirm."); void refreshIp(); } catch (e) { ipStatus(String(e)); }
+      return;
+    }
+    const protonCountries = ["United States", "Netherlands", "Japan"];
+    const url = protonCountries.includes(country) ? "https://protonvpn.com/download-windows" : "https://windscribe.com/download";
+    const app = protonCountries.includes(country) ? "Proton VPN Free" : "Windscribe Free";
+    void callCommand("open_external_url", { url }).catch(() => {});
+    ipStatus(`${app} download opened. Install it, make a free account, connect to ${country} — then tap Refresh IP here. Your IP will show ${country}.`);
+  }));
+  document.querySelector("#modal-loc-warp")?.addEventListener("click", async () => {
+    try { await callCommand("save_connection_helper", { proxyUrl: "socks5://127.0.0.1:40000", scope: "messaging" }); ipStatus("WARP route on (needs the free WARP app in Proxy mode). Refreshing IP…"); setTimeout(() => { void refreshIp(); }, 1200); } catch (e) { ipStatus(String(e)); }
+  });
+  void refreshIp();
   document.querySelector("#modal-helper-warp")?.addEventListener("click", () => {
     const input = document.querySelector<HTMLInputElement>("#modal-helper-proxy");
     if (input) input.value = "socks5://127.0.0.1:40000";

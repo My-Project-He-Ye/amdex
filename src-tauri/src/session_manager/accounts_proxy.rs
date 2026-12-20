@@ -522,7 +522,7 @@ impl SessionManager {
           .unwrap_or_default();
         result.exit_ip = Some(ip.clone());
         result.exit_location = loc;
-        result.message = format!("{route_tag} · {} · 出口 {ip}{loc_part}", result.message);
+        result.message = format!("{route_tag} · {} · exit {ip}{loc_part}", result.message);
       } else {
         result.message = format!("{route_tag} · {}", result.message);
       }
@@ -589,7 +589,7 @@ impl SessionManager {
         .unwrap_or_default();
       result.exit_ip = Some(ip.clone());
       result.exit_location = loc;
-      result.message = format!("{} · 出口 {ip}{loc_part}", result.message);
+      result.message = format!("{} · exit {ip}{loc_part}", result.message);
     }
     Ok(result)
   }

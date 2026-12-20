@@ -5488,7 +5488,7 @@ fn classify_proxy_probe_status(code: u16) -> Result<(), String> {
     407 => Err("代理鉴权失败 (HTTP 407)".to_string()),
     451 => Err("地区受限不可用 (HTTP 451)".to_string()),
     403 => Err("被目标站拦截或地区封锁 (HTTP 403)".to_string()),
-    429 => Err("出口 IP 被限流 (HTTP 429)".to_string()),
+    429 => Err("Exit IP rate-limited (HTTP 429)".to_string()),
     500..=599 => Err(format!("上游或目标站异常 (HTTP {code})")),
     _ => Ok(()),
   }
@@ -5580,7 +5580,7 @@ where
   F: Fn(bool) -> Fut,
   Fut: std::future::Future<Output = Result<reqwest::Response, reqwest::Error>>,
 {
-  let prefix = if used_proxy { "代理连通" } else { "系统网络连通" };
+  let prefix = if used_proxy { "Proxy connected" } else { "System network connected" };
   let err_prefix = if used_proxy { "代理不可用" } else { "连接失败" };
 
   let resp = match cold_res {
@@ -5659,7 +5659,7 @@ where
         target_host: target_host.clone(),
         used_proxy,
         message: format!(
-          "{prefix} · {target_host} · 延迟 {latency_ms}ms（首连 {cold_ms}ms · HTTP {warm_code}）"
+          "{prefix} · {target_host} · latency {latency_ms}ms (first connect {cold_ms}ms · HTTP {warm_code})"
         ),
         exit_ip: None,
         exit_location: None,
@@ -5693,7 +5693,7 @@ async fn probe_generate_204(
   url: &str,
   used_proxy: bool,
 ) -> (ProxyTestResult, bool) {
-  let prefix = if used_proxy { "代理连通" } else { "系统网络连通" };
+  let prefix = if used_proxy { "Proxy connected" } else { "System network connected" };
   let err_prefix = if used_proxy { "代理不可用" } else { "连接失败" };
   let target_host = url::Url::parse(url)
     .ok()
