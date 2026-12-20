@@ -1854,6 +1854,12 @@ const PROVIDER_LOGOS: Record<string, ProviderLogoSpec> = {
   xiaodou: { src: "/logos/xiaodou.png", fullBleed: true },
   dot: { src: "/logos/dot.png", fullBleed: false },
   gemini: { src: "/logos/gemini.svg", fullBleed: true },
+  geminiweb: { src: "/logos/gemini.svg", fullBleed: true },
+  chatgpt: { src: "/logos/chatgpt.svg", fullBleed: true },
+  claude: { src: "/logos/claude.svg", fullBleed: true },
+  deepseek: { src: "/logos/deepseek.svg", fullBleed: true },
+  kimi: { src: "/logos/kimi.svg", fullBleed: true },
+  perplexity: { src: "/logos/perplexity.svg", fullBleed: true },
 };
 
 const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set(["grok", "instinct", "hark", "cue", "xiaodou", "dot"]);
@@ -12079,13 +12085,16 @@ function renderAccountRowHtml(
   if (switching && !hasDetail && !hasPageError) {
     compactSubHtml = `<div class="account-sub loading-text"><span class="quota-label-text">${tHtml("正在加载…")}</span></div>`;
   } else if (isLoggedOut) {
-    const loginHint = active
-      ? isMobile
-        ? t("登录已失效，点击进入重新登录")
-        : t("登录已失效，请在右侧重新登录")
-      : acc.autoAlias
-        ? t("尚未登录，点击前往登录")
-        : t("登录已失效，点击重新登录");
+    const neverAuthed = acc.cookieExpiresAtMs == null && !acc.cookieSessionOnly;
+    const loginHint = neverAuthed
+      ? t("尚未登录，点击前往登录")
+      : active
+        ? isMobile
+          ? t("登录已失效，点击进入重新登录")
+          : t("登录已失效，请在右侧重新登录")
+        : acc.autoAlias
+          ? t("尚未登录，点击前往登录")
+          : t("登录已失效，点击重新登录");
     compactSubHtml = `<div class="account-sub auth-logged-out"><span class="auth-dot-inline"></span><span class="quota-label-text">${loginHint}</span></div>`;
   } else if (hasPageError) {
     compactSubHtml = `<div class="account-sub auth-page-error"><span class="auth-dot-inline error"></span><span class="quota-label-text">${escapeHtml(tBackend(pageError!))}</span><button class="inline-relogin-btn" data-provider-id="${escapeHtml(acc.providerId)}" data-relogin-uuid="${escapeHtml(acc.uuid)}" type="button">${tHtml("清理重登")}</button></div>`;

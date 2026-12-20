@@ -2204,6 +2204,36 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
       }
       return makeLoading();
     }
+    const isAmdexWeb =
+      host === 'chatgpt.com' || host.endsWith('.chatgpt.com') ||
+      host === 'claude.ai' || host.endsWith('.claude.ai') ||
+      host === 'gemini.google.com' ||
+      host === 'chat.deepseek.com' || host.endsWith('.deepseek.com') ||
+      host === 'kimi.com' || host.endsWith('.kimi.com') ||
+      host === 'perplexity.ai' || host.endsWith('.perplexity.ai');
+    if (isAmdexWeb) {
+      const onLoginPath = /\/(login|signin|sign-in|auth|oauth)/.test(path) || host === 'auth.openai.com' || host === 'accounts.google.com';
+      const hasPassword = Boolean(document.querySelector('input[type="password"]'));
+      const composer = document.querySelector('textarea, [contenteditable="true"], [role="textbox"]');
+      const signInBtn = Array.from(document.querySelectorAll('a, button')).some((el) => /^(log in|sign in|登录)$/i.test((el.textContent || '').trim()));
+      if (onLoginPath || hasPassword) return makeLoading();
+      if (composer && !signInBtn) {
+        let email = '';
+        try {
+          const bodyText = (document.body && document.body.innerText) || '';
+          const m = bodyText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+          if (m) email = m[0].toLowerCase();
+        } catch (_) {}
+        let avatar = '';
+        try {
+          const img = document.querySelector('img[alt*="profile" i], img[alt*="avatar" i], img[alt*="account" i]');
+          if (img && img.src) avatar = img.src;
+        } catch (_) {}
+        return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, pageError: '', typed: typed || phone, email, displayName: '', avatar, quotaText: '', quotaPct: null, quotaDetail: null, pendingHotkey });
+      }
+      if (signInBtn && !composer) return makeLoggedOut(false);
+      return makeLoading();
+    }
     if (!isPrimary) {
       return makeLoading();
     }
