@@ -30,6 +30,22 @@ const MIGRATIONS: &[&str] = &[
       id TEXT PRIMARY KEY, action TEXT NOT NULL, detail TEXT NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     "#,
+    // v2 — work engine: runs, steps, skills, reality-mirror changes
+    r#"
+    CREATE TABLE IF NOT EXISTS runs(
+      id TEXT PRIMARY KEY, goal TEXT NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL,
+      result TEXT NOT NULL DEFAULT '', cost_usd REAL NOT NULL DEFAULT 0,
+      parent_run_id TEXT, fork_step INTEGER, created_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS run_steps(
+      id TEXT PRIMARY KEY, run_id TEXT NOT NULL, idx INTEGER NOT NULL, agent TEXT NOT NULL,
+      title TEXT NOT NULL, output TEXT NOT NULL, cost_usd REAL NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS skills(
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, prompt_chain TEXT NOT NULL,
+      created_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS mirror_changes(
+      id TEXT PRIMARY KEY, path TEXT NOT NULL, content TEXT NOT NULL, risk TEXT NOT NULL,
+      applied INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+    "#,
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -142,6 +158,161 @@ impl Store {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(20.0)
+    }
+
+    pub fn create_run(&self, goal: &str, mode: &str, parent: Option<&str>, fork_step: Option<i64>) -> Result<String, String> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute(
+            "INSERT INTO runs(id,goal,mode,status,parent_run_id,fork_step,created_at) VALUES(?1,?2,?3,'running',?4,?5,?6)",
+            params![id, goal, mode, parent, fork_step, now_secs()],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    pub fn add_step(&self, run_id: &str, idx: i64, agent: &str, title: &str, output: &str, cost: f64) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute(
+            "INSERT INTO run_steps(id,run_id,idx,agent,title,output,cost_usd,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+            params![uuid::Uuid::new_v4().to_string(), run_id, idx, agent, title, output, cost, now_secs()],
+        )
+        .map_err(|e| e.to_string())?;
+        conn.execute("UPDATE runs SET cost_usd = cost_usd + ?2 WHERE id = ?1", params![run_id, cost]).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn finish_run(&self, run_id: &str, status: &str, result: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute("UPDATE runs SET status=?2, result=?3 WHERE id=?1", params![run_id, status, result]).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn run_cost(&self, run_id: &str) -> f64 {
+        let Ok(conn) = self.conn.lock() else { return 0.0 };
+        conn.query_row("SELECT cost_usd FROM runs WHERE id=?1", params![run_id], |r| r.get(0)).unwrap_or(0.0)
+    }
+
+    pub fn get_run(&self, run_id: &str) -> Result<serde_json::Value, String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        let (goal, mode, status, result, cost): (String, String, String, String, f64) = conn
+            .query_row("SELECT goal,mode,status,result,cost_usd FROM runs WHERE id=?1", params![run_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT idx,agent,title,output,cost_usd FROM run_steps WHERE run_id=?1 ORDER BY idx")
+            .map_err(|e| e.to_string())?;
+        let steps = stmt
+            .query_map(params![run_id], |r| {
+                Ok(serde_json::json!({"idx": r.get::<_, i64>(0)?, "agent": r.get::<_, String>(1)?, "title": r.get::<_, String>(2)?, "output": r.get::<_, String>(3)?, "costUsd": r.get::<_, f64>(4)?}))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut step_list = Vec::new();
+        for s in steps {
+            step_list.push(s.map_err(|e| e.to_string())?);
+        }
+        Ok(serde_json::json!({"id": run_id, "goal": goal, "mode": mode, "status": status, "result": result, "costUsd": cost, "steps": step_list}))
+    }
+
+    pub fn copy_steps_upto(&self, from_run: &str, to_run: &str, upto_idx: i64) -> Result<i64, String> {
+        let steps = self.get_run(from_run)?;
+        let mut next = 0i64;
+        if let Some(arr) = steps["steps"].as_array() {
+            for s in arr {
+                let idx = s["idx"].as_i64().unwrap_or(0);
+                if idx <= upto_idx {
+                    self.add_step(to_run, idx, s["agent"].as_str().unwrap_or(""), s["title"].as_str().unwrap_or(""), s["output"].as_str().unwrap_or(""), 0.0)?;
+                    next = idx + 1;
+                }
+            }
+        }
+        Ok(next)
+    }
+
+    pub fn search_notes(&self, query: &str) -> Result<Vec<Note>, String> {
+        let all = self.list_notes()?;
+        let q = query.to_lowercase();
+        let terms: Vec<&str> = q.split_whitespace().filter(|t| t.len() > 2).collect();
+        let mut scored: Vec<(usize, Note)> = all
+            .into_iter()
+            .map(|n| {
+                let hay = format!("{} {}", n.title.to_lowercase(), n.body.to_lowercase());
+                let score = terms.iter().filter(|t| hay.contains(**t)).count();
+                (score, n)
+            })
+            .filter(|(s, _)| *s > 0)
+            .collect();
+        scored.sort_by(|a, b| b.0.cmp(&a.0));
+        Ok(scored.into_iter().take(5).map(|(_, n)| n).collect())
+    }
+
+    pub fn create_skill(&self, name: &str, description: &str, prompt_chain: &str) -> Result<String, String> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute(
+            "INSERT INTO skills(id,name,description,prompt_chain,created_at) VALUES(?1,?2,?3,?4,?5)",
+            params![id, name, description, prompt_chain, now_secs()],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    pub fn list_skills(&self) -> Result<Vec<serde_json::Value>, String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        let mut stmt = conn.prepare("SELECT id,name,description,prompt_chain FROM skills ORDER BY created_at DESC").map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "description": r.get::<_, String>(2)?, "promptChain": r.get::<_, String>(3)?}))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(out)
+    }
+
+    pub fn get_skill(&self, id: &str) -> Result<serde_json::Value, String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.query_row("SELECT id,name,description,prompt_chain FROM skills WHERE id=?1", params![id], |r| {
+            Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "description": r.get::<_, String>(2)?, "promptChain": r.get::<_, String>(3)?}))
+        })
+        .map_err(|e| e.to_string())
+    }
+
+    pub fn mirror_add(&self, path: &str, content: &str, risk: &str) -> Result<String, String> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute(
+            "INSERT INTO mirror_changes(id,path,content,risk,applied,created_at) VALUES(?1,?2,?3,?4,0,?5)",
+            params![id, path, content, risk, now_secs()],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    pub fn mirror_list(&self) -> Result<Vec<serde_json::Value>, String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        let mut stmt = conn
+            .prepare("SELECT id,path,content,risk,applied FROM mirror_changes ORDER BY created_at DESC LIMIT 50")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "path": r.get::<_, String>(1)?, "content": r.get::<_, String>(2)?, "risk": r.get::<_, String>(3)?, "applied": r.get::<_, i64>(4)? != 0}))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(out)
+    }
+
+    pub fn mirror_mark_applied(&self, id: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute("UPDATE mirror_changes SET applied=1 WHERE id=?1", params![id]).map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     pub fn list_notes(&self) -> Result<Vec<Note>, String> {

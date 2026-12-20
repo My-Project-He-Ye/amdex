@@ -64,6 +64,59 @@ export async function listNotes(): Promise<Note[]> {
   }
 }
 
+export interface RunStep { idx: number; agent: string; title: string; output: string; costUsd: number }
+export interface RunResult { id: string; goal: string; mode: string; status: string; result: string; costUsd: number; steps: RunStep[] }
+
+export async function runTask(goal: string, mode: string, budgetUsd: number): Promise<RunResult> {
+  try {
+    return await invoke<RunResult>("run_task", { goal, mode, budgetUsd });
+  } catch {
+    await new Promise((r) => setTimeout(r, 900));
+    return {
+      id: `run-${Date.now()}`, goal, mode, status: "done", costUsd: 0.012,
+      result: `Demo result (browser preview). In the desktop app, agents execute this goal step by step and produce the real deliverable here.\n\nGoal: ${goal}`,
+      steps: [
+        { idx: 0, agent: "Commander", title: "Plan", output: "Split goal into research + deliverable.", costUsd: 0.003 },
+        { idx: 1, agent: "Researcher", title: "Research", output: "Gathered key facts with sources.", costUsd: 0.004 },
+        { idx: 2, agent: "Writer", title: "Deliverable", output: "Produced the first complete draft.", costUsd: 0.005 },
+      ],
+    };
+  }
+}
+
+export async function exportRun(runId: string): Promise<string> {
+  try { return await invoke<string>("export_run", { runId }); }
+  catch { return "# AMDEX Run\n\nDemo export (browser preview)."; }
+}
+
+export async function askKnowledge(question: string): Promise<{ answer: string; citations: string[] }> {
+  try { return await invoke("ask_knowledge", { question }); }
+  catch { return { answer: "Demo: in the desktop app I answer from your Notebook notes and cite them.", citations: ["Launch brief — key points"] }; }
+}
+
+export interface MirrorChange { id: string; path: string; content: string; risk: string; applied: boolean }
+export async function mirrorList(): Promise<MirrorChange[]> {
+  try { return await invoke<MirrorChange[]>("mirror_list"); } catch { return []; }
+}
+export async function mirrorPropose(path: string, content: string): Promise<string> {
+  try { return await invoke<string>("mirror_propose", { path, content }); } catch { return `demo-${Date.now()}`; }
+}
+export async function mirrorApply(id: string): Promise<string> {
+  try { return await invoke<string>("mirror_apply", { id }); } catch { return "(demo) workspace/" + id; }
+}
+
+export interface Skill { id: string; name: string; description: string; promptChain: string }
+export async function listSkills(): Promise<Skill[]> {
+  try { return await invoke<Skill[]>("list_skills"); } catch { return []; }
+}
+export async function createSkill(name: string, description: string, promptChain: string): Promise<string> {
+  try { return await invoke<string>("create_skill", { name, description, promptChain }); } catch { return `demo-${Date.now()}`; }
+}
+export async function runSkill(skillId: string, input: string): Promise<RunResult> {
+  try { return await invoke<RunResult>("run_skill", { skillId, input }); }
+  catch { return runTask(`Skill run: ${input}`, "review", 1); }
+}
+
 export async function saveProviderKey(providerId: string, apiKey: string): Promise<void> {
   // Keys go to the OS credential store via the Rust backend; never persisted in the frontend.
   await invoke("save_provider_key", { providerId, apiKey });
