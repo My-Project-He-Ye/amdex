@@ -19355,7 +19355,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     wowNotice(`⏰ Scheduled! Message ${mins} minute baad khud bhej diya jayega.`);
     rerenderPreservingScroll();
   });
-  document.querySelector("#group-xexam-btn")?.addEventListener("click", async () => {
+  const setBusyBtn = (sel: string, on: boolean) => { document.querySelector(sel)?.classList.toggle("amdex-busy", on); };
+  document.querySelector("#group-xexam-btn")?.addEventListener("click", async () => { setBusyBtn("#group-xexam-btn", true);
     const round = latestRound();
     if (!round || round.replies.length < 2 || wowBusy) { wowNotice("Cross-Exam needs at least 2 finished answers first."); return; }
     wowBusy = true;
@@ -19379,10 +19380,10 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         }
       }
     } catch (e) { wowNotice(String(e)); }
-    wowBusy = false;
+    wowBusy = false; setBusyBtn("#group-xexam-btn", false);
     rerenderPreservingScroll();
   });
-  document.querySelector("#group-verify-btn")?.addEventListener("click", async () => {
+  document.querySelector("#group-verify-btn")?.addEventListener("click", async () => { setBusyBtn("#group-verify-btn", true);
     const round = latestRound();
     if (!round || !round.replies.length || wowBusy) { wowNotice("Verify needs a finished answer first."); return; }
     wowBusy = true;
@@ -19400,7 +19401,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         amdexSound("ding");
       }
     } catch (e) { wowNotice(String(e)); }
-    wowBusy = false;
+    wowBusy = false; setBusyBtn("#group-verify-btn", false);
     rerenderPreservingScroll();
   });
   document.querySelector("#group-board-btn")?.addEventListener("click", async () => {
@@ -30194,6 +30195,21 @@ async function refreshVpnChip(): Promise<void> {
   } catch { /* chip stays */ }
 }
 function initAmdexZoomAndVpnChip(): void {
+  // Pyari 3D: account-card tilt following the mouse (calm in Performance Mode)
+  document.addEventListener("mousemove", (ev) => {
+    if (document.documentElement.classList.contains("amdex-perf")) return;
+    const card = (ev.target as HTMLElement)?.closest?.("[data-switch-uuid]") as HTMLElement | null;
+    document.querySelectorAll<HTMLElement>("[data-switch-uuid]").forEach((el, i) => {
+      el.style.setProperty("--i", String(i % 12));
+      if (el !== card) { el.style.setProperty("--rx", "0deg"); el.style.setProperty("--ry", "0deg"); }
+    });
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    const px = (ev.clientX - r.left) / Math.max(1, r.width) - 0.5;
+    const py = (ev.clientY - r.top) / Math.max(1, r.height) - 0.5;
+    card.style.setProperty("--ry", `${(px * 7).toFixed(2)}deg`);
+    card.style.setProperty("--rx", `${(-py * 6).toFixed(2)}deg`);
+  }, { passive: true });
   // Clipboard Sentinel: notice fresh copies and offer AI help
   let sentinelLast = "";
   setInterval(async () => {
