@@ -11,6 +11,7 @@ use tauri::{Manager, State};
 pub struct AppState {
     store: Store,
     client: ProviderClient,
+    active_embed: std::sync::Mutex<Option<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -708,7 +709,7 @@ fn open_account(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, id: Stri
     tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(url))
         .title(format!("AMDEX — {}", account["name"].as_str().unwrap_or("Account")))
         .inner_size(1100.0, 800.0)
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+        .user_agent(CHROME_UA)
         .data_directory(data_dir)
         .build()
         .map_err(|e| e.to_string())?;
@@ -1094,6 +1095,84 @@ fn import_backup(state: State<'_, Arc<AppState>>, data: String, password: String
     import_state(state, json)
 }
 
+const CHROME_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+fn hide_other_embeds(app: &tauri::AppHandle, keep: Option<&str>) {
+    for (label, wv) in app.webviews() {
+        if label.starts_with("acct-") && Some(label.as_str()) != keep {
+            let _ = wv.set_position(tauri::LogicalPosition::new(-10000.0, -10000.0));
+            let _ = wv.set_size(tauri::LogicalSize::new(10.0, 10.0));
+        }
+    }
+}
+
+/// Diehao-style: embed the account's web session INSIDE the main window (side pane),
+/// with its own isolated profile directory. The user signs in on the official page.
+#[tauri::command]
+fn embed_account(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, id: String, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
+    let account = state.store.get_account(&id)?;
+    let label = format!("acct-{id}");
+    let pos = tauri::LogicalPosition::new(x, y);
+    let size = tauri::LogicalSize::new(w.max(50.0), h.max(50.0));
+    if let Some(wv) = app.get_webview(&label) {
+        wv.set_position(pos).map_err(|e| e.to_string())?;
+        wv.set_size(size).map_err(|e| e.to_string())?;
+        let _ = wv.set_focus();
+    } else {
+        let url: tauri::Url = account["url"].as_str().unwrap_or_default().parse().map_err(|_| "bad url".to_string())?;
+        let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("profiles").join(&id);
+        std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+        let window = app.get_window("main").ok_or("main window missing")?;
+        let builder = tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(url))
+            .user_agent(CHROME_UA)
+            .data_directory(data_dir);
+        window.add_child(builder, pos, size).map_err(|e| e.to_string())?;
+    }
+    hide_other_embeds(&app, Some(&label));
+    if let Ok(mut a) = state.active_embed.lock() { *a = Some(label); }
+    Ok(())
+}
+
+#[tauri::command]
+fn set_pane_rect(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
+    let label = state.active_embed.lock().map_err(|e| e.to_string())?.clone();
+    if let Some(label) = label {
+        if let Some(wv) = app.get_webview(&label) {
+            wv.set_position(tauri::LogicalPosition::new(x, y)).map_err(|e| e.to_string())?;
+            wv.set_size(tauri::LogicalSize::new(w.max(50.0), h.max(50.0))).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn hide_embeds(app: tauri::AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    hide_other_embeds(&app, None);
+    if let Ok(mut a) = state.active_embed.lock() { *a = None; }
+    Ok(())
+}
+
+#[tauri::command]
+fn close_embed(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    if let Some(wv) = app.get_webview(&format!("acct-{id}")) { wv.close().map_err(|e| e.to_string())?; }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_setting(state: State<'_, Arc<AppState>>, key: String) -> Result<Option<String>, String> {
+    Ok(state.store.get_setting(&key))
+}
+
+#[tauri::command]
+fn set_setting(state: State<'_, Arc<AppState>>, key: String, value: String) -> Result<(), String> {
+    state.store.set_setting(&key, &value)
+}
+
+#[tauri::command]
+fn recent_runs(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
+    state.store.recent_runs(20)
+}
+
 /// Fallback: open an account site in the system browser if the in-app window struggles.
 #[tauri::command]
 fn open_external(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
@@ -1114,7 +1193,22 @@ pub fn run() {
             let dir = app.path().app_data_dir().expect("app data dir");
             std::fs::create_dir_all(&dir).expect("create app data dir");
             let store = Store::open(&dir.join("amdex.db")).expect("open store");
-            let state = Arc::new(AppState { store, client: ProviderClient::new() });
+            let state = Arc::new(AppState { store, client: ProviderClient::new(), active_embed: std::sync::Mutex::new(None) });
+            // System tray (Diehao-style): Show / Quit. Close hides to tray when the setting is on.
+            {
+                use tauri::menu::{Menu, MenuItem};
+                use tauri::tray::TrayIconBuilder;
+                let show = MenuItem::with_id(app, "show", "AMDEX dikhao", true, None::<&str>).expect("tray menu");
+                let quit = MenuItem::with_id(app, "quit", "Band karo", true, None::<&str>).expect("tray menu");
+                let menu = Menu::with_items(app, &[&show, &quit]).expect("tray menu");
+                let _ = TrayIconBuilder::new().menu(&menu).on_menu_event(|app, event| {
+                    match event.id.as_ref() {
+                        "show" => { if let Some(w) = app.get_webview_window("main") { let _ = w.show(); let _ = w.set_focus(); } }
+                        "quit" => app.exit(0),
+                        _ => {}
+                    }
+                }).build(app);
+            }
             app.manage(state.clone());
             // Night Shift scheduler: every minute, run due scheduled goals.
             tauri::async_runtime::spawn(async move {
@@ -1149,7 +1243,19 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all, smart_route, answer_matrix, plan_audit, command_deck, create_flow, list_flows, run_flow, account_health, usage_board, save_note, mcp_list_tools, mcp_call, computer_shell, computer_files, export_backup, import_backup, open_external])
+        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all, smart_route, answer_matrix, plan_audit, command_deck, create_flow, list_flows, run_flow, account_health, usage_board, save_note, mcp_list_tools, mcp_call, computer_shell, computer_files, export_backup, import_backup, open_external, embed_account, set_pane_rect, hide_embeds, close_embed, get_setting, set_setting, recent_runs])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    if let Some(state) = window.try_state::<Arc<AppState>>() {
+                        if state.store.get_setting("tray_minimize").as_deref() == Some("1") {
+                            let _ = window.hide();
+                            api.prevent_close();
+                        }
+                    }
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running AMDEX");
 }

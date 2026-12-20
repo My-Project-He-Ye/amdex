@@ -1,79 +1,72 @@
 import { useEffect, useState } from "react";
-import { listNotes, mirrorApply, mirrorList, planAudit, runTask } from "../lib/api";
+import { listNotes, mirrorApply, mirrorList, planAudit, runTask, type RunStep } from "../lib/api";
 import type { Agent } from "../lib/types";
 
 /* ---------- Meeting Room Live ---------- */
-const TRANSCRIPT = [
-  { who: "Commander", text: "Goal: launch brief by Friday. Researcher, sources first.", hue: 252 },
-  { who: "Researcher", text: "Found 12 sources. Two contradict on pricing — flagging.", hue: 330 },
-  { who: "Writer", text: "Draft v2 ready. Tone: premium, short sentences.", hue: 282 },
-  { who: "Reviewer", text: "Claim 3 needs a stronger source. Sending fix now.", hue: 200 },
-  { who: "Commander", text: "Approved pending Boss review. Wrapping up.", hue: 252 },
-];
-
 export function MeetingRoom({ agents }: { agents: Agent[] }) {
-  const [line, setLine] = useState(0);
-  const [playing, setPlaying] = useState(true);
-  useEffect(() => {
-    if (!playing) return;
-    const id = setInterval(() => setLine((l) => (l + 1) % TRANSCRIPT.length), 2600);
-    return () => clearInterval(id);
-  }, [playing]);
-  const speaking = TRANSCRIPT[line].who;
+  const [goal, setGoal] = useState("");
+  const [steps, setSteps] = useState<RunStep[]>([]);
+  const [finalText, setFinalText] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function start() {
+    if (!goal.trim()) return;
+    setBusy(true); setSteps([]); setFinalText("");
+    try {
+      const r = await runTask(goal.trim(), "commander", 0.5);
+      setSteps(r.steps);
+      setFinalText(r.result);
+    } catch (e) {
+      setFinalText(`Meeting nahi chali: ${String(e)} — API key check karo.`);
+    }
+    setBusy(false);
+  }
+  const speaking = steps.length ? steps[steps.length - 1].agent : "";
   return (
     <div className="canvas">
-      <div className="row">
-        <span className="section-title" style={{ margin: 0 }}>Meeting Room · Live</span>
-        <span className="spacer" />
-        <button className="btn" onClick={() => setPlaying((p) => !p)}>{playing ? "Pause" : "Resume"}</button>
+      <div className="section-title">Meeting Room Live</div>
+      <div className="muted">Asal meeting: goal do, Commander agents ko kaam baantta hai, har step yahan live dikhta hai. Koi demo transcript nahi.</div>
+      <div style={{ display: "flex", gap: 8, margin: "10px 0", flexWrap: "wrap" }}>
+        <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Meeting ka goal likho…" style={{ flex: 1, minWidth: 220, border: "1px solid var(--border)", borderRadius: 10, padding: "9px 11px", background: "var(--card)", color: "var(--text)" }} />
+        <button className="btn grad" disabled={busy} onClick={start}>{busy ? "Meeting chal rahi hai…" : "Meeting shuru karo"}</button>
       </div>
-      <div className="muted">Agents meet like a video call — speaking orb glows, transcript colors match speakers, approvals raise a hand.</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10, marginTop: 12 }}>
-        {agents.slice(0, 4).map((a) => {
-          const isSpeaking = a.name === speaking;
-          return (
-            <div key={a.id} className="card" style={{ textAlign: "center", outline: isSpeaking ? "2px solid var(--vio)" : "none", transform: isSpeaking ? "translateY(-4px) scale(1.03)" : "none", transition: "all .3s" }}>
-              <div className={`orb ${a.status}`} style={{ margin: "0 auto 8px", background: `linear-gradient(135deg,hsl(${a.hue} 85% 62%),hsl(${(a.hue + 50) % 360} 85% 58%))` }} />
-              <div className="name">{a.name}</div>
-              <div className="role">{isSpeaking ? "Speaking…" : a.status === "awaiting_approval" ? "Hand raised" : "Listening"}</div>
-              {isSpeaking && (
-                <div style={{ display: "flex", gap: 3, justifyContent: "center", marginTop: 7 }}>
-                  {[10, 18, 13, 20, 11].map((h, i) => (
-                    <span key={i} style={{ width: 4, height: h, borderRadius: 4, background: "linear-gradient(180deg,var(--pink),var(--vio))", animation: `pulse 1s ${i * 0.12}s infinite` }} />
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <div className="feed" style={{ marginTop: 12 }}>
-        {TRANSCRIPT.slice(0, line + 1).map((t, i) => (
-          <div key={i} style={{ borderLeftColor: `hsl(${t.hue} 80% 60%)` }}><b>{t.who}:</b> {t.text}</div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        {agents.map((a) => (
+          <div key={a.id} className="card" style={{ flex: 1, minWidth: 120, textAlign: "center", outline: speaking === a.name ? "2px solid var(--vio)" : "none" }}>
+            <div className={`orb ${a.status}`} style={{ margin: "0 auto 8px", background: `linear-gradient(135deg,hsl(${a.hue} 85% 62%),hsl(${(a.hue + 50) % 360} 85% 58%))` }} />
+            <div className="name">{a.name}</div>
+            <div className="muted">{speaking === a.name ? "Bol raha hai…" : a.role}</div>
+          </div>
         ))}
       </div>
+      {steps.map((t, i) => (
+        <div key={i} className="card" style={{ marginTop: 10 }}>
+          <b>{t.agent}</b> <span className="tag">{t.title}</span>
+          <div className="muted" style={{ marginTop: 4, whiteSpace: "pre-wrap" }}>{t.output.slice(0, 800)}</div>
+        </div>
+      ))}
+      {finalText && <div className="card" style={{ marginTop: 10 }}><b>Final faisla</b><div className="muted" style={{ marginTop: 4, whiteSpace: "pre-wrap" }}>{finalText.slice(0, 1500)}</div></div>}
     </div>
   );
 }
 
-/* ---------- Agent Arena ---------- */
+/* ---------- Agent Arena (real wins) ---------- */
 export function Arena({ agents }: { agents: Agent[] }) {
-  const scores = [94, 88, 91, 86];
-  const ranked = agents.slice(0, 4).map((a, i) => ({ a, score: scores[i] ?? 80 })).sort((x, y) => y.score - x.score);
+  const [winMap] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem("amdex-wins") || "{}"); } catch { return {}; } });
+  const wins = (name: string) => winMap[name] ?? Object.entries(winMap).find(([k]) => name.toLowerCase().includes(k.toLowerCase().split(" ")[0]))?.[1] ?? 0;
+  const max = Math.max(1, ...agents.map((a) => wins(a.name)));
   return (
     <div className="canvas">
-      <div className="section-title">Agent Arena · Monthly Championship</div>
-      <div className="muted">Agents compete on benchmark tasks. Scores come from evals, not vibes — the champion earns the crown orb.</div>
-      {ranked.map(({ a, score }, i) => (
+      <div className="section-title">Agent Arena</div>
+      <div className="muted">Scores asal jeet se aate hain (Blind Duel votes + runs) — demo numbers nahi. Jeetne ke liye Group Chat mein Blind Duel chalao.</div>
+      {agents.map((a) => (
         <div key={a.id} className="row" style={{ marginTop: 10 }}>
-          <span style={{ fontWeight: 900, width: 26 }}>{i === 0 ? "♛" : `#${i + 1}`}</span>
           <div className="orb" style={{ width: 30, height: 30, margin: 0, background: `linear-gradient(135deg,hsl(${a.hue} 85% 62%),hsl(${(a.hue + 50) % 360} 85% 58%))` }} />
-          <span className="name">{a.name}</span>
-          <span className="spacer" />
-          <span style={{ width: 150 }}><span className="bar" style={{ display: "block", margin: 0 }}><i style={{ width: `${score}%` }} /></span></span>
-          <b style={{ width: 34, textAlign: "right" }}>{score}</b>
+          <span style={{ width: 130, fontSize: 13 }}><b>{a.name}</b><br /><span className="muted">{a.model}</span></span>
+          <div className="bar" style={{ flex: 1 }}><i style={{ width: `${(wins(a.name) / max) * 100}%` }} /></div>
+          <span className="tag">{wins(a.name)} wins</span>
         </div>
       ))}
+      {Object.keys(winMap).length === 0 && <div className="muted" style={{ marginTop: 8 }}>Abhi koi jeet record nahi — pehla Blind Duel chalao.</div>}
     </div>
   );
 }

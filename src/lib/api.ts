@@ -196,6 +196,35 @@ export async function openAccount(id: string): Promise<void> {
 export async function openExternal(id: string): Promise<void> {
   try { await invoke("open_external", { id }); } catch { /* desktop only */ }
 }
+export interface PaneRect { x: number; y: number; w: number; h: number }
+export async function embedAccount(id: string, r: PaneRect): Promise<void> {
+  try { await invoke("embed_account", { id, x: r.x, y: r.y, w: r.w, h: r.h }); } catch { /* desktop only */ }
+}
+export async function setPaneRect(r: PaneRect): Promise<void> {
+  try { await invoke("set_pane_rect", { x: r.x, y: r.y, w: r.w, h: r.h }); } catch { /* desktop only */ }
+}
+export async function hideEmbeds(): Promise<void> {
+  try { await invoke("hide_embeds"); } catch { /* desktop only */ }
+}
+export async function closeEmbed(id: string): Promise<void> {
+  try { await invoke("close_embed", { id }); } catch { /* desktop only */ }
+}
+export async function getSetting(key: string): Promise<string | null> {
+  try { return await invoke<string | null>("get_setting", { key }); } catch { return null; }
+}
+export async function setSetting(key: string, value: string): Promise<void> {
+  try { await invoke("set_setting", { key, value }); } catch { /* desktop only */ }
+}
+export interface RecentRun { id: string; goal: string; mode: string; status: string; result: string }
+export async function recentRuns(): Promise<RecentRun[]> {
+  try { return await invoke<RecentRun[]>("recent_runs"); } catch { return []; }
+}
+export async function forkRun(runId: string, stepIdx: number): Promise<{ result: string }> {
+  try { return await invoke<{ result: string }>("fork_run", { runId, stepIdx }); } catch (e) { return { result: `Fork nahi hua: ${String(e)}` }; }
+}
+export async function getRun(runId: string): Promise<RunResult | null> {
+  try { return await invoke<RunResult>("get_run", { runId }); } catch { return null; }
+}
 export interface GroupAnswer { provider: string; model: string; text: string; costUsd: number }
 export async function groupChat(message: string, providerIds: string[]): Promise<{ answers: GroupAnswer[]; synthesis: string }> {
   try { return await invoke("group_chat", { message, providerIds }); }

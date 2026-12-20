@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   askKnowledge, createSkill, exportRun, hookMatrix, injectSchema, listSchedules, listSkills,
-  accountHealth, addAccount, answerMatrix, batonPass, commandDeck, computerFiles, computerShell, createFlow, crossExamine, deleteAccount, exportBackup, exportState, groupChat, groupDebate, importBackup, importState, intentMirror, listAccounts, listFlows, listNotes, listTemplates, marginCalc, mcpCall, mcpListTools, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, openExternal, openGroup, planAudit, prospectAutopsy, runFlow, runSkill, runTask, saveNote, scheduleTask, searchAll, secondOpinion, setAccountGroup, shipGate, smartRoute, teleport, threadDna, usageBoard, verifyPlacement,
+  accountHealth, addAccount, answerMatrix, batonPass, commandDeck, computerFiles, computerShell, createFlow, crossExamine, deleteAccount, exportBackup, exportState, groupChat, groupDebate, importBackup, importState, intentMirror, listAccounts, listFlows, listNotes, listTemplates, marginCalc, mcpCall, mcpListTools, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, openExternal, openGroup, planAudit, embedAccount, setPaneRect, hideEmbeds, closeEmbed, type PaneRect, prospectAutopsy, runFlow, runSkill, runTask, saveNote, scheduleTask, searchAll, secondOpinion, setAccountGroup, shipGate, smartRoute, teleport, threadDna, usageBoard, verifyPlacement,
   type Account, type BatonStep, type CrossVote, type DebateTurn, type Flow, type GroupAnswer, type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type Template, type BriefingRun,
 } from "../lib/api";
 
@@ -816,6 +816,139 @@ export function DiehaoPanel() {
         </label>
       </div>
       {backupMsg && <div className="muted" style={{ marginTop: 6 }}>{backupMsg}</div>}
+    </div>
+  );
+}
+
+/* ---------- Accounts Home (Diehao-style: contacts rail + embedded login screens) ---------- */
+export function AccountsHome() {
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [health, setHealth] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState<string>("group");
+  const [menu, setMenu] = useState(false);
+  const [query, setQuery] = useState("");
+  const [customName, setCustomName] = useState("");
+  const [customUrl, setCustomUrl] = useState("");
+  const [showCustom, setShowCustom] = useState(false);
+  const paneRef = useRef<HTMLDivElement>(null);
+
+  async function refresh() {
+    const list = await listAccounts();
+    setAccounts(list);
+    const h = await accountHealth();
+    setHealth(Object.fromEntries(h.map((x) => [x.id, x.windowOpen ? "open" : x.profileSaved ? "saved" : "new"])));
+  }
+  useEffect(() => { refresh(); return () => { hideEmbeds(); }; }, []);
+
+  function rect(): PaneRect | null {
+    const el = paneRef.current;
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  }
+  async function show(id: string) {
+    setSelected(id);
+    if (id === "group") { await hideEmbeds(); return; }
+    const r = rect();
+    if (r) await embedAccount(id, r);
+  }
+  useEffect(() => {
+    const el = paneRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => { const r = rect(); if (r && selected !== "group") setPaneRect(r); });
+    ro.observe(el);
+    const onWin = () => { const r = rect(); if (r && selected !== "group") setPaneRect(r); };
+    window.addEventListener("resize", onWin);
+    return () => { ro.disconnect(); window.removeEventListener("resize", onWin); };
+  }, [selected]);
+
+  async function addPreset(p: { service: string; url: string }) {
+    const id = await addAccount(p.service, p.service, p.url);
+    setMenu(false);
+    await refresh();
+    setTimeout(() => show(id), 60);
+  }
+  async function addCustom() {
+    if (!customUrl.trim()) return;
+    const url = customUrl.trim().startsWith("http") ? customUrl.trim() : `https://${customUrl.trim()}`;
+    const id = await addAccount(customName.trim() || "Custom site", "Custom site", url);
+    setCustomName(""); setCustomUrl(""); setShowCustom(false); setMenu(false);
+    await refresh();
+    setTimeout(() => show(id), 60);
+  }
+
+  const sel = accounts.find((a) => a.id === selected);
+  const filtered = accounts.filter((a) => (a.name + a.service).toLowerCase().includes(query.toLowerCase()));
+  const dot = (s?: string) => (s === "open" ? "#22C55E" : s === "saved" ? "#F59E0B" : "#94A3B8");
+
+  return (
+    <div className="canvas" style={{ padding: 0, overflow: "hidden" }}>
+      <div style={{ display: "flex", minHeight: 560 }}>
+        {/* Contacts rail */}
+        <div style={{ width: 272, borderRight: "1px solid var(--border)", padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search chats or agents…"
+              style={{ flex: 1, border: "1px solid var(--border)", borderRadius: 10, padding: "8px 10px", background: "var(--card)", color: "var(--text)" }} />
+            <button className="btn grad" onClick={() => setMenu((m) => !m)} title="Add">+</button>
+          </div>
+          {menu && (
+            <div className="card" style={{ padding: 10 }}>
+              <button className="btn grad" style={{ width: "100%", marginBottom: 8 }} onClick={() => { setMenu(false); show("group"); }}>Start a multi-AI chat</button>
+              {SERVICE_PRESETS.filter((p) => p.service !== "Custom site").map((p) => (
+                <button key={p.service} className="btn" style={{ width: "100%", marginBottom: 6, textAlign: "left" }} onClick={() => addPreset(p)}>Add {p.service} account</button>
+              ))}
+              <button className="btn" style={{ width: "100%", textAlign: "left" }} onClick={() => setShowCustom((s) => !s)}>+ Add a custom AI site</button>
+              {showCustom && (
+                <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+                  <input value={customName} onChange={(e) => setCustomName(e.target.value)} placeholder="Site name (e.g. ChatGPT)" style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "7px 9px", background: "var(--card)", color: "var(--text)" }} />
+                  <input value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} placeholder="Entry URL (e.g. https://chatgpt.com/)" style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "7px 9px", background: "var(--card)", color: "var(--text)" }} />
+                  <button className="btn grad" onClick={addCustom}>Add custom site</button>
+                </div>
+              )}
+              <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>API keys: neeche Providers section mein lagao.</div>
+            </div>
+          )}
+          <button onClick={() => show("group")} style={{ textAlign: "left", border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px", background: selected === "group" ? "linear-gradient(135deg,var(--ind),var(--vio))" : "var(--card)", color: selected === "group" ? "#fff" : "var(--text)", cursor: "pointer" }}>
+            <b>Group Chat</b> <span style={{ fontSize: 12, opacity: .85 }}>· sab AI aik saath</span>
+          </button>
+          <div style={{ overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
+            {filtered.map((a) => (
+              <button key={a.id} onClick={() => show(a.id)} style={{ display: "flex", gap: 10, alignItems: "center", textAlign: "left", border: "1px solid var(--border)", borderRadius: 12, padding: "9px 11px", background: selected === a.id ? "linear-gradient(135deg,var(--ind),var(--vio))" : "var(--card)", color: selected === a.id ? "#fff" : "var(--text)", cursor: "pointer" }}>
+                <span style={{ position: "relative", width: 36, height: 36, borderRadius: "50%", background: "linear-gradient(135deg,#818CF8,#EC4899)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, flexShrink: 0 }}>
+                  {a.service.slice(0, 1)}
+                  <span style={{ position: "absolute", right: -1, bottom: -1, width: 10, height: 10, borderRadius: "50%", background: dot(health[a.id]), border: "2px solid var(--card)" }} />
+                </span>
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ display: "block", fontWeight: 700, fontSize: 13.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.name}</span>
+                  <span style={{ display: "block", fontSize: 11.5, opacity: .8 }}>{a.service} · Web{a.group ? ` · ${a.group}` : ""}</span>
+                </span>
+              </button>
+            ))}
+            {filtered.length === 0 && <div className="muted" style={{ fontSize: 12.5 }}>Koi account nahi. Upar + dabao aur pehla account add karo — login screen yahin side par khulegi.</div>}
+          </div>
+        </div>
+        {/* Embedded pane */}
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+          <div className="row" style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
+            <span className="name">{selected === "group" ? "Group Chat — sab AI" : sel ? `${sel.name} · ${sel.service}` : "Account chuno"}</span>
+            <span className="spacer" />
+            {sel && <>
+              <button className="btn" onClick={() => openAccount(sel.id)}>Alag window</button>
+              <button className="btn" onClick={() => openExternal(sel.id)}>Browser mein kholo</button>
+              <button className="btn" onClick={async () => { await closeEmbed(sel.id); await deleteAccount(sel.id); setSelected("group"); refresh(); }}>Remove</button>
+            </>}
+          </div>
+          <div ref={paneRef} style={{ flex: 1, position: "relative", minHeight: 480, background: "var(--card)" }}>
+            {selected === "group" ? (
+              <div style={{ padding: 14 }}><GroupChatPanel /></div>
+            ) : (
+              <div className="muted" style={{ padding: 18, fontSize: 13.5 }}>
+                {sel ? "Login screen yahan khul rahi hai… agar safed rahe to upar “Browser mein kholo” dabao, phir wapas yahan aa kar dobara account par click karo." : "Left side se account chuno — us ki login screen yahin khulegi, alag window nahi."}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

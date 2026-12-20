@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { forkRun, getRun, nightBriefing, recentRuns, type RecentRun, type RunResult } from "../lib/api";
 import type { Agent } from "../lib/types";
 
 /* ---------- Agent Constellation ---------- */
@@ -96,64 +97,74 @@ const STEP_DETAIL = [
 ];
 
 export function TimeTravel() {
-  const [step, setStep] = useState(3);
-  const [branches, setBranches] = useState<string[]>([]);
+  const [runs, setRuns] = useState<RecentRun[]>([]);
+  const [run, setRun] = useState<RunResult | null>(null);
+  const [step, setStep] = useState(0);
+  const [forkOut, setForkOut] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { recentRuns().then(setRuns); }, []);
+  async function open(id: string) {
+    const r = await getRun(id);
+    setRun(r); setStep(0); setForkOut("");
+  }
+  const steps = run?.steps ?? [];
   return (
     <div className="canvas">
       <div className="section-title">Time-Travel Runs</div>
-      <div className="muted">Scrub the run like a video. Fork any step to try another model — branches stay comparable.</div>
-      <div style={{ display: "flex", gap: 6, margin: "12px 0", flexWrap: "wrap" }}>
-        {STEPS.map((s, i) => (
-          <div key={s} onClick={() => setStep(i)} style={{
-            flex: 1, minWidth: 70, textAlign: "center", padding: "8px 4px", borderRadius: 12, cursor: "pointer",
-            fontSize: 11.5, fontWeight: 700, border: "1px solid var(--border)",
-            background: i === step ? "linear-gradient(135deg,var(--ind),var(--vio))" : "var(--card)",
-            color: i === step ? "#fff" : i < step ? "var(--text)" : "var(--muted)",
-            transform: i === step ? "translateY(-3px)" : "none",
-            boxShadow: i === step ? "0 10px 20px rgba(139,92,246,.35)" : "none",
-            transition: "all .25s",
-          }}>{s}</div>
+      <div className="muted">Apne asal runs ko video ki tarah scrub karo. Kisi step se fork karke doosra jawab banao.</div>
+      {runs.length === 0 && <div className="muted" style={{ marginTop: 8 }}>Abhi koi run nahi hua — Goal Autopilot se pehla run chalao.</div>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0" }}>
+        {runs.slice(0, 8).map((r) => (
+          <button key={r.id} className="btn" onClick={() => open(r.id)}>{r.goal.slice(0, 34)}…</button>
         ))}
       </div>
-      <input type="range" min={0} max={5} step={1} value={step} onChange={(e) => setStep(parseInt(e.target.value, 10))} style={{ width: "100%", accentColor: "var(--vio)" }} />
-      <div className="card" style={{ marginTop: 10 }}>
-        <div className="name">Step: {STEPS[step]}</div>
-        <div className="muted" style={{ marginTop: 4 }}>{STEP_DETAIL[step]}</div>
-        <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
-          <button className="btn grad" onClick={() => setBranches((b) => [...b, `${STEPS[step]} → alt model`])}>Fork from this step</button>
-          <button className="btn" onClick={() => setBranches([])}>Reset branches</button>
-        </div>
-        {branches.map((b, i) => <span key={i} className="tag" style={{ margin: "8px 6px 0 0" }}>Branch: {b}</span>)}
-      </div>
+      {run && steps.length > 0 && (
+        <>
+          <div style={{ display: "flex", gap: 6, margin: "12px 0", flexWrap: "wrap" }}>
+            {steps.map((s, i) => (
+              <div key={i} onClick={() => setStep(i)} style={{
+                flex: 1, minWidth: 70, textAlign: "center", padding: "8px 4px", borderRadius: 12, cursor: "pointer",
+                fontSize: 11.5, fontWeight: 700, border: "1px solid var(--border)",
+                background: i === step ? "linear-gradient(135deg,var(--ind),var(--vio))" : "var(--card)",
+                color: i === step ? "#fff" : "var(--text)", transition: "all .25s",
+              }}>{s.agent}</div>
+            ))}
+          </div>
+          <input type="range" min={0} max={steps.length - 1} step={1} value={step} onChange={(e) => setStep(parseInt(e.target.value, 10))} style={{ width: "100%", accentColor: "var(--vio)" }} />
+          <div className="card" style={{ marginTop: 10 }}>
+            <div className="name">{steps[step].agent} · {steps[step].title}</div>
+            <div className="muted" style={{ marginTop: 4, whiteSpace: "pre-wrap" }}>{steps[step].output.slice(0, 900)}</div>
+            <button className="btn grad" style={{ marginTop: 10 }} disabled={busy} onClick={async () => { setBusy(true); const f = await forkRun(run.id, step); setForkOut(f.result); setBusy(false); }}>
+              {busy ? "Fork chal raha hai…" : "Is step se fork karo"}
+            </button>
+            {forkOut && <div className="muted" style={{ marginTop: 8, whiteSpace: "pre-wrap" }}><b>Fork result:</b> {forkOut.slice(0, 1200)}</div>}
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
-/* ---------- Night Shift ---------- */
+/* ---------- Night Shift (real briefing) ---------- */
 export function NightShift({ onApprove }: { onApprove: () => void }) {
-  const [approved, setApproved] = useState(false);
+  const [brief, setBrief] = useState<{ goal: string; mode: string; status: string }[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { nightBriefing().then((b) => { setBrief(b); setLoaded(true); }); }, []);
   return (
     <div className="canvas">
       <div className="section-title">Night Shift · Morning Briefing</div>
-      <div className="muted">Agents worked overnight inside your budget. Approvals are waiting for you.</div>
-      <div style={{ height: 110, borderRadius: 16, background: "linear-gradient(180deg,#FDE68A,#FDBA9B 55%,#F9A8D4)", position: "relative", overflow: "hidden", margin: "10px 0" }}>
-        <div style={{ position: "absolute", left: "50%", bottom: -34, width: 110, height: 110, marginLeft: -55, borderRadius: "50%", background: "radial-gradient(circle,#FFF7ED,#FDE68A 60%,rgba(253,230,138,0))" }} />
+      <div className="muted">Raat ko scheduled kaam ke asal results — demo nahi. Schedule Dashboard ke Night Shift panel se lagao.</div>
+      <div className="stats" style={{ gridTemplateColumns: "repeat(2,1fr)", marginTop: 10 }}>
+        <div className="card"><div className="lab">Briefing results</div><div className="val">{brief.length}</div></div>
+        <div className="card"><div className="lab">Status</div><div className="val" style={{ fontSize: 15 }}>{loaded ? (brief.length ? "Results tayyar" : "Koi scheduled run nahi") : "Loading…"}</div></div>
       </div>
-      <div className="stats" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
-        <div className="card"><div className="lab">Tasks done</div><div className="val">3</div></div>
-        <div className="card"><div className="lab">Spent overnight</div><div className="val">$0.42</div></div>
-        <div className="card"><div className="lab">Needs approval</div><div className="val">{approved ? 0 : 1}</div></div>
-      </div>
-      <div className="feed">
-        <div><b>Researcher</b> finished competitor digest · 12 sources</div>
-        <div><b>Writer</b> draft v3 ready · {approved ? "approved by you" : "awaiting your approval"}</div>
-        <div><b>Commander</b> queued today: vendor follow-ups at 9:00</div>
-      </div>
-      {!approved && (
-        <button className="btn grad" style={{ marginTop: 12 }} onClick={() => { setApproved(true); onApprove(); }}>
-          Approve draft
-        </button>
-      )}
+      {brief.map((b, i) => (
+        <div key={i} className="card" style={{ marginTop: 10 }}>
+          <div className="name">{b.goal}</div>
+          <div className="muted" style={{ marginTop: 4 }}>{b.mode} · {b.status}</div>
+        </div>
+      ))}
+      {brief.length > 0 && <button className="btn grad" style={{ marginTop: 12 }} onClick={onApprove}>Theek hai, dekha ✓</button>}
     </div>
   );
 }

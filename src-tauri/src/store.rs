@@ -181,6 +181,17 @@ impl Store {
             .unwrap_or(0.0)
     }
 
+    pub fn get_setting(&self, key: &str) -> Option<String> {
+        let conn = self.conn.lock().ok()?;
+        conn.query_row("SELECT value FROM settings WHERE key=?1", params![key], |r| r.get::<_, String>(0)).ok()
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2", params![key, value]).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     pub fn month_budget_usd(&self) -> f64 {
         let Ok(conn) = self.conn.lock() else { return 20.0 };
         conn.query_row("SELECT value FROM settings WHERE key='month_budget_usd'", [], |r| r.get::<_, String>(0))
