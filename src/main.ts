@@ -18568,6 +18568,13 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         return;
       }
       forceChatScrollBottomKeys.add(`group:${gid}`);
+      // AMDEX Speed: prewarm every member's session so the first reply starts instantly.
+      {
+        const g = state.groupChats.find((x) => x.id === gid);
+        for (const m of g?.members ?? []) {
+          void invoke("prewarm_account", { providerId: m.providerId, uuid: m.uuid }).catch(() => {});
+        }
+      }
       await callCommand("select_group_chat", { groupId: gid });
     });
   });

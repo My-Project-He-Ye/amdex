@@ -1588,13 +1588,13 @@ impl SessionManager {
       }
     })()"#;
     let first = Self::eval_json_callback(wv, wake_js).await;
-    tokio::time::sleep(std::time::Duration::from_millis(380)).await;
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     if first
       .and_then(|v| v.get("connecting").and_then(|b| b.as_bool()))
       .unwrap_or(false)
     {
-      for _ in 0..18 {
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+      for _ in 0..36 {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         let still = Self::eval_json_callback(wv, wake_js)
           .await
           .and_then(|v| v.get("connecting").and_then(|b| b.as_bool()))
@@ -1953,7 +1953,7 @@ impl SessionManager {
           send_res_opt = Some(send_res);
           break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
       }
       {
         let should_refocus_manager = {
@@ -2024,8 +2024,8 @@ impl SessionManager {
       let mut last_pushed_is_transient = false;
       let mut poll_eval_misses = 0usize;
       let mut delivered_context = Some(context_ids);
-      for _ in 0..420 {
-        tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+      for _ in 0..1100 {
+        tokio::time::sleep(std::time::Duration::from_millis(180)).await;
         let res = match Self::eval_json_callback(&wv, &poll_js).await {
           Some(v) => {
             poll_eval_misses = 0;
@@ -3713,7 +3713,7 @@ impl SessionManager {
           let prompt = &raw_user_content;
         async move {
           if idx > 0 {
-            tokio::time::sleep(std::time::Duration::from_millis((idx as u64) * 150)).await;
+            tokio::time::sleep(std::time::Duration::from_millis((idx as u64) * 40)).await;
           }
           manager
             .run_group_member_turn_with_failover(
