@@ -24259,6 +24259,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const targetIdx = dir === "up" ? idx - 1 : idx + 1;
       if (targetIdx < 0 || targetIdx >= ordered.length) return;
       [ordered[idx], ordered[targetIdx]] = [ordered[targetIdx], ordered[idx]];
+      btn.closest(".group-row, .wx-contact-row")?.classList.add(dir === "up" ? "amdex-nudge-up" : "amdex-nudge-down");
       await callCommand("reorder_group_chats", {
         orderedGroupIds: ordered,
       });
@@ -24281,6 +24282,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const targetIdx = dir === "up" ? idx - 1 : idx + 1;
       if (targetIdx < 0 || targetIdx >= ordered.length) return;
       [ordered[idx], ordered[targetIdx]] = [ordered[targetIdx], ordered[idx]];
+      btn.closest(".wx-contact-row, .account-row")?.classList.add(dir === "up" ? "amdex-nudge-up" : "amdex-nudge-down");
       await callCommand("reorder_accounts", {
         providerId: targetPid,
         orderedUuids: ordered,

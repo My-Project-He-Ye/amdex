@@ -16049,3 +16049,24 @@ html.amdex-perf .btn::after, html.amdex-perf .mini-btn::after{ display:none; }
 html.amdex-perf .btn.primary{ animation:none; }
 html.amdex-perf .wx-contact-row{ animation:none; }
 html.amdex-perf #group-send-btn, html.amdex-perf .send-btn{ animation:none; }
+
+/* 1.9.15 — Accounts up/down: hamesha dikhne walay baray 3D buttons */
+.row-ops > .reorder-stack{ opacity:1 !important; }
+.section-reorder-stack{ opacity:1 !important; }
+.reorder-stack{ width:28px !important; gap:3px !important; }
+.reorder-btn{
+  width:28px !important; height:20px !important; font-size:11px !important;
+  border-radius:8px !important; cursor:pointer;
+  background: linear-gradient(180deg,#ffffff,#e9e4ff) !important;
+  color:#6d28d9 !important; border:1px solid rgba(139,92,246,.35) !important;
+  box-shadow: 0 3px 0 rgba(109,40,217,.45), 0 5px 10px rgba(99,102,241,.18) !important;
+  transition: transform .14s cubic-bezier(.34,1.8,.64,1), box-shadow .14s ease, filter .12s ease !important;
+}
+.reorder-btn:hover:not(:disabled){ transform: translateY(-1px) scale(1.12); filter:brightness(1.05); }
+.reorder-btn:active:not(:disabled){ transform: translateY(2px) scale(.95); box-shadow: 0 1px 0 rgba(109,40,217,.45) !important; }
+.reorder-btn:disabled{ opacity:.35; box-shadow:none !important; }
+.wx-contact-row, .account-row, .group-row{ transition: transform .28s cubic-bezier(.34,1.3,.64,1), box-shadow .25s ease !important; }
+.amdex-nudge-up{ animation: amdex-nudge-up .3s ease; }
+.amdex-nudge-down{ animation: amdex-nudge-down .3s ease; }
+@keyframes amdex-nudge-up{ 30%{ transform: translateY(-7px) scale(1.015); } }
+@keyframes amdex-nudge-down{ 30%{ transform: translateY(7px) scale(1.015); } }
