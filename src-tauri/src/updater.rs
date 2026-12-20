@@ -425,6 +425,11 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
   }
 
   if !(200..=299).contains(&status) {
+    // AMDEX: GitHub API rate-limits unauthenticated calls (HTTP 403). Fall back to the
+    // direct release download of checksums.txt, which has no API rate limit.
+    if let Ok(result) = check_via_checksums(app, &current_version, &user_agent).await {
+      return Ok(result);
+    }
     return Err(format!("Update check failed (GitHub API HTTP {status})"));
   }
 
@@ -465,6 +470,65 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
     release_page_url: release
       .html_url
       .unwrap_or_else(|| RELEASES_PAGE_URL.to_string()),
+  })
+}
+
+
+/// AMDEX: rate-limit-proof update check via the direct checksums.txt release asset.
+async fn check_via_checksums(
+  app: &AppHandle,
+  current_version: &str,
+  user_agent: &str,
+) -> Result<UpdateCheckResult, String> {
+  let (status, body) = fetch_text_with_status(
+    app,
+    "https://github.com/My-Project-He-Ye/amdex/releases/latest/download/checksums.txt",
+    user_agent,
+    Some("text/plain"),
+  )
+  .await?;
+  if !(200..=299).contains(&status) {
+    return Err(format!("checksums HTTP {status}"));
+  }
+  // Lines look like: <SHA256>  AMDEX_1.6.3_x64-setup.exe
+  let mut best: Option<(String, String, String)> = None; // (version, sha, filename)
+  for line in body.lines() {
+    let mut parts = line.split_whitespace();
+    let (Some(sha), Some(name)) = (parts.next(), parts.next()) else { continue };
+    if !name.ends_with("-setup.exe") {
+      continue;
+    }
+    let Some(v) = name
+      .split('_')
+      .nth(1)
+      .map(str::trim)
+      .filter(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit()))
+    else {
+      continue;
+    };
+    let replace = match &best {
+      None => true,
+      Some((bv, _, _)) => is_newer_version(bv, v),
+    };
+    if replace {
+      best = Some((v.to_string(), sha.to_lowercase(), name.to_string()));
+    }
+  }
+  let (latest_version, sha, filename) = best.ok_or_else(|| "no installer in checksums".to_string())?;
+  let has_update = is_newer_version(current_version, &latest_version);
+  Ok(UpdateCheckResult {
+    current_version: current_version.to_string(),
+    latest_version: latest_version.clone(),
+    has_update,
+    release_notes: format!("AMDEX {latest_version} is available."),
+    pub_date: None,
+    download_url: Some(format!(
+      "https://github.com/My-Project-He-Ye/amdex/releases/latest/download/{filename}"
+    )),
+    sha256: Some(sha),
+    filename: Some(filename),
+    size: None,
+    release_page_url: RELEASES_PAGE_URL.to_string(),
   })
 }
 
