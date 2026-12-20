@@ -5175,7 +5175,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
       const msg = stillUnsent
         ? '消息已填入但未能自动触发发送，请前往该账号页面检查输入框'
         : okPost
-          ? ('服务端已接收消息（HTTP ' + okPost.status + '，已等待 ' + waitedSec + ' 秒），但未返回回复（可能服务端静默跳过或长连接中断），可前往查看或手动重试')
+          ? ('The service received the message (HTTP ' + okPost.status + ', waited ' + waitedSec + 's) but returned no reply. Open the account page to check, or press Retry.')
           : (!sentIntoDom && !relevantNet.some((e) => e.method === 'POST'))
             ? '未检测到发送请求发出，请检查该账号登录或网络状态后重试'
             : ('发送后未检测到新回复（已等待 ' + waitedSec + ' 秒），可前往查看或手动重试');

@@ -1158,12 +1158,71 @@ type DirectDraftAttachment = {
   extractedText?: string;
 };
 
+// AMDEX: normalize images to JPG/PNG so every AI site accepts them (jfif/webp/etc. become .jpg).
+async function normalizeImageAttachment(
+  name: string,
+  mimeType: string,
+  b64: string
+): Promise<{ name: string; mimeType: string; dataBase64: string; size: number } | null> {
+  const lower = name.toLowerCase();
+  const isImg =
+    mimeType.toLowerCase().startsWith("image/") ||
+    /\.(png|jpe?g|jfif|webp|bmp|avif|heic|heif)$/.test(lower);
+  if (!isImg || !b64) return null;
+  if (mimeType.toLowerCase() === "image/gif") return null; // keep animation
+  try {
+    const srcMime = inferImageMimeFromName(name) ?? (mimeType || "image/jpeg");
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("img"));
+      img.src = `data:${srcMime};base64,${b64}`;
+    });
+    const maxSide = 2048;
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    const w = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    const usePng = mimeType.toLowerCase() === "image/png" && b64.length < 2_500_000;
+    const outMime = usePng ? "image/png" : "image/jpeg";
+    const dataUrl = canvas.toDataURL(outMime, 0.92);
+    const outB64 = dataUrl.split(",")[1] ?? "";
+    if (!outB64) return null;
+    const base = name.replace(/\.[^.]+$/, "") || "image";
+    return {
+      name: `${base}.${usePng ? "png" : "jpg"}`,
+      mimeType: outMime,
+      dataBase64: outB64,
+      size: Math.floor((outB64.length * 3) / 4),
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
 async function buildUploadAttachmentsWithPdfText(
   files: DirectDraftAttachment[]
 ): Promise<DirectUploadAttachment[]> {
   return Promise.all(
     files.map(async (f) => {
-      const b64 = f.dataBase64 ?? (f.textContent != null ? utf8ToBase64(f.textContent) : "");
+      let b64 = f.dataBase64 ?? (f.textContent != null ? utf8ToBase64(f.textContent) : "");
+      let outName = f.name;
+      let outMime = f.mimeType;
+      let outSize = f.size;
+      const norm = await normalizeImageAttachment(f.name, f.mimeType, b64);
+      if (norm) {
+        b64 = norm.dataBase64;
+        outName = norm.name;
+        outMime = norm.mimeType;
+        outSize = norm.size;
+      }
       let extractedText = f.extractedText;
       const isPdf =
         f.mimeType.toLowerCase().includes("pdf") || f.name.toLowerCase().endsWith(".pdf");
@@ -1175,10 +1234,10 @@ async function buildUploadAttachmentsWithPdfText(
         }
       }
       return {
-        name: f.name,
-        mimeType: f.mimeType,
+        name: outName,
+        mimeType: outMime,
         dataBase64: b64,
-        size: f.size,
+        size: outSize,
         localPath: f.localPath,
         ...(extractedText ? { extractedText } : {}),
       };
@@ -1194,6 +1253,7 @@ function inferImageMimeFromName(name: string): string | null {
     png: "image/png",
     jpg: "image/jpeg",
     jpeg: "image/jpeg",
+    jfif: "image/jpeg",
     gif: "image/gif",
     webp: "image/webp",
     bmp: "image/bmp",
