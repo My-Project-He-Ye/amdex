@@ -2196,6 +2196,42 @@ async fn get_ip_info(
 }
 
 #[tauri::command]
+async fn vpn_connect(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  country: String,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can control the VPN".to_string());
+  }
+  mgr.vpn_connect(&app, country).await
+}
+
+#[tauri::command]
+async fn vpn_disconnect(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can control the VPN".to_string());
+  }
+  mgr.vpn_disconnect(&app).await
+}
+
+#[tauri::command]
+async fn vpn_status(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can check the VPN".to_string());
+  }
+  Ok(mgr.vpn_status().await)
+}
+
+#[tauri::command]
 async fn test_connection(
   mgr: State<'_, Arc<SessionManager>>,
   webview: tauri::Webview,
@@ -3634,8 +3670,9 @@ pub fn run() {
               && !locked.store.settings.telegram_bot_token.trim().is_empty()
           };
           if enabled {
-            mgr.start_telegram_loop(handle);
+            mgr.start_telegram_loop(handle.clone());
           }
+          mgr.vpn_resume(handle);
         });
       }
 
@@ -4120,6 +4157,9 @@ pub fn run() {
       update_browser_bridge_config,
       open_browser_extension_dir,
       save_connection_helper,
+      vpn_connect,
+      vpn_disconnect,
+      vpn_status,
       test_connection,
       get_ip_info,
       save_telegram_settings,

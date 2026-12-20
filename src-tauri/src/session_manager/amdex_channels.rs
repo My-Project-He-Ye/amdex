@@ -5,6 +5,24 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static TELEGRAM_RUNNING: AtomicBool = AtomicBool::new(false);
 static TELEGRAM_STOP: AtomicBool = AtomicBool::new(false);
+static TOR_CHILD: std::sync::Mutex<Option<std::process::Child>> = std::sync::Mutex::new(None);
+
+fn find_tor_binary(app: &AppHandle) -> Option<std::path::PathBuf> {
+  let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+  if let Ok(res) = app.path().resource_dir() {
+    candidates.push(res.join("tor").join("tor.exe"));
+    candidates.push(res.join("resources").join("tor").join("tor.exe"));
+    candidates.push(res.join("tor.exe"));
+  }
+  if let Ok(exe) = std::env::current_exe() {
+    if let Some(dir) = exe.parent() {
+      candidates.push(dir.join("tor").join("tor.exe"));
+      candidates.push(dir.join("resources").join("tor").join("tor.exe"));
+      candidates.push(dir.join("tor.exe"));
+    }
+  }
+  candidates.into_iter().find(|p| p.exists())
+}
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -373,4 +391,138 @@ impl SessionManager {
     self.emit_snapshot(app, &snap);
     Ok(snap)
   }
+  /// AMDEX VPN: built-in Tor engine. Spawns the bundled tor.exe with a country
+  /// exit-node preference, then routes accounts through its SOCKS5 proxy.
+  pub async fn vpn_connect(self: &Arc<Self>, app: &AppHandle, country: String) -> Result<String, String> {
+    let cc = country.trim().to_lowercase();
+    let tor = find_tor_binary(app).ok_or_else(|| "Tor engine is not bundled in this build.".to_string())?;
+    let data_dir = app
+      .path()
+      .app_data_dir()
+      .map_err(|e| e.to_string())?
+      .join("tor-data");
+    std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+    let torrc = data_dir.join("torrc");
+    let mut conf = format!(
+      "SocksPort 127.0.0.1:9050\nDataDirectory {}\nClientOnly 1\nAvoidDiskWrites 1\nLog notice file {}\n",
+      data_dir.display(),
+      data_dir.join("tor.log").display()
+    );
+    if let Some(geoip) = tor.parent().map(|d| d.join("geoip")).filter(|f| f.exists()) {
+      conf.push_str(&format!("GeoIPFile {}\n", geoip.display()));
+    }
+    if let Some(geoip6) = tor.parent().map(|d| d.join("geoip6")).filter(|f| f.exists()) {
+      conf.push_str(&format!("GeoIPv6File {}\n", geoip6.display()));
+    }
+    if cc.len() == 2 {
+      conf.push_str(&format!("ExitNodes {{{cc}}}\nStrictNodes 1\n"));
+    }
+    std::fs::write(&torrc, conf).map_err(|e| e.to_string())?;
+    // stop any previous tor
+    {
+      let mut guard = TOR_CHILD.lock().unwrap();
+      if let Some(mut child) = guard.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+      }
+    }
+    let mut cmd = std::process::Command::new(&tor);
+    cmd.arg("-f").arg(&torrc);
+    cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+      use std::os::windows::process::CommandExt;
+      cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    let child = cmd.spawn().map_err(|e| format!("Could not start Tor: {e}"))?;
+    {
+      let mut guard = TOR_CHILD.lock().unwrap();
+      *guard = Some(child);
+    }
+    // wait for SOCKS port
+    let mut ready = false;
+    for _ in 0..40 {
+      tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+      if std::net::TcpStream::connect("127.0.0.1:9050").is_ok() {
+        ready = true;
+        break;
+      }
+      let alive = {
+        let mut guard = TOR_CHILD.lock().unwrap();
+        match guard.as_mut() {
+          Some(c) => c.try_wait().map(|s| s.is_none()).unwrap_or(false),
+          None => false,
+        }
+      };
+      if !alive {
+        break;
+      }
+    }
+    if !ready {
+      return Err("Tor did not start in time. Check your connection and try again.".to_string());
+    }
+    // persist + route accounts through Tor
+    {
+      let mut locked = self.inner.lock().await;
+      locked.store.settings.vpn_country = cc.clone();
+      locked.store.settings.vpn_enabled = true;
+      let _ = locked.persist_metadata();
+    }
+    self
+      .save_connection_helper(app, "socks5://127.0.0.1:9050".to_string(), "all".to_string())
+      .await?;
+    let ip = self.ip_info(true).await.unwrap_or_else(|_| "IP check pending".to_string());
+    Ok(format!("AMDEX VPN connected ({}) · {ip}", if cc.is_empty() { "any country".to_string() } else { cc.to_uppercase() }))
+  }
+
+  pub async fn vpn_disconnect(self: &Arc<Self>, app: &AppHandle) -> Result<String, String> {
+    {
+      let mut guard = TOR_CHILD.lock().unwrap();
+      if let Some(mut child) = guard.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+      }
+    }
+    {
+      let mut locked = self.inner.lock().await;
+      locked.store.settings.vpn_enabled = false;
+      let _ = locked.persist_metadata();
+    }
+    self
+      .save_connection_helper(app, String::new(), "off".to_string())
+      .await?;
+    Ok("AMDEX VPN disconnected. Direct connection restored.".to_string())
+  }
+
+  pub async fn vpn_status(&self) -> String {
+    let running = {
+      let mut guard = TOR_CHILD.lock().unwrap();
+      match guard.as_mut() {
+        Some(c) => c.try_wait().map(|s| s.is_none()).unwrap_or(false),
+        None => false,
+      }
+    };
+    if !running {
+      return "off".to_string();
+    }
+    let cc = {
+      let locked = self.inner.lock().await;
+      locked.store.settings.vpn_country.clone()
+    };
+    format!("on:{}", cc)
+  }
+
+  pub fn vpn_resume(self: &Arc<Self>, app: AppHandle) {
+    let mgr = Arc::clone(self);
+    tauri::async_runtime::spawn(async move {
+      let (enabled, cc) = {
+        let locked = mgr.inner.lock().await;
+        (locked.store.settings.vpn_enabled, locked.store.settings.vpn_country.clone())
+      };
+      if enabled {
+        let _ = mgr.vpn_connect(&app, cc).await;
+      }
+    });
+  }
+
 }

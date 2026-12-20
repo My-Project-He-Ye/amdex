@@ -5239,12 +5239,12 @@ function renderDesktopContactsTab(
       const collapsed = !q && desktopCollapsedGroups.has(groupKey);
       const isSelectedProv = p.id === provider.id;
       const canReorderProv = !q && canReorder && enabledProviders.length > 1;
-      const canReorderAccs = !q && canReorder && filtered.length > 1;
+      const canReorderAccs = !q && canReorder;
 
       return `
         <div class="wx-contact-section ${isSelectedProv ? "current-prov" : ""} ${isUnsupportedProvider(p) ? "is-unsupported" : ""}">
-          <div class="wx-group-head" data-toggle-desktop-group="${escapeHtml(groupKey)}">
-            <span class="wx-chevron">${collapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN}</span>
+          <div class="wx-group-head" data-toggle-desktop-group="${escapeHtml(groupKey)}" data-drag-provider-id="${escapeHtml(p.id)}" ${canReorderProv ? `draggable="true"` : ""}>
+            <span class="amdex-grip" title="Drag to reorder">⠿</span><span class="wx-chevron">${collapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN}</span>
             <span class="wx-group-logo-wrap">${renderProviderLogo(p, "wx-group-logo")}</span>
             <span class="wx-group-title">${escapeHtml(localizeProviderName(p))}</span>
             <span class="wx-group-count">${filtered.length}</span>
@@ -5305,6 +5305,7 @@ function renderDesktopContactsTab(
                                   ${renderPresencePip(presence)}
                                 </div>`;
                                 })()}
+                                <span class="amdex-grip row-grip" title="Drag to reorder">⠿</span>
                                 <div class="wx-contact-meta">
                                   <div class="wx-contact-name-row">
                                     <span class="wx-contact-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
@@ -9033,12 +9034,15 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         <div class="setting-row"><span class="setting-label">Via AMDEX proxy</span><span id="modal-ip-proxy" style="font-weight:700">—</span></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
           <button id="modal-ip-refresh" type="button" class="btn">Refresh IP</button>
-          <button data-loc-country="Pakistan" type="button" class="btn">🇵🇰 Pakistan</button>
-          <button data-loc-country="United States" type="button" class="btn primary">🇺🇸 USA</button>
-          <button data-loc-country="United Kingdom" type="button" class="btn primary">🇬🇧 UK</button>
-          <button data-loc-country="Netherlands" type="button" class="btn">🇳🇱 Netherlands</button>
-          <button data-loc-country="Japan" type="button" class="btn">🇯🇵 Japan</button>
-          <button data-loc-country="Singapore" type="button" class="btn">🇸🇬 Singapore</button>
+          <button data-vpn-country="us" type="button" class="btn primary">🇺🇸 USA</button>
+          <button data-vpn-country="gb" type="button" class="btn primary">🇬🇧 UK</button>
+          <button data-vpn-country="nl" type="button" class="btn">🇳🇱 Netherlands</button>
+          <button data-vpn-country="de" type="button" class="btn">🇩🇪 Germany</button>
+          <button data-vpn-country="fr" type="button" class="btn">🇫🇷 France</button>
+          <button data-vpn-country="jp" type="button" class="btn">🇯🇵 Japan</button>
+          <button data-vpn-country="sg" type="button" class="btn">🇸🇬 Singapore</button>
+          <button data-vpn-country="" type="button" class="btn">🌍 Any country</button>
+          <button id="modal-vpn-off" type="button" class="btn">⏹ Disconnect VPN</button>
           <button id="modal-loc-warp" type="button" class="btn">⚡ WARP (new IP, fastest)</button>
         </div>
         <div id="modal-ip-status" class="modal-hint"></div>
@@ -24033,6 +24037,51 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
   });
 
+  // AMDEX: drag provider sections up/down to reorder (mouse).
+  let draggingProviderId: string | null = null;
+  document.querySelectorAll<HTMLElement>("[data-drag-provider-id]").forEach((head) => {
+    head.addEventListener("dragstart", (ev) => {
+      if ((ev.target as HTMLElement).closest("button")) { ev.preventDefault(); return; }
+      draggingProviderId = head.dataset.dragProviderId || null;
+      if (ev.dataTransfer && draggingProviderId) {
+        ev.dataTransfer.effectAllowed = "move";
+        ev.dataTransfer.setData("text/plain", draggingProviderId);
+      }
+      requestAnimationFrame(() => head.classList.add("dragging"));
+    });
+    head.addEventListener("dragend", () => { draggingProviderId = null; head.classList.remove("dragging"); });
+    head.addEventListener("dragover", (ev) => {
+      if (!draggingProviderId) return;
+      const targetId = head.dataset.dragProviderId;
+      if (!targetId || targetId === draggingProviderId) return;
+      ev.preventDefault();
+      const rect = head.getBoundingClientRect();
+      const before = ev.clientY < rect.top + rect.height / 2;
+      head.classList.toggle("drag-over-top", before);
+      head.classList.toggle("drag-over-bottom", !before);
+    });
+    head.addEventListener("dragleave", () => head.classList.remove("drag-over-top", "drag-over-bottom"));
+    head.addEventListener("drop", async (ev) => {
+      if (!draggingProviderId) return;
+      ev.preventDefault();
+      const srcId = draggingProviderId;
+      const targetId = head.dataset.dragProviderId;
+      const before = head.classList.contains("drag-over-top");
+      head.classList.remove("drag-over-top", "drag-over-bottom");
+      draggingProviderId = null;
+      if (!targetId || targetId === srcId) return;
+      const ids = Array.from(document.querySelectorAll<HTMLElement>("[data-drag-provider-id]"))
+        .map((el) => el.dataset.dragProviderId).filter((x): x is string => Boolean(x));
+      const from = ids.indexOf(srcId);
+      if (from === -1) return;
+      ids.splice(from, 1);
+      let to = ids.indexOf(targetId);
+      if (!before) to += 1;
+      ids.splice(to, 0, srcId);
+      await callCommand("reorder_providers", { orderedProviderIds: ids });
+    });
+  });
+
   document.querySelectorAll<HTMLElement>("[data-switch-uuid]").forEach((row) => {
     row.addEventListener("dragstart", (ev) => {
       if (row.classList.contains("wx-chat-row")) return;
@@ -24634,18 +24683,29 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     try { const r2 = await invoke<string>("get_ip_info", { viaProxy: true }); if (prx) prx.textContent = r2; } catch { if (prx) prx.textContent = "—"; }
   };
   document.querySelector("#modal-ip-refresh")?.addEventListener("click", () => { void refreshIp(); });
-  document.querySelectorAll("[data-loc-country]").forEach((btn) => btn.addEventListener("click", async () => {
-    const country = (btn as HTMLElement).dataset.locCountry || "";
-    if (country === "Pakistan") {
-      try { await callCommand("save_connection_helper", { proxyUrl: "", scope: "off" }); ipStatus("Pakistan direct mode on. Refresh IP to confirm."); void refreshIp(); } catch (e) { ipStatus(String(e)); }
-      return;
+  document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventListener("click", async () => {
+    const cc = (btn as HTMLElement).dataset.vpnCountry || "";
+    ipStatus("Connecting AMDEX VPN (Tor)… first connect can take ~15 seconds.");
+    try {
+      const res = await invoke<string>("vpn_connect", { country: cc });
+      ipStatus(res);
+      amdexSound("ding");
+    } catch (e) {
+      ipStatus(String(e));
     }
-    const protonCountries = ["United States", "Netherlands", "Japan"];
-    const url = protonCountries.includes(country) ? "https://protonvpn.com/download-windows" : "https://windscribe.com/download";
-    const app = protonCountries.includes(country) ? "Proton VPN Free" : "Windscribe Free";
-    void callCommand("open_external_url", { url }).catch(() => {});
-    ipStatus(`${app} download opened. Install it, make a free account, connect to ${country} — then tap Refresh IP here. Your IP will show ${country}.`);
+    await refreshIp();
+    void refreshVpnChip();
   }));
+  document.querySelector("#modal-vpn-off")?.addEventListener("click", async () => {
+    try {
+      const res = await invoke<string>("vpn_disconnect");
+      ipStatus(res);
+    } catch (e) {
+      ipStatus(String(e));
+    }
+    await refreshIp();
+    void refreshVpnChip();
+  });
   document.querySelector("#modal-loc-warp")?.addEventListener("click", async () => {
     try { await callCommand("save_connection_helper", { proxyUrl: "socks5://127.0.0.1:40000", scope: "messaging" }); ipStatus("WARP route on (needs the free WARP app in Proxy mode). Refreshing IP…"); setTimeout(() => { void refreshIp(); }, 1200); } catch (e) { ipStatus(String(e)); }
   });
@@ -29745,5 +29805,66 @@ function bindImChannelEvents(): void {
     }
     return false;
   };
+
+
+// AMDEX: screen zoom (Ctrl+wheel, Ctrl +/-, pill) + VPN status chip.
+function amdexZoom(): number {
+  const v = parseFloat(localStorage.getItem("amdex-zoom") || "1");
+  return Number.isFinite(v) ? Math.min(2, Math.max(0.5, v)) : 1;
+}
+function applyAmdexZoom(z: number): void {
+  const clamped = Math.min(2, Math.max(0.5, Math.round(z * 20) / 20));
+  localStorage.setItem("amdex-zoom", String(clamped));
+  (document.documentElement.style as CSSStyleDeclaration & { zoom?: string }).zoom = String(clamped);
+  const label = document.querySelector("#amdex-zoom-label");
+  if (label) label.textContent = `${Math.round(clamped * 100)}%`;
+}
+async function refreshVpnChip(): Promise<void> {
+  const chip = document.querySelector("#amdex-vpn-chip");
+  if (!chip) return;
+  try {
+    const st = await invoke<string>("vpn_status");
+    if (st.startsWith("on")) {
+      const cc = st.split(":")[1] || "";
+      chip.textContent = `🛡 VPN ${cc ? cc.toUpperCase() : "ON"}`;
+      chip.classList.add("on");
+    } else {
+      chip.textContent = "🛡 VPN Off";
+      chip.classList.remove("on");
+    }
+  } catch { /* chip stays */ }
+}
+function initAmdexZoomAndVpnChip(): void {
+  applyAmdexZoom(amdexZoom());
+  const bar = document.createElement("div");
+  bar.className = "amdex-zoom-bar";
+  bar.innerHTML = `
+    <button id="amdex-vpn-chip" type="button" title="AMDEX VPN — click to open settings">🛡 VPN Off</button>
+    <button id="amdex-zoom-out" type="button" title="Zoom out (Ctrl -)">−</button>
+    <button id="amdex-zoom-label" type="button" title="Reset zoom (Ctrl 0)">100%</button>
+    <button id="amdex-zoom-in" type="button" title="Zoom in (Ctrl +)">+</button>`;
+  document.body.appendChild(bar);
+  applyAmdexZoom(amdexZoom());
+  bar.querySelector("#amdex-zoom-in")?.addEventListener("click", () => applyAmdexZoom(amdexZoom() + 0.1));
+  bar.querySelector("#amdex-zoom-out")?.addEventListener("click", () => applyAmdexZoom(amdexZoom() - 0.1));
+  bar.querySelector("#amdex-zoom-label")?.addEventListener("click", () => applyAmdexZoom(1));
+  bar.querySelector("#amdex-vpn-chip")?.addEventListener("click", () => {
+    (document.querySelector("#settings-btn") as HTMLElement | null)?.click();
+  });
+  window.addEventListener("wheel", (ev) => {
+    if (!ev.ctrlKey) return;
+    ev.preventDefault();
+    applyAmdexZoom(amdexZoom() + (ev.deltaY < 0 ? 0.05 : -0.05));
+  }, { passive: false });
+  window.addEventListener("keydown", (ev) => {
+    if (!ev.ctrlKey) return;
+    if (ev.key === "=" || ev.key === "+") { ev.preventDefault(); applyAmdexZoom(amdexZoom() + 0.1); }
+    else if (ev.key === "-") { ev.preventDefault(); applyAmdexZoom(amdexZoom() - 0.1); }
+    else if (ev.key === "0") { ev.preventDefault(); applyAmdexZoom(1); }
+  });
+  void refreshVpnChip();
+  window.setInterval(() => { void refreshVpnChip(); }, 30000);
+}
+initAmdexZoomAndVpnChip();
 
 void bootstrap();

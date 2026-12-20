@@ -326,6 +326,8 @@ export interface AppSettings {
   whatsappAccessToken?: string;
   helperProxyUrl?: string;
   helperProxyScope?: string;
+  vpnCountry?: string;
+  vpnEnabled?: boolean;
   telemetryEnabled?: boolean;
   globalShortcut: string;
   autoApprove: boolean;

@@ -757,6 +757,10 @@ pub struct AppSettings {
   pub helper_proxy_url: String,
   #[serde(default)]
   pub helper_proxy_scope: String,
+  #[serde(default)]
+  pub vpn_country: String,
+  #[serde(default)]
+  pub vpn_enabled: bool,
   #[serde(default = "default_true")]
   pub telemetry_enabled: bool,
   #[serde(default = "default_global_shortcut")]
@@ -834,6 +838,8 @@ impl Default for AppSettings {
       whatsapp_access_token: String::new(),
       helper_proxy_url: String::new(),
       helper_proxy_scope: String::new(),
+      vpn_country: String::new(),
+      vpn_enabled: false,
       telemetry_enabled: true,
       global_shortcut: default_global_shortcut(),
       ui_zoom_percent: default_ui_zoom_percent(),
