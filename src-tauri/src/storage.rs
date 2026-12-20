@@ -1611,6 +1611,132 @@ pub fn default_prompt_templates() -> Vec<PromptTemplate> {
       content: "请审查以下代码或报错信息，指出潜在 bug、性能隐患并给出直接可运行的修改方案：\n".to_string(),
     },
     PromptTemplate {
+      id: "amdex-seo-audit".to_string(),
+      shortcut: "seoaudit".to_string(),
+      title: "SEO Audit (Pro)".to_string(),
+      content: "Act as a senior SEO auditor. Audit the page/site below: technical issues, on-page gaps, content quality, internal linking, and the 5 highest-impact fixes ranked by effort vs impact. Be specific and evidence-based:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-guestpost".to_string(),
+      shortcut: "gpitch".to_string(),
+      title: "Guest Post Pitch".to_string(),
+      content: "Write a professional guest-post outreach pitch for the site below. Short, personalized, value-first: 3 topic ideas matched to their audience, one line of credibility, soft CTA. No spammy language:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-vendor-negotiate".to_string(),
+      shortcut: "negotiate".to_string(),
+      title: "Vendor Negotiation Reply".to_string(),
+      content: "Draft a negotiation reply to this vendor message. Goal: lower price, permanent dofollow link, publish-first payment. Polite, firm, brief, with one clear counter-offer:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-client-report".to_string(),
+      shortcut: "report".to_string(),
+      title: "Client Report Writer".to_string(),
+      content: "Turn the raw notes below into a polished client report: summary, work done, results, next steps. Professional tone, clear headings:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-explain-simple".to_string(),
+      shortcut: "explain".to_string(),
+      title: "Explain Like I'm Smart but New".to_string(),
+      content: "Explain the topic below clearly: core idea in 2 lines, how it works step by step, one real example, common mistakes. Assume intelligence, not prior knowledge:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-exam-answer".to_string(),
+      shortcut: "exam".to_string(),
+      title: "Exam-Ready Answer".to_string(),
+      content: "Write a complete exam-ready answer to the question below: definition, explanation, diagram description if useful, key points to memorize, and a 3-line summary:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-essay".to_string(),
+      shortcut: "essay".to_string(),
+      title: "Essay Builder".to_string(),
+      content: "Write a well-structured essay on the topic below: hook introduction, 3 body paragraphs with evidence, counterpoint, strong conclusion. Natural human tone:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-code-debug".to_string(),
+      shortcut: "debug".to_string(),
+      title: "Debug My Code".to_string(),
+      content: "Debug the code/error below. Identify the root cause, explain why it happens, give the corrected code, and one tip to prevent it next time:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-code-build".to_string(),
+      shortcut: "buildit".to_string(),
+      title: "Build This Feature".to_string(),
+      content: "Design and write production-quality code for the feature below: architecture in 3 lines, complete working code, edge cases handled, brief usage notes:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-business-idea".to_string(),
+      shortcut: "bizidea".to_string(),
+      title: "Business Idea Validator".to_string(),
+      content: "Validate this business idea like a tough investor: target customer, real pain, willingness to pay, competition, cheapest test to run this week, verdict with reasoning:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-marketing".to_string(),
+      shortcut: "marketing".to_string(),
+      title: "Marketing Copy Pro".to_string(),
+      content: "Write high-converting marketing copy for the product below: 3 headline options, benefit bullets, one objection handled, strong CTA. No hype words without proof:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-youtube-script".to_string(),
+      shortcut: "ytscript".to_string(),
+      title: "YouTube Script Writer".to_string(),
+      content: "Write a retention-focused YouTube script for the topic below: 15-second hook, open loops, chapters, pattern interrupts, payoff ending + pinned comment idea:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-roman-urdu".to_string(),
+      shortcut: "romanurdu".to_string(),
+      title: "Roman Urdu Reply".to_string(),
+      content: "Reply to the message below in natural Roman Urdu (Urdu in Latin script), warm and clear, like a helpful friend. Keep it concise:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-factcheck".to_string(),
+      shortcut: "factcheck".to_string(),
+      title: "Fact-Check Tribunal".to_string(),
+      content: "Fact-check the claim below rigorously: verdict (True / Mostly true / Misleading / False), evidence for and against, what would change the verdict. No political leaning, only evidence:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-decide".to_string(),
+      shortcut: "decide".to_string(),
+      title: "Decision Maker".to_string(),
+      content: "Help me decide. Options and context below. Score each option on cost, risk, time, and upside; give a clear recommendation and the one question that could flip it:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-summarize-pro".to_string(),
+      shortcut: "brief".to_string(),
+      title: "Executive Brief".to_string(),
+      content: "Summarize the material below as an executive brief: TL;DR (2 lines), key facts with numbers, decisions needed, risks. Maximum clarity, minimum words:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-email-pro".to_string(),
+      shortcut: "emailpro".to_string(),
+      title: "Professional Email".to_string(),
+      content: "Rewrite the draft below as a polished professional email: clear subject line, structured body, polite firm tone, one clear ask at the end:
+".to_string(),
+    },
+    PromptTemplate {
+      id: "amdex-research".to_string(),
+      shortcut: "research".to_string(),
+      title: "Deep Research Plan".to_string(),
+      content: "Create a deep research plan for the question below: sub-questions, best source types for each, how to verify claims, and a synthesis outline for the final answer:
+".to_string(),
+    },
+    PromptTemplate {
       id: "builtin-polish".to_string(),
       shortcut: "polish".to_string(),
       title: "润色与精简表达".to_string(),
@@ -3455,11 +3581,17 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
     .and_then(|v| serde_json::from_value::<Vec<ProxyPool>>(v.clone()).ok())
     .unwrap_or_default();
 
-  let prompt_templates = root
+  let mut prompt_templates = root
     .get("promptTemplates")
     .or_else(|| root.get("prompt_templates"))
     .and_then(|v| serde_json::from_value::<Vec<PromptTemplate>>(v.clone()).ok())
     .unwrap_or_else(default_prompt_templates);
+  // AMDEX: merge any missing built-in prompt packs so upgrades reach existing users.
+  for builtin in default_prompt_templates() {
+    if !prompt_templates.iter().any(|t| t.id == builtin.id) {
+      prompt_templates.push(builtin);
+    }
+  }
 
   let mut seen_note_ids = std::collections::HashSet::new();
   let mut notes: Vec<NoteRecord> = root

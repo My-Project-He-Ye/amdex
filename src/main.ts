@@ -2089,6 +2089,7 @@ const ICON_DASHBOARD = `<svg width="20" height="20" viewBox="0 0 24 24" fill="no
 const ICON_TEMPLATE = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>`;
 const ICON_HISTORY = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>`;
 const ICON_BRAIN = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"/><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/><path d="M3.477 10.896a4 4 0 0 1 .585-.396"/><path d="M19.938 10.5a4 4 0 0 1 .585.396"/><path d="M6 18a4 4 0 0 1-1.967-.516"/><path d="M19.967 17.484A4 4 0 0 1 18 18"/></svg>`;
+const ICON_CROWN = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"/><path d="M5 20h14"/></svg>`;
 const ICON_NOTEBOOK_SM = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="15" y2="7"/></svg>`;
 
 const CUSTOM_SITE_PRESETS: Array<{ name: string; shortName: string; entryUrl: string; allowedHosts: string }> = [
@@ -8873,6 +8874,8 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <option value="ja" ${modal.translationTargetLang === "ja" ? "selected" : ""}>日本語 (ja)</option>
             <option value="ko" ${modal.translationTargetLang === "ko" ? "selected" : ""}>한국어 (ko)</option>
             <option value="es" ${modal.translationTargetLang === "es" ? "selected" : ""}>Español (es)</option>
+            <option value="ur-roman" ${modal.translationTargetLang === "ur-roman" ? "selected" : ""}>Roman Urdu</option>
+            <option value="ur" ${modal.translationTargetLang === "ur" ? "selected" : ""}>اردو (ur)</option>
           </select>
         </label>
         <label class="setting-row" for="modal-translation-secondary-lang">
@@ -8883,6 +8886,8 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <option value="ja" ${modal.translationSecondaryLang === "ja" ? "selected" : ""}>日本語 (ja)</option>
             <option value="ko" ${modal.translationSecondaryLang === "ko" ? "selected" : ""}>한국어 (ko)</option>
             <option value="es" ${modal.translationSecondaryLang === "es" ? "selected" : ""}>Español (es)</option>
+            <option value="ur-roman" ${modal.translationSecondaryLang === "ur-roman" ? "selected" : ""}>Roman Urdu</option>
+            <option value="ur" ${modal.translationSecondaryLang === "ur" ? "selected" : ""}>اردو (ur)</option>
           </select>
         </label>
         ${(() => {
@@ -15460,7 +15465,7 @@ function renderGroupMessagesHtml(
               ? `<button class="group-pin-icon-btn" data-quote-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("引用回复")}" aria-label="${tHtml("引用回复")}" type="button">${ICON_QUOTE}</button>`
               : "";
             const copyBtnHtml = msg.content.trim()
-              ? `${quoteBtnHtml}<button class="group-pin-icon-btn" data-copy-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("复制消息")}" aria-label="${tHtml("复制消息")}" type="button">${ICON_COPY}</button><button class="group-pin-icon-btn" data-save-note-group-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("存到笔记本")}" aria-label="${tHtml("存到笔记本")}" type="button">${ICON_NOTEBOOK_SM}</button>`
+              ? `${quoteBtnHtml}<button class="group-pin-icon-btn" data-copy-group-msg-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("复制消息")}" aria-label="${tHtml("复制消息")}" type="button">${ICON_COPY}</button><button class="group-pin-icon-btn" data-save-note-group-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("存到笔记本")}" aria-label="${tHtml("存到笔记本")}" type="button">${ICON_NOTEBOOK_SM}</button><button class="group-pin-icon-btn" data-crown-group-id="${escapeHtml(msg.id)}" data-tooltip="${tHtml("Crown best answer")}" aria-label="${tHtml("Crown best answer")}" type="button">${ICON_CROWN}</button>`
               : "";
             const pinHoverAction =
               syncBtnHtml || pinBtnHtml || copyBtnHtml
@@ -15770,6 +15775,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
       <div class="group-header-actions wx-group-hdr-ops">
         <button id="group-search-toggle-btn" class="wx-hdr-btn icon-only ${groupSearchOpen ? "active" : ""}" type="button" title="${tHtml("搜索群聊消息")}">${ICON_SEARCH}</button>
         <button id="group-knowledge-btn" class="wx-hdr-btn ${knowledgeCount > 0 ? "active" : ""}" type="button" title="${tHtml("共享上下文与技能")}">${tHtml("知识库{0}", knowledgeCount > 0 ? ` (${knowledgeCount})` : "")}</button>
+        <button id="group-consensus-btn" class="wx-hdr-btn" type="button" title="${tHtml("Consensus vote: every AI votes for the best answer")}">${tHtml("Consensus")}</button>
       </div>
     </div>
   `;
@@ -18772,6 +18778,57 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     rerenderPreservingScroll();
   });
 
+
+  document.querySelector("#group-consensus-btn")?.addEventListener("click", async () => {
+    const gid = state.activeGroupId;
+    if (!gid || groupSending) return;
+    const activeGroup = state.groupChats.find((g) => g.id === gid);
+    if (!activeGroup) return;
+    const msgs = activeGroup.messages;
+    let qIdx = msgs.length - 1;
+    while (qIdx >= 0 && msgs[qIdx].role !== "user") qIdx -= 1;
+    if (qIdx < 0) return;
+    const replies = msgs
+      .slice(qIdx + 1)
+      .filter(
+        (m) =>
+          m.role !== "user" &&
+          m.content.trim() &&
+          !["queued", "sending", "streaming", "error"].includes(m.status)
+      );
+    if (replies.length < 2) {
+      if (snapshot) {
+        snapshot.notice = t("Consensus needs at least 2 finished answers");
+        rerenderPreservingScroll();
+      }
+      return;
+    }
+    const question = msgs[qIdx].content.trim();
+    const body = replies
+      .map(
+        (m, i) =>
+          `Answer ${i + 1} by ${resolveGroupMessageSenderName(state, m)}:\n${m.content.trim().slice(0, 1500)}`
+      )
+      .join("\n\n---\n\n");
+    const prompt = `CONSENSUS VOTE — The group answered this question:\n"${question}"\n\n${body}\n\nVote for the single best answer. Reply in exactly this format:\nVOTE: Answer <number>\nWHY: <one short sentence>\nAlso name one thing the winning answer missed, if any.`;
+    groupSending = true;
+    render();
+    try {
+      await callCommand("send_group_message", {
+        groupId: gid,
+        content: prompt,
+        targetMembers: null,
+        autoChannels: null,
+        replyToId: null,
+        templateId: null,
+      });
+    } finally {
+      groupSending = false;
+      render();
+      restoreScrollPosition();
+    }
+  });
+
   document.querySelector("#group-export-md-btn")?.addEventListener("click", () => {
     const activeGroup = state.activeGroupId
       ? state.groupChats.find((g) => g.id === state.activeGroupId)
@@ -18883,6 +18940,54 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       });
       if (saved && snapshot) {
         snapshot.notice = t("已收藏到笔记本");
+        rerenderPreservingScroll();
+      }
+    });
+  });
+
+
+  document.querySelectorAll<HTMLButtonElement>("[data-crown-group-id]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const gid = state.activeGroupId;
+      if (!gid) return;
+      const activeGroup = state.groupChats.find((g) => g.id === gid);
+      if (!activeGroup) return;
+      const mid = btn.dataset.crownGroupId;
+      const idx = activeGroup.messages.findIndex((m) => m.id === mid);
+      if (idx < 0) return;
+      const winner = activeGroup.messages[idx];
+      if (!winner.content.trim()) return;
+      let qIdx = idx - 1;
+      while (qIdx >= 0 && activeGroup.messages[qIdx].role !== "user") qIdx -= 1;
+      const question = qIdx >= 0 ? activeGroup.messages[qIdx].content.trim() : "";
+      const replies = activeGroup.messages
+        .slice(qIdx + 1, idx + 1)
+        .filter((m) => m.role !== "user" && m.content.trim());
+      const winnerName = resolveGroupMessageSenderName(state, winner);
+      const md = [
+        `# Crowned Answer — ${activeGroup.name}`,
+        "",
+        "## Question",
+        question || "(see conversation)",
+        "",
+        `## Winner: ${winnerName}`,
+        winner.content.trim(),
+        "",
+        "## All answers",
+        ...replies.map(
+          (m) => `### ${resolveGroupMessageSenderName(state, m)}${m.id === winner.id ? " (winner)" : ""}\n${m.content.trim()}`
+        ),
+      ].join("\n");
+      const saved = await callCommand("upsert_note", {
+        id: null,
+        title: `Crowned: ${(question || winner.content).slice(0, 40)}`,
+        content: md,
+        tags: [activeGroup.name, "AMDEX Crown"],
+        pinned: false,
+        sourceLabel: `${activeGroup.name} · ${winnerName}`,
+      });
+      if (saved && snapshot) {
+        snapshot.notice = t("Crowned and saved to Notebook");
         rerenderPreservingScroll();
       }
     });

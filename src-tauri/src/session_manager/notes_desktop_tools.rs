@@ -3667,6 +3667,8 @@ impl SessionManager {
       "es" => "Español",
       "fr" => "Français",
       "de" => "Deutsch",
+      "ur-roman" => "Roman Urdu (Urdu written in Latin script, natural Pakistani Roman Urdu style)",
+      "ur" => "Urdu",
       other => other,
     };
 
@@ -3747,12 +3749,17 @@ impl SessionManager {
       None
     };
     let client = crate::protocol_client::build_protocol_http_client(relay_proxy_cfg.as_ref(), 15)?;
-    let url_qs = url::form_urlencoded::Serializer::new(String::new())
+    let free_tl = if target_lang == "ur-roman" { "ur" } else { target_lang };
+    let mut url_ser = url::form_urlencoded::Serializer::new(String::new());
+    url_ser
       .append_pair("client", "gtx")
       .append_pair("sl", "auto")
-      .append_pair("tl", target_lang)
-      .append_pair("dt", "t")
-      .finish();
+      .append_pair("tl", free_tl)
+      .append_pair("dt", "t");
+    if target_lang == "ur-roman" {
+      url_ser.append_pair("dt", "rm");
+    }
+    let url_qs = url_ser.finish();
     let form_body = url::form_urlencoded::Serializer::new(String::new())
       .append_pair("q", &clipped_text)
       .finish();
@@ -3772,12 +3779,22 @@ impl SessionManager {
       .await
       .map_err(|e| format!("解析翻译结果失败: {e}"))?;
     let mut out = String::new();
+    let mut translit = String::new();
     if let Some(segs) = val.get(0).and_then(|v| v.as_array()) {
       for seg in segs {
         if let Some(part) = seg.get(0).and_then(|v| v.as_str()) {
           out.push_str(part);
         }
+        // dt=rm transliteration arrives as [null, null, "<roman>"] or at index 3.
+        if let Some(rm) = seg.get(2).and_then(|v| v.as_str()).filter(|v| !v.trim().is_empty()) {
+          translit.push_str(rm);
+        } else if let Some(rm) = seg.get(3).and_then(|v| v.as_str()).filter(|v| !v.trim().is_empty()) {
+          translit.push_str(rm);
+        }
       }
+    }
+    if target_lang == "ur-roman" && !translit.trim().is_empty() {
+      out = translit;
     }
     let trimmed = out.trim().to_string();
     if trimmed.is_empty() {
