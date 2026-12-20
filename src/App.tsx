@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getDashboard, listNotes, sendChat } from "./lib/api";
 import { AgentDna, Constellation, NightShift, TimeTravel } from "./components/Signature";
+import { AmbientOrb, Arena, DreamLab, MeetingRoom, MoneyRadar, RealityMirror } from "./components/Wave2";
 import type { Agent, ChatMessage, DashboardState, Note } from "./lib/types";
 
 const NAV = [
@@ -206,8 +207,11 @@ export default function App() {
               <h1>{view === "Dashboard" ? "Good evening, Boss" : view}</h1>
               <div className="sub">Your AI workspace is <span className="grad-text">running beautifully</span> — {data?.agents.filter((a) => a.status === "running").length ?? 0} agents active, everything within budget.</div>
               {data && <Constellation agents={data.agents} selected={sel} onSelect={setSel} />}
-              {view === "Workflows" && <TimeTravel />}
+              {view === "Workflows" && <><TimeTravel /><RealityMirror /></>}
               {view === "Tasks & History" && <NightShift onApprove={() => setSel(2)} />}
+              {view === "Agent Groups" && data && <MeetingRoom agents={data.agents} />}
+              {view === "My Agents" && data && <Arena agents={data.agents} />}
+              {view === "Dashboard" && <><DreamLab /><MoneyRadar /></>}
               <div className="stats">
                 <StatCard label="Providers" value={`${data?.providers.filter((p) => p.healthy).length ?? 0} online`} />
                 <StatCard label="Active agents" value={String(data?.agents.length ?? 0)} />
@@ -250,6 +254,7 @@ export default function App() {
         </aside>
       </div>
 
+      {data && <AmbientOrb agents={data.agents} onOpen={() => setView("Dashboard")} />}
       {palette && (
         <div className="palette" onClick={() => setPalette(false)}>
           <div className="palette-box" onClick={(e) => e.stopPropagation()}>
