@@ -185,7 +185,7 @@ export async function listAccounts(): Promise<Account[]> {
   try { return await invoke<Account[]>("list_accounts"); } catch { return []; }
 }
 export async function addAccount(name: string, service: string, url: string): Promise<string> {
-  try { return await invoke<string>("add_account", { name, service, url }); } catch { return `demo-${Date.now()}`; }
+  return await invoke<string>("add_account", { name, service, url });
 }
 export async function deleteAccount(id: string): Promise<void> {
   try { await invoke("delete_account", { id }); } catch { /* demo */ }
@@ -198,7 +198,7 @@ export async function openExternal(id: string): Promise<void> {
 }
 export interface PaneRect { x: number; y: number; w: number; h: number }
 export async function embedAccount(id: string, r: PaneRect): Promise<void> {
-  try { await invoke("embed_account", { id, x: r.x, y: r.y, w: r.w, h: r.h }); } catch { /* desktop only */ }
+  await invoke("embed_account", { id, x: r.x, y: r.y, w: r.w, h: r.h });
 }
 export async function setPaneRect(r: PaneRect): Promise<void> {
   try { await invoke("set_pane_rect", { x: r.x, y: r.y, w: r.w, h: r.h }); } catch { /* desktop only */ }

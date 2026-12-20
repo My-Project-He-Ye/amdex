@@ -830,13 +830,18 @@ export function AccountsHome() {
   const [customName, setCustomName] = useState("");
   const [customUrl, setCustomUrl] = useState("");
   const [showCustom, setShowCustom] = useState(false);
+  const [status, setStatus] = useState("");
   const paneRef = useRef<HTMLDivElement>(null);
 
   async function refresh() {
-    const list = await listAccounts();
-    setAccounts(list);
-    const h = await accountHealth();
-    setHealth(Object.fromEntries(h.map((x) => [x.id, x.windowOpen ? "open" : x.profileSaved ? "saved" : "new"])));
+    try {
+      const list = await listAccounts();
+      setAccounts(list);
+      const h = await accountHealth();
+      setHealth(Object.fromEntries(h.map((x) => [x.id, x.windowOpen ? "open" : x.profileSaved ? "saved" : "new"])));
+    } catch (e) {
+      setStatus(`Accounts load nahi hue: ${String(e)}`);
+    }
   }
   useEffect(() => { refresh(); return () => { hideEmbeds(); }; }, []);
 
@@ -850,7 +855,16 @@ export function AccountsHome() {
     setSelected(id);
     if (id === "group") { await hideEmbeds(); return; }
     const r = rect();
-    if (r) await embedAccount(id, r);
+    if (!r) { setStatus("Pane nahi mila — dobara click karo."); return; }
+    setStatus("Login screen khul rahi hai…");
+    try {
+      await embedAccount(id, r);
+      setStatus("Screen khul gayi — yahin login karo.");
+    } catch (e) {
+      setStatus(`Side screen nahi khuli (${String(e)}). Alag window khol raha hoon…`);
+      try { await openAccount(id); setStatus("Alag window khul gayi — wahan login karo."); }
+      catch (e2) { setStatus(`Window bhi nahi khuli: ${String(e2)}. “Browser mein kholo” dabao.`); }
+    }
   }
   useEffect(() => {
     const el = paneRef.current;
@@ -863,18 +877,28 @@ export function AccountsHome() {
   }, [selected]);
 
   async function addPreset(p: { service: string; url: string }) {
-    const id = await addAccount(p.service, p.service, p.url);
-    setMenu(false);
-    await refresh();
-    setTimeout(() => show(id), 60);
+    try {
+      setStatus(`${p.service} account add ho raha hai…`);
+      const id = await addAccount(p.service, p.service, p.url);
+      setMenu(false);
+      await refresh();
+      setStatus(`${p.service} add ho gaya — login screen khul rahi hai…`);
+      setTimeout(() => show(id), 80);
+    } catch (e) {
+      setStatus(`Account add nahi hua: ${String(e)}`);
+    }
   }
   async function addCustom() {
-    if (!customUrl.trim()) return;
-    const url = customUrl.trim().startsWith("http") ? customUrl.trim() : `https://${customUrl.trim()}`;
-    const id = await addAccount(customName.trim() || "Custom site", "Custom site", url);
-    setCustomName(""); setCustomUrl(""); setShowCustom(false); setMenu(false);
-    await refresh();
-    setTimeout(() => show(id), 60);
+    if (!customUrl.trim()) { setStatus("Pehle site ka URL likho."); return; }
+    try {
+      const url = customUrl.trim().startsWith("http") ? customUrl.trim() : `https://${customUrl.trim()}`;
+      const id = await addAccount(customName.trim() || "Custom site", "Custom site", url);
+      setCustomName(""); setCustomUrl(""); setShowCustom(false); setMenu(false);
+      await refresh();
+      setTimeout(() => show(id), 80);
+    } catch (e) {
+      setStatus(`Custom site add nahi hui: ${String(e)}`);
+    }
   }
 
   const sel = accounts.find((a) => a.id === selected);
@@ -938,6 +962,7 @@ export function AccountsHome() {
               <button className="btn" onClick={async () => { await closeEmbed(sel.id); await deleteAccount(sel.id); setSelected("group"); refresh(); }}>Remove</button>
             </>}
           </div>
+          {status && <div style={{ padding: "8px 14px", fontSize: 12.5, borderBottom: "1px solid var(--border)", background: "rgba(99,102,241,.08)" }}>{status}</div>}
           <div ref={paneRef} style={{ flex: 1, position: "relative", minHeight: 480, background: "var(--card)" }}>
             {selected === "group" ? (
               <div style={{ padding: 14 }}><GroupChatPanel /></div>

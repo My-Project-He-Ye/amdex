@@ -1122,11 +1122,22 @@ fn embed_account(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, id: Str
         let url: tauri::Url = account["url"].as_str().unwrap_or_default().parse().map_err(|_| "bad url".to_string())?;
         let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("profiles").join(&id);
         std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
-        let window = app.get_window("main").ok_or("main window missing")?;
-        let builder = tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(url))
-            .user_agent(CHROME_UA)
-            .data_directory(data_dir);
-        window.add_child(builder, pos, size).map_err(|e| e.to_string())?;
+        // Child webviews must be created on the main thread.
+        let app2 = app.clone();
+        let label2 = label.clone();
+        let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+        app.run_on_main_thread(move || {
+            let result = (|| -> Result<(), String> {
+                let window = app2.get_window("main").ok_or("main window missing")?;
+                let builder = tauri::webview::WebviewBuilder::new(&label2, tauri::WebviewUrl::External(url))
+                    .user_agent(CHROME_UA)
+                    .data_directory(data_dir);
+                window.add_child(builder, pos, size).map_err(|e| e.to_string())?;
+                Ok(())
+            })();
+            let _ = tx.send(result);
+        }).map_err(|e| e.to_string())?;
+        rx.recv().map_err(|e| e.to_string())??;
     }
     hide_other_embeds(&app, Some(&label));
     if let Ok(mut a) = state.active_embed.lock() { *a = Some(label); }
