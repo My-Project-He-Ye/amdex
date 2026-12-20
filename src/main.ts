@@ -30328,6 +30328,21 @@ function initAmdexZoomAndVpnChip(): void {
   void refreshVpnChip();
   window.setInterval(() => { void refreshVpnChip(); }, 30000);
 }
-initAmdexZoomAndVpnChip();
+
+  // 1.9.14: button ripple + stagger index for list entrances
+  document.addEventListener("pointerdown", (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>(".btn, .mini-btn, .wx-hdr-btn");
+    if (!t || document.documentElement.classList.contains("amdex-perf")) return;
+    const r = t.getBoundingClientRect();
+    const d = Math.max(r.width, r.height) * 2;
+    const span = document.createElement("span");
+    span.className = "amdex-ripple";
+    span.style.width = span.style.height = d + "px";
+    span.style.left = (e.clientX - r.left) + "px";
+    span.style.top = (e.clientY - r.top) + "px";
+    t.appendChild(span);
+    window.setTimeout(() => span.remove(), 600);
+  }, true);
+  initAmdexZoomAndVpnChip();
 
 void bootstrap();
