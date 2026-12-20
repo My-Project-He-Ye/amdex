@@ -40,6 +40,20 @@ jobs:
           Copy-Item tor/geoip6 src-tauri/resources/tor/ -Force -ErrorAction SilentlyContinue
           Get-ChildItem src-tauri/resources/tor | Select-Object Name, Length
 
+      - name: Download VPN engines (sing-box + wgcf)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          New-Item -ItemType Directory -Force src-tauri/resources/vpn | Out-Null
+          curl.exe -L --fail -o singbox.zip "https://github.com/SagerNet/sing-box/releases/download/v1.10.7/sing-box-1.10.7-windows-amd64.zip"
+          if ($LASTEXITCODE -eq 0) {
+            Expand-Archive singbox.zip -DestinationPath singbox-tmp -Force
+            Get-ChildItem -Recurse singbox-tmp -Filter sing-box.exe | Select-Object -First 1 | Copy-Item -Destination src-tauri/resources/vpn/sing-box.exe -Force
+          } else { Write-Host "sing-box download failed" }
+          curl.exe -L --fail -o src-tauri/resources/vpn/wgcf.exe "https://github.com/ViRb3/wgcf/releases/download/v2.2.26/wgcf_2.2.26_windows_amd64.exe"
+          if ($LASTEXITCODE -ne 0) { Write-Host "wgcf download failed" }
+          Get-ChildItem src-tauri/resources/vpn | Select-Object Name, Length
+
       - name: Generate icons
         run: npx tauri icon src-tauri/icons/icon.png
       - name: Rust tests

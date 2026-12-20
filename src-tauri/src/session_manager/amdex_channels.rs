@@ -6,6 +6,91 @@ use std::sync::atomic::{AtomicBool, Ordering};
 static TELEGRAM_RUNNING: AtomicBool = AtomicBool::new(false);
 static TELEGRAM_STOP: AtomicBool = AtomicBool::new(false);
 static TOR_CHILD: std::sync::Mutex<Option<std::process::Child>> = std::sync::Mutex::new(None);
+static SINGBOX_CHILD: std::sync::Mutex<Option<std::process::Child>> = std::sync::Mutex::new(None);
+
+fn find_vpn_binary(app: &AppHandle, name: &str) -> Option<std::path::PathBuf> {
+  let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+  if let Ok(res) = app.path().resource_dir() {
+    candidates.push(res.join("vpn").join(name));
+    candidates.push(res.join("resources").join("vpn").join(name));
+    candidates.push(res.join(name));
+  }
+  if let Ok(exe) = std::env::current_exe() {
+    if let Some(dir) = exe.parent() {
+      candidates.push(dir.join("vpn").join(name));
+      candidates.push(dir.join("resources").join("vpn").join(name));
+      candidates.push(dir.join(name));
+    }
+  }
+  candidates.into_iter().find(|p| p.exists())
+}
+
+fn parse_wg_config(text: &str) -> Result<serde_json::Value, String> {
+  let mut private_key = String::new();
+  let mut address = String::new();
+  let mut public_key = String::new();
+  let mut endpoint = String::new();
+  let mut reserved: Vec<u8> = Vec::new();
+  let mut preshared = String::new();
+  for line in text.lines() {
+    let line = line.trim();
+    if let Some((k, v)) = line.split_once('=') {
+      let v = v.trim().to_string();
+      match k.trim() {
+        "PrivateKey" => private_key = v,
+        "Address" => address = v,
+        "PublicKey" => public_key = v,
+        "Endpoint" => endpoint = v,
+        "PresharedKey" => preshared = v,
+        "Reserved" => {
+          reserved = v.split(',').filter_map(|x| x.trim().parse::<u8>().ok()).collect();
+        }
+        _ => {}
+      }
+    }
+  }
+  if private_key.is_empty() || public_key.is_empty() || endpoint.is_empty() {
+    return Err("WireGuard config incomplete (PrivateKey/PublicKey/Endpoint missing).".to_string());
+  }
+  let (server, port) = endpoint
+    .rsplit_once(':')
+    .ok_or_else(|| "WireGuard Endpoint invalid.".to_string())?;
+  let port: u16 = port.trim().parse().map_err(|_| "WireGuard Endpoint port invalid.".to_string())?;
+  let addrs: Vec<String> = address
+    .split(',')
+    .map(|a| a.trim().to_string())
+    .filter(|a| !a.is_empty())
+    .collect();
+  let mut out = serde_json::json!({
+    "type": "wireguard",
+    "tag": "wg-out",
+    "server": server.trim().trim_matches(|c| c == '[' || c == ']'),
+    "server_port": port,
+    "local_address": if addrs.is_empty() { vec!["172.16.0.2/32".to_string()] } else { addrs },
+    "private_key": private_key,
+    "peer_public_key": public_key,
+    "mtu": 1280
+  });
+  if reserved.len() == 3 {
+    out["reserved"] = serde_json::json!(reserved);
+  }
+  if !preshared.is_empty() {
+    out["pre_shared_key"] = serde_json::json!(preshared);
+  }
+  Ok(out)
+}
+
+fn singbox_config(wg_outbound: serde_json::Value) -> String {
+  serde_json::json!({
+    "log": { "level": "warn" },
+    "inbounds": [
+      { "type": "socks", "tag": "socks-in", "listen": "127.0.0.1", "listen_port": 9050 }
+    ],
+    "outbounds": [wg_outbound, { "type": "direct", "tag": "direct" }],
+    "route": { "final": "wg-out" }
+  })
+  .to_string()
+}
 
 fn find_tor_binary(app: &AppHandle) -> Option<std::path::PathBuf> {
   let mut candidates: Vec<std::path::PathBuf> = Vec::new();
@@ -468,6 +553,7 @@ impl SessionManager {
     {
       let mut locked = self.inner.lock().await;
       locked.store.settings.vpn_country = cc.clone();
+      locked.store.settings.vpn_engine = "tor".to_string();
       locked.store.settings.vpn_enabled = true;
       let _ = locked.persist_metadata();
     }
@@ -477,6 +563,13 @@ impl SessionManager {
   }
 
   pub async fn vpn_disconnect(self: &Arc<Self>, app: &AppHandle) -> Result<String, String> {
+    {
+      let mut guard = SINGBOX_CHILD.lock().unwrap();
+      if let Some(mut child) = guard.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+      }
+    }
     {
       let mut guard = TOR_CHILD.lock().unwrap();
       if let Some(mut child) = guard.take() {
@@ -496,10 +589,16 @@ impl SessionManager {
   pub async fn vpn_status(&self) -> String {
     let running = {
       let mut guard = TOR_CHILD.lock().unwrap();
-      match guard.as_mut() {
+      let tor_on = match guard.as_mut() {
         Some(c) => c.try_wait().map(|s| s.is_none()).unwrap_or(false),
         None => false,
-      }
+      };
+      let mut guard2 = SINGBOX_CHILD.lock().unwrap();
+      let sb_on = match guard2.as_mut() {
+        Some(c) => c.try_wait().map(|s| s.is_none()).unwrap_or(false),
+        None => false,
+      };
+      tor_on || sb_on
     };
     if !running {
       return "off".to_string();
@@ -514,12 +613,20 @@ impl SessionManager {
   pub fn vpn_resume(self: &Arc<Self>, app: AppHandle) {
     let mgr = Arc::clone(self);
     tauri::async_runtime::spawn(async move {
-      let (enabled, cc) = {
+      let (enabled, cc, engine) = {
         let locked = mgr.inner.lock().await;
-        (locked.store.settings.vpn_enabled, locked.store.settings.vpn_country.clone())
+        (
+          locked.store.settings.vpn_enabled,
+          locked.store.settings.vpn_country.clone(),
+          locked.store.settings.vpn_engine.clone(),
+        )
       };
       if enabled {
-        let _ = mgr.vpn_connect(&app, cc).await;
+        match engine.as_str() {
+          "warp" => { let _ = mgr.vpn_connect_warp(&app).await; }
+          "wg" => { let _ = mgr.vpn_connect_wg(&app, String::new()).await; }
+          _ => { let _ = mgr.vpn_connect(&app, cc).await; }
+        }
       }
     });
   }
@@ -609,6 +716,114 @@ impl SessionManager {
     } else {
       Ok(self.get_snapshot().await)
     }
+  }
+
+  async fn start_singbox(&self, app: &AppHandle, wg_outbound: serde_json::Value) -> Result<(), String> {
+    let singbox = find_vpn_binary(app, "sing-box.exe")
+      .ok_or_else(|| "VPN engine (sing-box) is not bundled in this build.".to_string())?;
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("vpn");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let cfg_path = dir.join("sing-box.json");
+    std::fs::write(&cfg_path, singbox_config(wg_outbound)).map_err(|e| e.to_string())?;
+    {
+      let mut guard = SINGBOX_CHILD.lock().unwrap();
+      if let Some(mut child) = guard.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+      }
+    }
+    let mut cmd = std::process::Command::new(&singbox);
+    cmd.arg("run").arg("-c").arg(&cfg_path);
+    cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+      use std::os::windows::process::CommandExt;
+      cmd.creation_flags(0x08000000);
+    }
+    let child = cmd.spawn().map_err(|e| format!("Could not start VPN engine: {e}"))?;
+    {
+      let mut guard = SINGBOX_CHILD.lock().unwrap();
+      *guard = Some(child);
+    }
+    for _ in 0..60 {
+      tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+      if std::net::TcpStream::connect("127.0.0.1:9050").is_ok() {
+        return Ok(());
+      }
+      let alive = {
+        let mut guard = SINGBOX_CHILD.lock().unwrap();
+        match guard.as_mut() {
+          Some(c) => c.try_wait().map(|s| s.is_none()).unwrap_or(false),
+          None => false,
+        }
+      };
+      if !alive {
+        break;
+      }
+    }
+    Err("VPN engine did not start. The config may be invalid or the server unreachable.".to_string())
+  }
+
+  /// AMDEX VPN (WARP): one-click fast VPN via Cloudflare WARP (wgcf registration).
+  pub async fn vpn_connect_warp(self: &Arc<Self>, app: &AppHandle) -> Result<String, String> {
+    let wgcf = find_vpn_binary(app, "wgcf.exe")
+      .ok_or_else(|| "WARP engine (wgcf) is not bundled in this build.".to_string())?;
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("vpn").join("warp");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let profile = dir.join("wgcf-profile.conf");
+    if !profile.exists() {
+      let run = |args: &[&str]| -> Result<(), String> {
+        let out = std::process::Command::new(&wgcf)
+          .args(args)
+          .current_dir(&dir)
+          .output()
+          .map_err(|e| e.to_string())?;
+        if out.status.success() {
+          Ok(())
+        } else {
+          Err(format!("wgcf {} failed: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).chars().take(200).collect::<String>()))
+        }
+      };
+      run(&["register", "--accept-tos"])?;
+      run(&["generate"])?;
+    }
+    let text = std::fs::read_to_string(&profile).map_err(|e| e.to_string())?;
+    let wg = parse_wg_config(&text)?;
+    self.start_singbox(app, wg).await?;
+    {
+      let mut locked = self.inner.lock().await;
+      locked.store.settings.vpn_engine = "warp".to_string();
+      locked.store.settings.vpn_enabled = true;
+      let _ = locked.persist_metadata();
+    }
+    self.apply_vpn_routing(app).await?;
+    let ip = self.ip_info(true).await.unwrap_or_else(|_| "IP check pending".to_string());
+    Ok(format!("AMDEX VPN (WARP) connected · {ip}"))
+  }
+
+  /// AMDEX VPN (WireGuard config): Proton Free / any WireGuard config pasted by the user.
+  pub async fn vpn_connect_wg(self: &Arc<Self>, app: &AppHandle, config_text: String) -> Result<String, String> {
+    let text = if config_text.trim().is_empty() {
+      let locked = self.inner.lock().await;
+      locked.store.settings.vpn_wg_config.clone()
+    } else {
+      config_text
+    };
+    if text.trim().is_empty() {
+      return Err("Paste your WireGuard config first (Proton VPN Free → Downloads → WireGuard).".to_string());
+    }
+    let wg = parse_wg_config(&text)?;
+    self.start_singbox(app, wg).await?;
+    {
+      let mut locked = self.inner.lock().await;
+      locked.store.settings.vpn_wg_config = text;
+      locked.store.settings.vpn_engine = "wg".to_string();
+      locked.store.settings.vpn_enabled = true;
+      let _ = locked.persist_metadata();
+    }
+    self.apply_vpn_routing(app).await?;
+    let ip = self.ip_info(true).await.unwrap_or_else(|_| "IP check pending".to_string());
+    Ok(format!("AMDEX VPN (WireGuard) connected · {ip}"))
   }
 
 }

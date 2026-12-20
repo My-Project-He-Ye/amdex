@@ -329,6 +329,8 @@ export interface AppSettings {
   vpnCountry?: string;
   vpnEnabled?: boolean;
   vpnProviders?: string;
+  vpnEngine?: string;
+  vpnWgConfig?: string;
   telemetryEnabled?: boolean;
   globalShortcut: string;
   autoApprove: boolean;

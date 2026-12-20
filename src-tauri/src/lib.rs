@@ -2222,6 +2222,31 @@ async fn save_vpn_providers(
 }
 
 #[tauri::command]
+async fn vpn_connect_warp(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can control the VPN".to_string());
+  }
+  mgr.vpn_connect_warp(&app).await
+}
+
+#[tauri::command]
+async fn vpn_connect_wg(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  config_text: String,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can control the VPN".to_string());
+  }
+  mgr.vpn_connect_wg(&app, config_text).await
+}
+
+#[tauri::command]
 async fn vpn_disconnect(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -4194,6 +4219,8 @@ pub fn run() {
       open_browser_extension_dir,
       save_connection_helper,
       vpn_connect,
+      vpn_connect_warp,
+      vpn_connect_wg,
       save_vpn_providers,
       vpn_disconnect,
       vpn_status,

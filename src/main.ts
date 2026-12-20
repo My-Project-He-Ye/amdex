@@ -9043,7 +9043,16 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <button data-vpn-country="sg" type="button" class="btn">🇸🇬 Singapore</button>
           <button data-vpn-country="" type="button" class="btn">🌍 Any country</button>
           <button id="modal-vpn-off" type="button" class="btn">⏹ Disconnect VPN</button>
-          <button id="modal-loc-warp" type="button" class="btn">⚡ WARP (new IP, fastest)</button>
+          <button id="modal-loc-warp" type="button" class="btn">⚡ WARP app route</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button id="modal-vpn-warp" type="button" class="btn primary">⚡ AMDEX VPN — WARP (fastest, 1-click)</button>
+          <button id="modal-vpn-proton" type="button" class="btn">🇺🇸 Proton Free country VPN</button>
+        </div>
+        <div id="modal-vpn-wg-box" style="display:none;margin-top:8px">
+          <div class="modal-hint">1) Free account: protonvpn.com (opens in browser) → 2) Downloads → WireGuard → pick USA/Netherlands/Japan → Create → 3) copy the config text and paste below → Connect. Your config stays only on this PC.</div>
+          <textarea id="modal-vpn-wg-config" class="modal-input" rows="6" style="width:100%" placeholder="[Interface]&#10;PrivateKey = ...&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = ...">${escapeHtml(state.settings.vpnWgConfig ?? "")}</textarea>
+          <button id="modal-vpn-wg-connect" type="button" class="btn primary" style="margin-top:6px">Connect WireGuard VPN</button>
         </div>
         <div id="modal-ip-status" class="modal-hint"></div>
         <div class="setting-row"><span class="setting-label">VPN use karein in apps ke liye:</span></div>
@@ -24710,6 +24719,32 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       ipStatus(picked.length ? `VPN apps updated: ${picked.join(", ")}` : "VPN apps updated: none (VPN will not route any app).");
     } catch (e) { ipStatus(String(e)); }
   }));
+  document.querySelector("#modal-vpn-warp")?.addEventListener("click", async () => {
+    ipStatus("Connecting AMDEX VPN (WARP)…");
+    try {
+      const res = await invoke<string>("vpn_connect_warp");
+      ipStatus(res);
+      amdexSound("ding");
+    } catch (e) { ipStatus(String(e)); }
+    await refreshIp();
+    void refreshVpnChip();
+  });
+  document.querySelector("#modal-vpn-proton")?.addEventListener("click", async () => {
+    const box = document.querySelector<HTMLElement>("#modal-vpn-wg-box");
+    if (box) box.style.display = box.style.display === "none" ? "block" : "none";
+    try { await invoke("open_external_url", { url: "https://account.protonvpn.com/signup" }); } catch { /* ignore */ }
+  });
+  document.querySelector("#modal-vpn-wg-connect")?.addEventListener("click", async () => {
+    const ta = document.querySelector<HTMLTextAreaElement>("#modal-vpn-wg-config");
+    ipStatus("Connecting WireGuard VPN…");
+    try {
+      const res = await invoke<string>("vpn_connect_wg", { configText: ta?.value ?? "" });
+      ipStatus(res);
+      amdexSound("ding");
+    } catch (e) { ipStatus(String(e)); }
+    await refreshIp();
+    void refreshVpnChip();
+  });
   document.querySelector("#modal-vpn-off")?.addEventListener("click", async () => {
     try {
       const res = await invoke<string>("vpn_disconnect");

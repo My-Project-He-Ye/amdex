@@ -766,6 +766,10 @@ pub struct AppSettings {
   #[serde(default = "default_vpn_providers")]
   pub vpn_providers: String,
   #[serde(default)]
+  pub vpn_engine: String,
+  #[serde(default)]
+  pub vpn_wg_config: String,
+  #[serde(default)]
   pub vpn_enabled: bool,
   #[serde(default = "default_true")]
   pub telemetry_enabled: bool,
@@ -846,6 +850,8 @@ impl Default for AppSettings {
       helper_proxy_scope: String::new(),
       vpn_country: String::new(),
       vpn_providers: default_vpn_providers(),
+      vpn_engine: String::new(),
+      vpn_wg_config: String::new(),
       vpn_enabled: false,
       telemetry_enabled: true,
       global_shortcut: default_global_shortcut(),
