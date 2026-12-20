@@ -3455,6 +3455,25 @@ impl SessionManager {
     error_opt: Option<Option<String>>,
     persist: bool,
   ) -> bool {
+    let content_opt = content_opt.map(|c| {
+      if matches!(status, GroupReplyStatus::Done) {
+        // AMDEX: web captures sometimes include the site's disclaimer footer.
+        c.lines()
+          .filter(|l| {
+            let t = l.trim();
+            !t.starts_with("ChatGPT can make mistakes")
+              && !t.starts_with("Claude can make mistakes")
+              && !t.starts_with("Gemini can make mistakes")
+              && !t.starts_with("ChatGPT 也可能会犯错")
+          })
+          .collect::<Vec<_>>()
+          .join("\n")
+          .trim()
+          .to_string()
+      } else {
+        c
+      }
+    });
     let clear_ap = if matches!(status, GroupReplyStatus::Done | GroupReplyStatus::Error) {
       Some(None)
     } else {
@@ -4156,6 +4175,13 @@ impl SessionManager {
       .iter()
       .position(|m| m.id == msg_id)
       .unwrap_or(group.messages.len());
+    // AMDEX: replies to the CURRENT question must not leak into peer prompts in
+    // Parallel mode (later members would summarize instead of answering).
+    let user_pos = group
+      .messages
+      .iter()
+      .position(|m| m.id == user_msg_id)
+      .unwrap_or(cutoff);
     if group.workflow_mode == GroupWorkflowMode::Review && stage_clean.is_some() {
       if let Some(user_pos) = group.messages.iter().position(|m| m.id == user_msg_id) {
         cutoff = cutoff.min(user_pos);
@@ -4226,7 +4252,12 @@ impl SessionManager {
         if !hit {
           continue;
         }
-        if let Some(latest) = group.messages[..cutoff]
+        let mention_cutoff = if group.workflow_mode == GroupWorkflowMode::Parallel {
+          cutoff.min(user_pos)
+        } else {
+          cutoff
+        };
+        if let Some(latest) = group.messages[..mention_cutoff]
           .iter()
           .rev()
           .find(|m| {
@@ -4292,7 +4323,7 @@ impl SessionManager {
               ));
             } else {
               sys_sections.push(format!(
-                "[多方讨论背景] 讨论主题：{topic}；同组其他参与方：{peers_joined}（后续如有其他参与方回复会一并附带供参考）。"
+                "[Group discussion] Topic: {topic}. Other participants: {peers_joined}. Answer the user's question directly with your own independent view. Do not summarize, repeat, or comment on other participants' replies unless the user explicitly asks."
               ));
             }
           }
@@ -4335,7 +4366,7 @@ impl SessionManager {
         for mb in &mentioned_blocks {
           user_sections.push(mb.clone());
         }
-        let delta_lines = group.messages[..cutoff]
+        let delta_lines = group.messages[..cutoff.min(user_pos)]
           .iter()
           .rev()
           .filter(|m| {
@@ -4399,8 +4430,13 @@ impl SessionManager {
     }
 
     let include_general_history = quoted_block.is_none() && (group.cross_member_context || stage_clean.is_some());
+    let history_cutoff = if stage_clean.is_none() {
+      cutoff.min(user_pos)
+    } else {
+      cutoff
+    };
     let history_lines = if include_general_history {
-      group.messages[..cutoff]
+      group.messages[..history_cutoff]
         .iter()
         .rev()
         .filter(|m| {
