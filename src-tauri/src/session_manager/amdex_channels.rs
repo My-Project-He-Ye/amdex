@@ -468,9 +468,7 @@ impl SessionManager {
       locked.store.settings.vpn_enabled = true;
       let _ = locked.persist_metadata();
     }
-    self
-      .save_connection_helper(app, "socks5://127.0.0.1:9050".to_string(), "all".to_string())
-      .await?;
+    self.apply_vpn_routing(app).await?;
     let ip = self.ip_info(true).await.unwrap_or_else(|_| "IP check pending".to_string());
     Ok(format!("AMDEX VPN connected ({}) · {ip}", if cc.is_empty() { "any country".to_string() } else { cc.to_uppercase() }))
   }
@@ -488,9 +486,7 @@ impl SessionManager {
       locked.store.settings.vpn_enabled = false;
       let _ = locked.persist_metadata();
     }
-    self
-      .save_connection_helper(app, String::new(), "off".to_string())
-      .await?;
+    self.clear_vpn_routing(app).await?;
     Ok("AMDEX VPN disconnected. Direct connection restored.".to_string())
   }
 
@@ -523,6 +519,74 @@ impl SessionManager {
         let _ = mgr.vpn_connect(&app, cc).await;
       }
     });
+  }
+
+  /// Route only the providers the user picked for VPN through Tor.
+  pub async fn apply_vpn_routing(self: &Arc<Self>, app: &AppHandle) -> Result<ManagerSnapshot, String> {
+    let snap = {
+      let mut locked = self.inner.lock().await;
+      let picked: Vec<String> = locked
+        .store
+        .settings
+        .vpn_providers
+        .split(',')
+        .map(|x| x.trim().to_string())
+        .filter(|x| !x.is_empty())
+        .collect();
+      locked.store.settings.helper_proxy_url = "socks5://127.0.0.1:9050".to_string();
+      locked.store.settings.helper_proxy_scope = "custom".to_string();
+      for acc in locked.store.accounts.iter_mut() {
+        let pid = acc.provider_id.as_str().to_string();
+        if picked.iter().any(|p| p == &pid) {
+          acc.proxy_url = Some("socks5://127.0.0.1:9050".to_string());
+          acc.proxy_pool_id = None;
+          acc.proxy_pool_node_id = None;
+        } else if acc.proxy_url.as_deref() == Some("socks5://127.0.0.1:9050") {
+          acc.proxy_url = None;
+        }
+      }
+      locked.persist_metadata()?;
+      Self::snapshot_from_locked(&locked)
+    };
+    self.emit_snapshot(app, &snap);
+    Ok(snap)
+  }
+
+  pub async fn clear_vpn_routing(self: &Arc<Self>, app: &AppHandle) -> Result<ManagerSnapshot, String> {
+    let snap = {
+      let mut locked = self.inner.lock().await;
+      if locked.store.settings.helper_proxy_url == "socks5://127.0.0.1:9050" {
+        locked.store.settings.helper_proxy_url = String::new();
+        locked.store.settings.helper_proxy_scope = "off".to_string();
+      }
+      for acc in locked.store.accounts.iter_mut() {
+        if acc.proxy_url.as_deref() == Some("socks5://127.0.0.1:9050") {
+          acc.proxy_url = None;
+        }
+      }
+      locked.persist_metadata()?;
+      Self::snapshot_from_locked(&locked)
+    };
+    self.emit_snapshot(app, &snap);
+    Ok(snap)
+  }
+
+  pub async fn save_vpn_providers(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    providers: Vec<String>,
+  ) -> Result<ManagerSnapshot, String> {
+    let vpn_on = {
+      let mut locked = self.inner.lock().await;
+      locked.store.settings.vpn_providers = providers.join(",");
+      locked.persist_metadata()?;
+      locked.store.settings.vpn_enabled
+    };
+    if vpn_on {
+      self.apply_vpn_routing(app).await
+    } else {
+      Ok(self.get_snapshot().await)
+    }
   }
 
 }

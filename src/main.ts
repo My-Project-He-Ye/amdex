@@ -9029,7 +9029,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         </div>
 
         <div class="settings-section-title">${tHtml("Location &amp; IP Changer")}</div>
-        <div class="modal-hint">Pick a country — your IP changes to that country, and every AMDEX account (ChatGPT, Telegram, WhatsApp…) uses it. The exit IP in the Add-account test will then show that country. Only trusted routes: random free proxies can steal logins, never use them.</div>
+        <div class="modal-hint">Built-in VPN (Tor) inside AMDEX — no downloads, no redirects. Pick a country, then choose below which apps use the VPN. Tip: keep WhatsApp/Instagram OFF the VPN (shared Tor IPs can trigger their verification checks); AI sites + Telegram are fine.</div>
         <div class="setting-row"><span class="setting-label">Your current IP</span><span id="modal-ip-current" style="font-weight:700">Checking…</span></div>
         <div class="setting-row"><span class="setting-label">Via AMDEX proxy</span><span id="modal-ip-proxy" style="font-weight:700">—</span></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
@@ -9046,7 +9046,14 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <button id="modal-loc-warp" type="button" class="btn">⚡ WARP (new IP, fastest)</button>
         </div>
         <div id="modal-ip-status" class="modal-hint"></div>
-        <div class="modal-hint"><b>Country IP in 1 minute:</b> tap a country → a free trusted VPN (Proton VPN Free for USA/Netherlands/Japan, Windscribe Free for UK/Singapore + more) opens → install, free account, connect to that country → come back here and tap Refresh IP. Your IP now shows that country, and Telegram + all accounts run from there. Per-account time zone presets (New York, London, Tokyo…) are in the Add-account dialog.</div>
+        <div class="setting-row"><span class="setting-label">VPN use karein in apps ke liye:</span></div>
+        <div id="modal-vpn-apps" style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 8px">
+          ${[["chatgpt","ChatGPT"],["claude","Claude"],["geminiweb","Gemini"],["deepseek","DeepSeek"],["kimi","Kimi"],["perplexity","Perplexity"],["muse","Muse"],["telegramweb","Telegram"],["whatsapp","WhatsApp"],["instagram","Instagram"]].map(([pid, label]) => `
+            <label style="display:inline-flex;gap:5px;align-items:center;font-weight:600;cursor:pointer">
+              <input type="checkbox" data-vpn-prov="${pid}" ${(state.settings.vpnProviders ?? "chatgpt,claude,geminiweb,deepseek,kimi,perplexity,muse,telegramweb").split(",").includes(pid) ? "checked" : ""} /> ${label}
+            </label>`).join("")}
+        </div>
+        <div class="modal-hint">Tor is free and needs no account; it can be slower and Google may show a captcha sometimes. Changes apply instantly when the VPN is on.</div>
         <div class="settings-section-title">${tHtml("Connection Helper (proxy for blocked services)")}</div>
         <div class="modal-hint">${tHtml("If Telegram or another service is blocked on your network, route it through a proxy. Free option: install the Cloudflare WARP app (1.1.1.1), turn on Proxy mode (port 40000), then use the WARP preset below.")}</div>
         <label class="setting-row" for="modal-helper-proxy">
@@ -24695,6 +24702,13 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     }
     await refreshIp();
     void refreshVpnChip();
+  }));
+  document.querySelectorAll("[data-vpn-prov]").forEach((box) => box.addEventListener("change", async () => {
+    const picked = Array.from(document.querySelectorAll<HTMLInputElement>("[data-vpn-prov]:checked")).map((b) => b.dataset.vpnProv || "").filter(Boolean);
+    try {
+      await callCommand("save_vpn_providers", { providers: picked });
+      ipStatus(picked.length ? `VPN apps updated: ${picked.join(", ")}` : "VPN apps updated: none (VPN will not route any app).");
+    } catch (e) { ipStatus(String(e)); }
   }));
   document.querySelector("#modal-vpn-off")?.addEventListener("click", async () => {
     try {

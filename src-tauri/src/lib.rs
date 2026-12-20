@@ -2209,6 +2209,19 @@ async fn vpn_connect(
 }
 
 #[tauri::command]
+async fn save_vpn_providers(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  providers: Vec<String>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can change VPN apps".to_string());
+  }
+  mgr.save_vpn_providers(&app, providers).await
+}
+
+#[tauri::command]
 async fn vpn_disconnect(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -4181,6 +4194,7 @@ pub fn run() {
       open_browser_extension_dir,
       save_connection_helper,
       vpn_connect,
+      save_vpn_providers,
       vpn_disconnect,
       vpn_status,
       test_connection,

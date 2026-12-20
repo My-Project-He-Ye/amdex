@@ -238,6 +238,10 @@ pub fn normalize_idle_reclaim_mins(raw: u16) -> u16 {
   raw.min(MAX_IDLE_RECLAIM_MINS)
 }
 
+fn default_vpn_providers() -> String {
+  "chatgpt,claude,geminiweb,deepseek,kimi,perplexity,muse,telegramweb".to_string()
+}
+
 fn default_max_warm_desktop_views() -> u8 {
   DEFAULT_WARM_DESKTOP_VIEWS
 }
@@ -759,6 +763,8 @@ pub struct AppSettings {
   pub helper_proxy_scope: String,
   #[serde(default)]
   pub vpn_country: String,
+  #[serde(default = "default_vpn_providers")]
+  pub vpn_providers: String,
   #[serde(default)]
   pub vpn_enabled: bool,
   #[serde(default = "default_true")]
@@ -839,6 +845,7 @@ impl Default for AppSettings {
       helper_proxy_url: String::new(),
       helper_proxy_scope: String::new(),
       vpn_country: String::new(),
+      vpn_providers: default_vpn_providers(),
       vpn_enabled: false,
       telemetry_enabled: true,
       global_shortcut: default_global_shortcut(),

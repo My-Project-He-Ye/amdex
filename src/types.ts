@@ -328,6 +328,7 @@ export interface AppSettings {
   helperProxyScope?: string;
   vpnCountry?: string;
   vpnEnabled?: boolean;
+  vpnProviders?: string;
   telemetryEnabled?: boolean;
   globalShortcut: string;
   autoApprove: boolean;
