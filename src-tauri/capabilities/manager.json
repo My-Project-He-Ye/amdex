@@ -2,8 +2,13 @@
   "identifier": "manager-local-only",
   "description": "Grant account management commands strictly to the local manager webview",
   "local": true,
-  "windows": ["main", "manager"],
-  "webviews": ["manager"],
+  "windows": [
+    "main",
+    "manager"
+  ],
+  "webviews": [
+    "manager"
+  ],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
@@ -167,6 +172,19 @@
     "allow-delete-mcp-server",
     "allow-test-mcp-server",
     "allow-pick-local-attachment-files",
-    "allow-stop-group-relay"
+    "allow-stop-group-relay",
+    "allow-vpn-connect",
+    "allow-vpn-connect-warp",
+    "allow-vpn-connect-wg",
+    "allow-vpn-disconnect",
+    "allow-vpn-status",
+    "allow-save-vpn-providers",
+    "allow-get-ip-info",
+    "allow-save-connection-helper",
+    "allow-test-connection",
+    "allow-save-telegram-settings",
+    "allow-get-telegram-status",
+    "allow-save-whatsapp-settings",
+    "allow-whatsapp-send-text"
   ]
 }

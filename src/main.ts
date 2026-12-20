@@ -401,7 +401,7 @@ async function refreshProxyHealth(providerId: ProviderId): Promise<void> {
 
 const ICON_PROXY_STATUS = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M2.3 8h11.4"/><path d="M8 2a8.6 8.6 0 0 1 2.4 6A8.6 8.6 0 0 1 8 14a8.6 8.6 0 0 1-2.4-6A8.6 8.6 0 0 1 8 2z"/></svg>`;
 
-type SettingsTab = "general" | "appearance" | "automation" | "notifications" | "integrations" | "network";
+type SettingsTab = "general" | "appearance" | "automation" | "notifications" | "integrations" | "network" | "vpn";
 
 type ModalMode =
   | { kind: "none" }
@@ -9007,6 +9007,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       { id: "notifications", label: t("消息提醒") },
       ...(!isMobile ? [{ id: "integrations" as const, label: t("扩展与通道") }] : []),
       { id: "network" as const, label: t("网络与诊断") },
+      { id: "vpn" as const, label: "🛡️ VPN & IP" },
     ];
     const requestedTab = modal.tab;
     const activeTab: SettingsTab = settingsTabs.some((tb) => tb.id === requestedTab)
@@ -9051,103 +9052,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           </div>
         </div>
 
-        <div class="settings-section-title">${tHtml("Location &amp; IP Changer")}</div>
-        <div class="modal-hint">Built-in VPN (Tor) inside AMDEX — no downloads, no redirects. Pick a country, then choose below which apps use the VPN. Tip: keep WhatsApp/Instagram OFF the VPN (shared Tor IPs can trigger their verification checks); AI sites + Telegram are fine.</div>
-        <div class="setting-row"><span class="setting-label">Your current IP</span><span id="modal-ip-current" style="font-weight:700">Checking…</span></div>
-        <div class="setting-row"><span class="setting-label">Via AMDEX proxy</span><span id="modal-ip-proxy" style="font-weight:700">—</span></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-          <button id="modal-ip-refresh" type="button" class="btn">Refresh IP</button>
-          <button data-vpn-country="us" type="button" class="btn primary">🇺🇸 USA</button>
-          <button data-vpn-country="gb" type="button" class="btn primary">🇬🇧 UK</button>
-          <button data-vpn-country="nl" type="button" class="btn">🇳🇱 Netherlands</button>
-          <button data-vpn-country="de" type="button" class="btn">🇩🇪 Germany</button>
-          <button data-vpn-country="fr" type="button" class="btn">🇫🇷 France</button>
-          <button data-vpn-country="jp" type="button" class="btn">🇯🇵 Japan</button>
-          <button data-vpn-country="sg" type="button" class="btn">🇸🇬 Singapore</button>
-          <button data-vpn-country="" type="button" class="btn">🌍 Any country</button>
-          <button id="modal-vpn-off" type="button" class="btn">⏹ Disconnect VPN</button>
-          <button id="modal-loc-warp" type="button" class="btn">⚡ WARP app route</button>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-          <button id="modal-vpn-warp" type="button" class="btn primary">⚡ AMDEX VPN — WARP (fastest, 1-click)</button>
-          <button id="modal-vpn-proton" type="button" class="btn">🇺🇸 Proton Free country VPN</button>
-        </div>
-        <div id="modal-vpn-wg-box" style="display:none;margin-top:8px">
-          <div class="modal-hint">1) Free account: protonvpn.com (opens in browser) → 2) Downloads → WireGuard → pick USA/Netherlands/Japan → Create → 3) copy the config text and paste below → Connect. Your config stays only on this PC.</div>
-          <textarea id="modal-vpn-wg-config" class="modal-input" rows="6" style="width:100%" placeholder="[Interface]&#10;PrivateKey = ...&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = ...">${escapeHtml(state.settings.vpnWgConfig ?? "")}</textarea>
-          <button id="modal-vpn-wg-connect" type="button" class="btn primary" style="margin-top:6px">Connect WireGuard VPN</button>
-        </div>
-        <div id="modal-ip-status" class="modal-hint"></div>
-        <div class="setting-row"><span class="setting-label">VPN use karein in apps ke liye:</span></div>
-        <div id="modal-vpn-apps" style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 8px">
-          ${[["chatgpt","ChatGPT"],["claude","Claude"],["geminiweb","Gemini"],["deepseek","DeepSeek"],["kimi","Kimi"],["perplexity","Perplexity"],["muse","Muse"],["telegramweb","Telegram"],["whatsapp","WhatsApp"],["instagram","Instagram"]].map(([pid, label]) => `
-            <label style="display:inline-flex;gap:5px;align-items:center;font-weight:600;cursor:pointer">
-              <input type="checkbox" data-vpn-prov="${pid}" ${(state.settings.vpnProviders ?? "chatgpt,claude,geminiweb,deepseek,kimi,perplexity,muse,telegramweb").split(",").includes(pid) ? "checked" : ""} /> ${label}
-            </label>`).join("")}
-        </div>
-        <div class="modal-hint">Tor is free and needs no account; it can be slower and Google may show a captcha sometimes. Changes apply instantly when the VPN is on.</div>
-        <div class="settings-section-title">${tHtml("Connection Helper (proxy for blocked services)")}</div>
-        <div class="modal-hint">${tHtml("If Telegram or another service is blocked on your network, route it through a proxy. Free option: install the Cloudflare WARP app (1.1.1.1), turn on Proxy mode (port 40000), then use the WARP preset below.")}</div>
-        <label class="setting-row" for="modal-helper-proxy">
-          <span class="setting-label">${tHtml("Proxy URL")}</span>
-          <input id="modal-helper-proxy" class="modal-input setting-select" type="text" placeholder="socks5://127.0.0.1:40000" value="${escapeHtml(state.settings.helperProxyUrl ?? "")}" />
-        </label>
-        <label class="setting-row" for="modal-helper-scope">
-          <span class="setting-label">${tHtml("Apply to")}</span>
-          <select id="modal-helper-scope" class="modal-input setting-select">
-            <option value="off" ${(state.settings.helperProxyScope ?? "off") === "off" ? "selected" : ""}>${tHtml("Off")}</option>
-            <option value="telegram" ${state.settings.helperProxyScope === "telegram" ? "selected" : ""}>${tHtml("Telegram only")}</option>
-            <option value="messaging" ${state.settings.helperProxyScope === "messaging" ? "selected" : ""}>${tHtml("WhatsApp + Telegram + Instagram")}</option>
-            <option value="all" ${state.settings.helperProxyScope === "all" ? "selected" : ""}>${tHtml("All accounts")}</option>
-          </select>
-        </label>
-        <div class="setting-row">
-          <button id="modal-helper-warp" class="btn" type="button">${tHtml("Use WARP preset")}</button>
-          <button id="modal-helper-test" class="btn" type="button">${tHtml("Test Telegram")}</button>
-          <button id="modal-helper-save" class="btn primary" type="button">${tHtml("Save connection")}</button>
-        </div>
-        <div id="modal-helper-status" class="modal-hint"></div>
-        <div class="settings-section-title">${tHtml("Telegram Bot (official Bot API)")}</div>
-        <div class="modal-hint">${tHtml("Create a bot with @BotFather on Telegram, paste its token here, pick a group — Telegram messages will be answered by your AIs and replies sent back automatically.")}</div>
-        <label class="setting-row" for="modal-tg-token">
-          <span class="setting-label">${tHtml("Bot token")}</span>
-          <input id="modal-tg-token" class="modal-input setting-select" type="password" placeholder="123456:ABC-DEF..." value="${escapeHtml(state.settings.telegramBotToken ?? "")}" />
-        </label>
-        <label class="setting-row" for="modal-tg-group">
-          <span class="setting-label">${tHtml("Answer with group")}</span>
-          <select id="modal-tg-group" class="modal-input setting-select">
-            <option value="">${tHtml("Choose a group")}</option>
-            ${state.groupChats.map((g) => `<option value="${escapeHtml(g.id)}" ${state.settings.telegramGroupId === g.id ? "selected" : ""}>${escapeHtml(g.name)}</option>`).join("")}
-          </select>
-        </label>
-        <label class="setting-row" for="modal-tg-enabled">
-          <span class="setting-label">${tHtml("Bot enabled")}</span>
-          <input id="modal-tg-enabled" type="checkbox" ${state.settings.telegramEnabled ? "checked" : ""} />
-        </label>
-        <div class="setting-row">
-          <button id="modal-tg-save" class="btn primary" type="button">${tHtml("Save Telegram bot")}</button>
-          <button id="modal-tg-status-btn" class="btn" type="button">${tHtml("Check bot")}</button>
-        </div>
-        <div id="modal-tg-status" class="modal-hint"></div>
-        <div class="settings-section-title">${tHtml("WhatsApp Business (official Cloud API)")}</div>
-        <div class="modal-hint">${tHtml("For business numbers: add your Meta Phone Number ID and Access Token, then send test messages. For personal WhatsApp, add a WhatsApp account from the + menu and scan the QR code.")}</div>
-        <label class="setting-row" for="modal-wa-phone">
-          <span class="setting-label">${tHtml("Phone Number ID")}</span>
-          <input id="modal-wa-phone" class="modal-input setting-select" type="text" value="${escapeHtml(state.settings.whatsappPhoneNumberId ?? "")}" />
-        </label>
-        <label class="setting-row" for="modal-wa-token">
-          <span class="setting-label">${tHtml("Access token")}</span>
-          <input id="modal-wa-token" class="modal-input setting-select" type="password" value="${escapeHtml(state.settings.whatsappAccessToken ?? "")}" />
-        </label>
-        <label class="setting-row" for="modal-wa-to">
-          <span class="setting-label">${tHtml("Test to (number)")}</span>
-          <input id="modal-wa-to" class="modal-input setting-select" type="text" placeholder="923001234567" />
-        </label>
-        <div class="setting-row">
-          <button id="modal-wa-save" class="btn primary" type="button">${tHtml("Save WhatsApp")}</button>
-          <button id="modal-wa-test" class="btn" type="button">${tHtml("Send test message")}</button>
-        </div>
-        <div id="modal-wa-status" class="modal-hint"></div>
         <label class="setting-row" for="modal-amdex-perf">
           <span class="setting-label">⚡ Performance Mode (slow laptop ke liye — blur/animation off, app fast)</span>
           <input id="modal-amdex-perf" type="checkbox" ${localStorage.getItem("amdex-perf") === "on" ? "checked" : ""} />
@@ -9288,6 +9192,106 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         ${state.globalShortcutError && !modal.error ? `<div class="modal-hint error-hint">${escapeHtml(tBackend(state.globalShortcutError))}</div>` : `<div class="modal-hint">${tHtml("在任意应用中按下快捷键即可显示或隐藏主窗口；托盘菜单可完全退出。")}</div>`}
       </div>
       ` : ""}
+    `;
+
+    const vpnTabHtml = `
+        <div class="settings-section-title">${tHtml("Location &amp; IP Changer")}</div>
+        <div class="modal-hint">Built-in VPN (Tor) inside AMDEX — no downloads, no redirects. Pick a country, then choose below which apps use the VPN. Tip: keep WhatsApp/Instagram OFF the VPN (shared Tor IPs can trigger their verification checks); AI sites + Telegram are fine.</div>
+        <div class="setting-row"><span class="setting-label">Your current IP</span><span id="modal-ip-current" style="font-weight:700">Checking…</span></div>
+        <div class="setting-row"><span class="setting-label">Via AMDEX proxy</span><span id="modal-ip-proxy" style="font-weight:700">—</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button id="modal-ip-refresh" type="button" class="btn">Refresh IP</button>
+          <button data-vpn-country="us" type="button" class="btn primary">🇺🇸 USA</button>
+          <button data-vpn-country="gb" type="button" class="btn primary">🇬🇧 UK</button>
+          <button data-vpn-country="nl" type="button" class="btn">🇳🇱 Netherlands</button>
+          <button data-vpn-country="de" type="button" class="btn">🇩🇪 Germany</button>
+          <button data-vpn-country="fr" type="button" class="btn">🇫🇷 France</button>
+          <button data-vpn-country="jp" type="button" class="btn">🇯🇵 Japan</button>
+          <button data-vpn-country="sg" type="button" class="btn">🇸🇬 Singapore</button>
+          <button data-vpn-country="" type="button" class="btn">🌍 Any country</button>
+          <button id="modal-vpn-off" type="button" class="btn">⏹ Disconnect VPN</button>
+          <button id="modal-loc-warp" type="button" class="btn">⚡ WARP app route</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button id="modal-vpn-warp" type="button" class="btn primary">⚡ AMDEX VPN — WARP (fastest, 1-click)</button>
+          <button id="modal-vpn-proton" type="button" class="btn">🇺🇸 Proton Free country VPN</button>
+        </div>
+        <div id="modal-vpn-wg-box" style="display:none;margin-top:8px">
+          <div class="modal-hint">1) Free account: protonvpn.com (opens in browser) → 2) Downloads → WireGuard → pick USA/Netherlands/Japan → Create → 3) copy the config text and paste below → Connect. Your config stays only on this PC.</div>
+          <textarea id="modal-vpn-wg-config" class="modal-input" rows="6" style="width:100%" placeholder="[Interface]&#10;PrivateKey = ...&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = ...">${escapeHtml(state.settings.vpnWgConfig ?? "")}</textarea>
+          <button id="modal-vpn-wg-connect" type="button" class="btn primary" style="margin-top:6px">Connect WireGuard VPN</button>
+        </div>
+        <div id="modal-ip-status" class="modal-hint"></div>
+        <div class="setting-row"><span class="setting-label">VPN use karein in apps ke liye:</span></div>
+        <div id="modal-vpn-apps" style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 8px">
+          ${[["chatgpt","ChatGPT"],["claude","Claude"],["geminiweb","Gemini"],["deepseek","DeepSeek"],["kimi","Kimi"],["perplexity","Perplexity"],["muse","Muse"],["telegramweb","Telegram"],["whatsapp","WhatsApp"],["instagram","Instagram"]].map(([pid, label]) => `
+            <label style="display:inline-flex;gap:5px;align-items:center;font-weight:600;cursor:pointer">
+              <input type="checkbox" data-vpn-prov="${pid}" ${(state.settings.vpnProviders ?? "chatgpt,claude,geminiweb,deepseek,kimi,perplexity,muse,telegramweb").split(",").includes(pid) ? "checked" : ""} /> ${label}
+            </label>`).join("")}
+        </div>
+        <div class="modal-hint">Tor is free and needs no account; it can be slower and Google may show a captcha sometimes. Changes apply instantly when the VPN is on.</div>
+        <div class="settings-section-title">${tHtml("Connection Helper (proxy for blocked services)")}</div>
+        <div class="modal-hint">${tHtml("If Telegram or another service is blocked on your network, route it through a proxy. Free option: install the Cloudflare WARP app (1.1.1.1), turn on Proxy mode (port 40000), then use the WARP preset below.")}</div>
+        <label class="setting-row" for="modal-helper-proxy">
+          <span class="setting-label">${tHtml("Proxy URL")}</span>
+          <input id="modal-helper-proxy" class="modal-input setting-select" type="text" placeholder="socks5://127.0.0.1:40000" value="${escapeHtml(state.settings.helperProxyUrl ?? "")}" />
+        </label>
+        <label class="setting-row" for="modal-helper-scope">
+          <span class="setting-label">${tHtml("Apply to")}</span>
+          <select id="modal-helper-scope" class="modal-input setting-select">
+            <option value="off" ${(state.settings.helperProxyScope ?? "off") === "off" ? "selected" : ""}>${tHtml("Off")}</option>
+            <option value="telegram" ${state.settings.helperProxyScope === "telegram" ? "selected" : ""}>${tHtml("Telegram only")}</option>
+            <option value="messaging" ${state.settings.helperProxyScope === "messaging" ? "selected" : ""}>${tHtml("WhatsApp + Telegram + Instagram")}</option>
+            <option value="all" ${state.settings.helperProxyScope === "all" ? "selected" : ""}>${tHtml("All accounts")}</option>
+          </select>
+        </label>
+        <div class="setting-row">
+          <button id="modal-helper-warp" class="btn" type="button">${tHtml("Use WARP preset")}</button>
+          <button id="modal-helper-test" class="btn" type="button">${tHtml("Test Telegram")}</button>
+          <button id="modal-helper-save" class="btn primary" type="button">${tHtml("Save connection")}</button>
+        </div>
+        <div id="modal-helper-status" class="modal-hint"></div>
+        <div class="settings-section-title">${tHtml("Telegram Bot (official Bot API)")}</div>
+        <div class="modal-hint">${tHtml("Create a bot with @BotFather on Telegram, paste its token here, pick a group — Telegram messages will be answered by your AIs and replies sent back automatically.")}</div>
+        <label class="setting-row" for="modal-tg-token">
+          <span class="setting-label">${tHtml("Bot token")}</span>
+          <input id="modal-tg-token" class="modal-input setting-select" type="password" placeholder="123456:ABC-DEF..." value="${escapeHtml(state.settings.telegramBotToken ?? "")}" />
+        </label>
+        <label class="setting-row" for="modal-tg-group">
+          <span class="setting-label">${tHtml("Answer with group")}</span>
+          <select id="modal-tg-group" class="modal-input setting-select">
+            <option value="">${tHtml("Choose a group")}</option>
+            ${state.groupChats.map((g) => `<option value="${escapeHtml(g.id)}" ${state.settings.telegramGroupId === g.id ? "selected" : ""}>${escapeHtml(g.name)}</option>`).join("")}
+          </select>
+        </label>
+        <label class="setting-row" for="modal-tg-enabled">
+          <span class="setting-label">${tHtml("Bot enabled")}</span>
+          <input id="modal-tg-enabled" type="checkbox" ${state.settings.telegramEnabled ? "checked" : ""} />
+        </label>
+        <div class="setting-row">
+          <button id="modal-tg-save" class="btn primary" type="button">${tHtml("Save Telegram bot")}</button>
+          <button id="modal-tg-status-btn" class="btn" type="button">${tHtml("Check bot")}</button>
+        </div>
+        <div id="modal-tg-status" class="modal-hint"></div>
+        <div class="settings-section-title">${tHtml("WhatsApp Business (official Cloud API)")}</div>
+        <div class="modal-hint">${tHtml("For business numbers: add your Meta Phone Number ID and Access Token, then send test messages. For personal WhatsApp, add a WhatsApp account from the + menu and scan the QR code.")}</div>
+        <label class="setting-row" for="modal-wa-phone">
+          <span class="setting-label">${tHtml("Phone Number ID")}</span>
+          <input id="modal-wa-phone" class="modal-input setting-select" type="text" value="${escapeHtml(state.settings.whatsappPhoneNumberId ?? "")}" />
+        </label>
+        <label class="setting-row" for="modal-wa-token">
+          <span class="setting-label">${tHtml("Access token")}</span>
+          <input id="modal-wa-token" class="modal-input setting-select" type="password" value="${escapeHtml(state.settings.whatsappAccessToken ?? "")}" />
+        </label>
+        <label class="setting-row" for="modal-wa-to">
+          <span class="setting-label">${tHtml("Test to (number)")}</span>
+          <input id="modal-wa-to" class="modal-input setting-select" type="text" placeholder="923001234567" />
+        </label>
+        <div class="setting-row">
+          <button id="modal-wa-save" class="btn primary" type="button">${tHtml("Save WhatsApp")}</button>
+          <button id="modal-wa-test" class="btn" type="button">${tHtml("Send test message")}</button>
+        </div>
+        <div id="modal-wa-status" class="modal-hint"></div>
     `;
 
     const automationTabHtml = `
@@ -9690,6 +9694,8 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         ? integrationsTabHtml
         : activeTab === "network"
         ? networkTabHtml
+        : activeTab === "vpn"
+        ? vpnTabHtml
         : generalTabHtml;
 
     const activeTabObj = settingsTabs.find((tb) => tb.id === activeTab) ?? settingsTabs[0];
