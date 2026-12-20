@@ -396,50 +396,10 @@ fn manifest_to_update_result(
 }
 
 pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, String> {
-  // AMDEX updates are delivered through the AMDEX GitHub Releases page, not the upstream update channel.
-  let current_version = app.package_info().version.to_string();
-  return Ok(UpdateCheckResult {
-    latest_version: current_version.clone(),
-    current_version,
-    has_update: false,
-    release_notes: String::new(),
-    pub_date: None,
-    download_url: None,
-    sha256: None,
-    filename: None,
-    size: None,
-    release_page_url: "https://github.com/My-Project-He-Ye/amdex/releases".to_string(),
-  });
-  #[allow(unreachable_code)]
+  // AMDEX: real update check against the AMDEX GitHub Releases (SHA-256 verified install).
   let current_version = app.package_info().version.to_string();
   let platform_key = crate::platform::current_platform_name();
   let user_agent = format!("amdex/{current_version}");
-
-  if let Some(srv_url) = server_releases_url() {
-    if let Ok((200..=299, body)) =
-      fetch_text_with_status(app, &srv_url, &user_agent, Some("application/json")).await
-    {
-      if let Ok(val) = serde_json::from_str::<serde_json::Value>(&body) {
-        let manifest_val = val.get("manifest").cloned().unwrap_or(val);
-        if let Ok(manifest) = serde_json::from_value::<LatestManifest>(manifest_val) {
-          if let Some(res) = manifest_to_update_result(app, &current_version, platform_key, manifest)
-          {
-            return Ok(res);
-          }
-        }
-      }
-    }
-  }
-
-  if let Ok((200..=299, body)) =
-    fetch_text_with_status(app, LATEST_MANIFEST_URL, &user_agent, Some("application/json")).await
-  {
-    if let Ok(manifest) = serde_json::from_str::<LatestManifest>(&body) {
-      if let Some(res) = manifest_to_update_result(app, &current_version, platform_key, manifest) {
-        return Ok(res);
-      }
-    }
-  }
 
   let (status, body) = fetch_text_with_status(
     app,
@@ -454,7 +414,7 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
       current_version: current_version.clone(),
       latest_version: current_version,
       has_update: false,
-      release_notes: "当前仓库尚未发布任何 GitHub Release 版本。".to_string(),
+      release_notes: "No AMDEX release published yet.".to_string(),
       pub_date: None,
       download_url: None,
       sha256: None,
@@ -465,14 +425,28 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
   }
 
   if !(200..=299).contains(&status) {
-    return Err(format!("检查更新失败（GitHub API HTTP {status}）"));
+    return Err(format!("Update check failed (GitHub API HTTP {status})"));
   }
 
   let release: GithubRelease =
-    serde_json::from_str(&body).map_err(|e| format!("解析更新信息失败: {e}"))?;
-  let latest_version = clean_version(&release.tag_name).to_string();
-  let has_update = is_newer_version(&current_version, &latest_version);
+    serde_json::from_str(&body).map_err(|e| format!("Failed to parse update info: {e}"))?;
   let asset = select_github_asset(&release.assets, platform_key);
+  let mut latest_version = clean_version(&release.tag_name).to_string();
+  if latest_version.is_empty() || !latest_version.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+    if let Some(a) = asset {
+      // Asset names look like AMDEX_1.4.0_x64-setup.exe
+      if let Some(v) = a
+        .name
+        .split('_')
+        .nth(1)
+        .map(str::trim)
+        .filter(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit()))
+      {
+        latest_version = v.to_string();
+      }
+    }
+  }
+  let has_update = is_newer_version(&current_version, &latest_version);
 
   Ok(UpdateCheckResult {
     current_version: current_version.clone(),

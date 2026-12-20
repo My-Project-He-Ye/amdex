@@ -1840,6 +1840,9 @@ let harkStageError = "";
 let directSearchOpen = false;
 let directSearchQuery = "";
 let groupSearchOpen = false;
+let groupCompareOpen = false;
+let missionState: { groupId: string; goal: string; steps: { label: string; done: boolean; active: boolean }[] } | null = null;
+let wowBusy = false;
 let groupSearchQuery = "";
 let groupRoundExpanded = false;
 const cueDirectDrafts: Record<string, string> = {};
@@ -15776,9 +15779,50 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
         <button id="group-search-toggle-btn" class="wx-hdr-btn icon-only ${groupSearchOpen ? "active" : ""}" type="button" title="${tHtml("搜索群聊消息")}">${ICON_SEARCH}</button>
         <button id="group-knowledge-btn" class="wx-hdr-btn ${knowledgeCount > 0 ? "active" : ""}" type="button" title="${tHtml("共享上下文与技能")}">${tHtml("知识库{0}", knowledgeCount > 0 ? ` (${knowledgeCount})` : "")}</button>
         <button id="group-consensus-btn" class="wx-hdr-btn" type="button" title="${tHtml("Consensus vote: every AI votes for the best answer")}">${tHtml("Consensus")}</button>
+        <button id="group-compare-btn" class="wx-hdr-btn ${groupCompareOpen ? "active" : ""}" type="button" title="${tHtml("Compare the latest answers side by side")}">${tHtml("Compare")}</button>
+        <button id="group-report-btn" class="wx-hdr-btn" type="button" title="${tHtml("Export a styled HTML report (print to PDF)")}">${tHtml("Report")}</button>
+        <button id="group-fusion-btn" class="wx-hdr-btn" type="button" title="${tHtml("Fuse all answers into one super-answer")}">${tHtml("Fusion")}</button>
+        <button id="group-tournament-btn" class="wx-hdr-btn" type="button" title="${tHtml("AI vs AI tournament: bracket battles, one champion")}">${tHtml("Tournament")}</button>
+        <button id="group-mission-btn" class="wx-hdr-btn" type="button" title="${tHtml("Mission Mode: type a goal in the box, press Mission")}">${tHtml("Mission")}</button>
       </div>
     </div>
   `;
+  const constellationHtml = (() => {
+    const msgs = activeGroup.messages;
+    let qIdx = msgs.length - 1;
+    while (qIdx >= 0 && msgs[qIdx].role !== "user") qIdx -= 1;
+    const round = qIdx >= 0 ? msgs.slice(qIdx + 1) : [];
+    const nodes = activeGroup.members.map((m) => {
+      const meta = resolveMemberMeta(state, m);
+      const mine = round.filter((x) => x.sender && sameAccountKey(x.sender, m));
+      const st = mine.some((x) => ["queued", "sending", "streaming"].includes(x.status)) ? "live" : mine.some((x) => x.status === "done") ? "done" : mine.some((x) => x.status === "error") ? "err" : "idle";
+      return `<div class="amdex-node ${st}"><span class="amdex-node-dot"></span><span class="amdex-node-name">${escapeHtml(meta.alias)}</span><span class="amdex-node-state">${st === "live" ? tHtml("thinking") : st === "done" ? tHtml("done") : st === "err" ? tHtml("error") : tHtml("ready")}</span></div>`;
+    }).join('<span class="amdex-link"></span>');
+    const mission = missionState && missionState.groupId === activeGroup.id
+      ? `<div class="amdex-mission"><div class="amdex-mission-title">${tHtml("Mission")}: ${escapeHtml(missionState.goal)}</div>${missionState.steps.map((st) => `<div class="amdex-mission-step ${st.done ? "done" : st.active ? "active" : ""}">${st.done ? "✓" : st.active ? "◐" : "○"} ${escapeHtml(st.label)}</div>`).join("")}</div>`
+      : "";
+    return `<div class="amdex-constellation">${nodes}</div>${mission}`;
+  })();
+  const compareOverlayHtml = (() => {
+    if (!groupCompareOpen) return "";
+    const msgs = activeGroup.messages;
+    let qIdx = msgs.length - 1;
+    while (qIdx >= 0 && msgs[qIdx].role !== "user") qIdx -= 1;
+    if (qIdx < 0) return `<div class="amdex-compare"><div class="amdex-compare-empty">${tHtml("Ask a question first, then compare the answers here.")}</div></div>`;
+    const replies = msgs.slice(qIdx + 1).filter((m) => m.role !== "user" && m.content.trim());
+    if (replies.length === 0) return `<div class="amdex-compare"><div class="amdex-compare-empty">${tHtml("No answers yet for the latest question.")}</div></div>`;
+    const cards = replies.map((m) => {
+      const name = resolveGroupMessageSenderName(state, m);
+      const words = m.content.trim().split(/\s+/).length;
+      return `<div class="amdex-compare-card">
+        <div class="amdex-compare-head"><span class="amdex-compare-name">${escapeHtml(name)}</span><span class="amdex-compare-words">${words} ${tHtml("words")}</span></div>
+        <div class="amdex-compare-body md-rendered">${renderMessageTextWithMentions(m.content, memberAliases)}</div>
+        <div class="amdex-compare-actions"><button class="mini-link-btn" data-crown-group-id="${escapeHtml(m.id)}" type="button">${tHtml("Crown")}</button><button class="mini-link-btn" data-copy-group-msg-id="${escapeHtml(m.id)}" type="button">${tHtml("Copy")}</button></div>
+      </div>`;
+    }).join("");
+    return `<div class="amdex-compare"><div class="amdex-compare-q">${escapeHtml(msgs[qIdx].content.trim())}</div><div class="amdex-compare-grid">${cards}</div></div>`;
+  })();
+
 
   const commanderMember =
     (activeGroup.commander &&
@@ -15905,6 +15949,8 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
   return `
     <main class="group-chat-stage">
       ${isMobile ? mobileHeaderHtml : desktopHeaderHtml}
+      ${constellationHtml}
+      ${compareOverlayHtml}
       ${
         groupSearchOpen
           ? `<div class="chat-search-bar">
@@ -18827,6 +18873,213 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       render();
       restoreScrollPosition();
     }
+  });
+
+
+  document.querySelector("#group-compare-btn")?.addEventListener("click", () => {
+    groupCompareOpen = !groupCompareOpen;
+    rerenderPreservingScroll();
+  });
+
+  document.querySelector("#group-report-btn")?.addEventListener("click", async () => {
+    const activeGroup = state.activeGroupId
+      ? state.groupChats.find((g) => g.id === state.activeGroupId)
+      : undefined;
+    if (!activeGroup || activeGroup.messages.length === 0) return;
+    const rows = activeGroup.messages.map((m) => {
+      const who = m.role === "user" ? "You" : resolveGroupMessageSenderName(state, m);
+      const cls = m.role === "user" ? "q" : "a";
+      return `<div class="msg ${cls}"><div class="who">${escapeHtml(who)}</div><div class="body">${escapeHtml(m.content.trim()).replace(/\n/g, "<br>")}</div></div>`;
+    }).join("");
+    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>AMDEX Report — ${escapeHtml(activeGroup.name)}</title><style>body{font-family:system-ui,Segoe UI,sans-serif;background:#FFFDF9;color:#1c1c28;margin:0;padding:32px}h1{font-size:22px;background:linear-gradient(90deg,#6366f1,#a855f7,#ec4899);-webkit-background-clip:text;background-clip:text;color:transparent}.sub{color:#666;font-size:13px;margin-bottom:24px}.msg{border:1px solid #e8e2f5;border-radius:14px;padding:14px 16px;margin:12px 0;background:#fff}.msg.q{background:#eef2ff}.who{font-weight:700;font-size:13px;color:#6366f1;margin-bottom:6px}.body{white-space:pre-wrap;line-height:1.55;font-size:14px}@media print{body{padding:12px}}</style></head><body><h1>AMDEX — ${escapeHtml(activeGroup.name)}</h1><div class="sub">Exported ${new Date().toLocaleString()} · Print this page to save as PDF</div>${rows}</body></html>`;
+    const res = await invoke<{ filename: string; savedPath: string | null; downloadId: number | null }>("export_chat_markdown", {
+      filename: `${activeGroup.name}-report.html`,
+      content: html,
+    }).catch(() => null);
+    if (res?.savedPath) {
+      if (snapshot) { snapshot.notice = t("Report saved: {0}", res.savedPath); rerenderPreservingScroll(); }
+      return;
+    }
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `${activeGroup.name}-report.html`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+    if (snapshot) { snapshot.notice = t("Report downloaded"); rerenderPreservingScroll(); }
+  });
+
+
+  const latestRound = () => {
+    const gid = state.activeGroupId;
+    if (!gid) return null;
+    const g = state.groupChats.find((x) => x.id === gid);
+    if (!g) return null;
+    const msgs = g.messages;
+    let qIdx = msgs.length - 1;
+    while (qIdx >= 0 && msgs[qIdx].role !== "user") qIdx -= 1;
+    if (qIdx < 0) return null;
+    const replies = msgs.slice(qIdx + 1).filter((m) => m.role !== "user" && m.content.trim() && !["queued", "sending", "streaming", "error"].includes(m.status));
+    return { gid, group: g, question: msgs[qIdx].content.trim(), replies, lastId: msgs[msgs.length - 1]?.id ?? "" };
+  };
+
+  const waitForNewReplies = async (gid: string, afterId: string, minCount: number, timeoutMs: number) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < timeoutMs) {
+      await new Promise((r) => setTimeout(r, 2500));
+      const g = state.groupChats.find((x) => x.id === gid);
+      if (!g) break;
+      const idx = g.messages.findIndex((m) => m.id === afterId);
+      const fresh = g.messages.slice(idx + 1).filter((m) => m.role !== "user" && m.content.trim() && !["queued", "sending", "streaming"].includes(m.status));
+      const pending = g.messages.slice(idx + 1).some((m) => ["queued", "sending", "streaming"].includes(m.status));
+      if (fresh.length >= minCount && !pending) return fresh;
+      if (fresh.length >= minCount && Date.now() - t0 > timeoutMs / 2) return fresh;
+    }
+    const g = state.groupChats.find((x) => x.id === gid);
+    if (!g) return [];
+    const idx = g.messages.findIndex((m) => m.id === afterId);
+    return g.messages.slice(idx + 1).filter((m) => m.role !== "user" && m.content.trim() && !["queued", "sending", "streaming"].includes(m.status));
+  };
+
+  const sendWow = async (gid: string, content: string, targetMembers: unknown = null) => {
+    groupSending = true;
+    render();
+    try {
+      await callCommand("send_group_message", { groupId: gid, content, targetMembers, autoChannels: null, replyToId: null, templateId: null });
+    } finally {
+      groupSending = false;
+      render();
+      restoreScrollPosition();
+    }
+  };
+
+  document.querySelector("#group-fusion-btn")?.addEventListener("click", async () => {
+    const round = latestRound();
+    if (!round || round.replies.length < 2 || wowBusy) {
+      if (snapshot) { snapshot.notice = t("Fusion needs at least 2 finished answers"); rerenderPreservingScroll(); }
+      return;
+    }
+    wowBusy = true;
+    try {
+      const body = round.replies.map((m, i) => `Answer ${i + 1} by ${resolveGroupMessageSenderName(state, m)}:\n${m.content.trim().slice(0, 1800)}`).join("\n\n---\n\n");
+      const prompt = `ANSWER FUSION — Merge these answers into ONE superior answer to the question:\n"${round.question}"\n\n${body}\n\nRules: keep the best ideas from each, remove repetition and errors, credit sources inline like [by Name] where an idea came from a specific answer, and end with a 2-line verdict. Make it clearly better than any single answer.`;
+      await sendWow(round.gid, prompt, [round.group.members[0]]);
+      if (snapshot) { snapshot.notice = t("Fusion started — the fused super-answer is coming"); rerenderPreservingScroll(); }
+    } finally { wowBusy = false; }
+  });
+
+  document.querySelector("#group-tournament-btn")?.addEventListener("click", async () => {
+    const round = latestRound();
+    if (!round || round.replies.length < 2 || wowBusy) {
+      if (snapshot) { snapshot.notice = t("Tournament needs at least 2 finished answers"); rerenderPreservingScroll(); }
+      return;
+    }
+    wowBusy = true;
+    try {
+      type Fighter = { name: string; text: string; msgId: string };
+      let fighters: Fighter[] = round.replies.map((m) => ({ name: resolveGroupMessageSenderName(state, m), text: m.content.trim(), msgId: m.id }));
+      let roundNo = 1;
+      while (fighters.length > 1) {
+        const winners: Fighter[] = [];
+        for (let i = 0; i + 1 < fighters.length; i += 2) {
+          const a = fighters[i]; const b = fighters[i + 1];
+          if (snapshot) { snapshot.notice = t("Tournament round {0}: {1} vs {2}", String(roundNo), a.name, b.name); rerenderPreservingScroll(); }
+          const before = latestRound()?.lastId ?? "";
+          await sendWow(round.gid, `TOURNAMENT BATTLE — Question: "${round.question}"\n\nAnswer 1 by ${a.name}:\n${a.text.slice(0, 1500)}\n\n---\n\nAnswer 2 by ${b.name}:\n${b.text.slice(0, 1500)}\n\nVote for the better answer. Reply in exactly this format:\nVOTE: Answer <1 or 2>\nWHY: <one short sentence>`);
+          const votes = await waitForNewReplies(round.gid, before, 1, 180000);
+          let va = 0; let vb = 0;
+          for (const v of votes) {
+            const m = v.content.match(/VOTE:\s*Answer\s*([12])/i);
+            if (m) { if (m[1] === "1") va += 1; else vb += 1; }
+          }
+          winners.push(va >= vb ? a : b);
+        }
+        if (fighters.length % 2 === 1) winners.push(fighters[fighters.length - 1]);
+        fighters = winners;
+        roundNo += 1;
+      }
+      const champ = fighters[0];
+      const lbTitle = "AMDEX Tournament Leaderboard";
+      const existing = (state.notes ?? []).find((n) => n.title === lbTitle);
+      const line = `- ${new Date().toLocaleDateString()} · ${champ.name} won in "${round.group.name}" — Q: ${round.question.slice(0, 60)}`;
+      await callCommand("upsert_note", {
+        id: existing?.id ?? null,
+        title: lbTitle,
+        content: existing ? `${existing.content}\n${line}` : `# ${lbTitle}\n${line}`,
+        tags: ["AMDEX Tournament"],
+        pinned: true,
+        sourceLabel: round.group.name,
+      });
+      await callCommand("upsert_note", {
+        id: null,
+        title: `Tournament Champion: ${champ.name}`,
+        content: `# Tournament Champion — ${round.group.name}\n\n## Question\n${round.question}\n\n## Champion: ${champ.name}\n${champ.text}`,
+        tags: [round.group.name, "AMDEX Tournament"],
+        pinned: false,
+        sourceLabel: round.group.name,
+      });
+      if (snapshot) { snapshot.notice = t("Champion crowned: {0} — saved to Notebook", champ.name); rerenderPreservingScroll(); }
+    } finally { wowBusy = false; }
+  });
+
+  document.querySelector("#group-mission-btn")?.addEventListener("click", async () => {
+    const gid = state.activeGroupId;
+    if (!gid || wowBusy) return;
+    const goal = (groupDrafts[gid] ?? "").trim();
+    if (!goal) {
+      if (snapshot) { snapshot.notice = t("Type your goal in the message box first, then press Mission"); rerenderPreservingScroll(); }
+      return;
+    }
+    const group = state.groupChats.find((g) => g.id === gid);
+    if (!group) return;
+    wowBusy = true;
+    missionState = { groupId: gid, goal, steps: [{ label: "Planning tasks", done: false, active: true }] };
+    groupDrafts[gid] = "";
+    render();
+    try {
+      const beforePlan = latestRound()?.lastId ?? "";
+      await sendWow(gid, `MISSION PLAN — Goal: "${goal}"\n\nBreak this goal into 3 to 5 concrete tasks that a team of AIs can execute. Reply ONLY with a numbered list in exactly this format:\nTASK 1: <task>\nTASK 2: <task>\n(no extra text)`, [group.members[0]]);
+      const planReplies = await waitForNewReplies(gid, beforePlan, 1, 180000);
+      const planText = planReplies[0]?.content ?? "";
+      const tasks = [...planText.matchAll(/TASK\s*\d+\s*:\s*(.+)/gi)].map((m) => m[1].trim()).slice(0, 5);
+      if (tasks.length === 0) throw new Error("Mission planning failed — try again");
+      missionState.steps = tasks.map((t2) => ({ label: t2, done: false, active: false }));
+      missionState.steps.push({ label: "Final synthesis", done: false, active: false });
+      render();
+      const results: string[] = [];
+      for (let i = 0; i < tasks.length; i += 1) {
+        missionState.steps[i].active = true;
+        render();
+        const before = latestRound()?.lastId ?? "";
+        await sendWow(gid, `MISSION TASK ${i + 1} of ${tasks.length} (Goal: "${goal}"):\n${tasks[i]}\n\nDo this task completely and concretely. Give the finished work product, not advice about it.`);
+        const reps = await waitForNewReplies(gid, before, 1, 240000);
+        const best = reps.sort((x, y) => y.content.length - x.content.length)[0];
+        results.push(`### Task ${i + 1}: ${tasks[i]}\n${best ? best.content.trim() : "(no result)"}`);
+        missionState.steps[i].active = false;
+        missionState.steps[i].done = true;
+        render();
+      }
+      missionState.steps[missionState.steps.length - 1].active = true;
+      render();
+      const beforeFinal = latestRound()?.lastId ?? "";
+      await sendWow(gid, `MISSION SYNTHESIS — Goal: "${goal}"\n\nTask results:\n${results.join("\n\n").slice(0, 6000)}\n\nProduce the FINAL deliverable: one complete, ready-to-use result that achieves the goal, combining the best of the task results.`, [group.members[0]]);
+      const finals = await waitForNewReplies(gid, beforeFinal, 1, 240000);
+      const finalText = finals[0]?.content.trim() ?? "";
+      missionState.steps[missionState.steps.length - 1].active = false;
+      missionState.steps[missionState.steps.length - 1].done = true;
+      await callCommand("upsert_note", {
+        id: null,
+        title: `Mission: ${goal.slice(0, 50)}`,
+        content: `# Mission — ${goal}\n\n## Final deliverable\n${finalText}\n\n## Task results\n${results.join("\n\n")}`,
+        tags: [group.name, "AMDEX Mission"],
+        pinned: true,
+        sourceLabel: group.name,
+      });
+      render();
+      if (snapshot) { snapshot.notice = t("Mission complete — final deliverable saved to Notebook"); rerenderPreservingScroll(); }
+    } catch (err) {
+      if (snapshot) { snapshot.notice = String(err); rerenderPreservingScroll(); }
+    } finally { wowBusy = false; }
   });
 
   document.querySelector("#group-export-md-btn")?.addEventListener("click", () => {

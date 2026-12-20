@@ -2278,8 +2278,9 @@
       .build_turn_prompt_for_member(&group_id, &k_muse, 1, "a1-first", "u1-first", "首轮提问正文", None, 0)
       .await
       .unwrap();
-    assert!(p_first_round.contains("[多方讨论背景] 讨论主题：并行互看测试群"));
-    assert!(p_first_round.contains("同组其他参与方：alice、Hark1"));
+    assert!(p_first_round.contains("[Group discussion] Topic: 并行互看测试群"));
+    assert!(p_first_round.contains("Other participants: alice、Hark1"));
+    assert!(p_first_round.contains("Answer the user's question directly"));
     assert!(!p_first_round.contains("@example.com"));
     assert!(p_first_round.contains("问题：\n首轮提问正文"));
 
