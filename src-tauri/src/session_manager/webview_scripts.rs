@@ -2220,6 +2220,18 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
       const composer = document.querySelector('textarea, [contenteditable="true"], [role="textbox"]');
       const signInBtn = Array.from(document.querySelectorAll('a, button')).some((el) => /^(log in|sign in|登录)$/i.test((el.textContent || '').trim()));
       if (onLoginPath || hasPassword) return makeLoading();
+      if (host === 'web.whatsapp.com') {
+        const waIn = Boolean(document.querySelector('#pane-side, [data-testid="chat-list"], [data-testid="chatlist-header"], header img'));
+        const waQr = Boolean(document.querySelector('[data-testid="qrcode"], canvas[aria-label*="Scan" i]')) || /scan the qr code|use whatsapp on your computer/i.test((document.body && document.body.innerText) || '');
+        if (waIn) return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, pageError: '', typed: '', email: '', displayName: '', avatar: '', quotaText: '', quotaPct: null, quotaDetail: null, pendingHotkey });
+        if (waQr) return makeLoggedOut(false);
+        return makeLoading();
+      }
+      if (host === 'web.telegram.org') {
+        const tgIn = Boolean(document.querySelector('.chat-list, #column-left, .sidebar-left, [class*="chat-list"]'));
+        if (tgIn) return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, pageError: '', typed: '', email: '', displayName: '', avatar: '', quotaText: '', quotaPct: null, quotaDetail: null, pendingHotkey });
+        return makeLoading();
+      }
       if (composer && !signInBtn) {
         let email = '';
         try {

@@ -3314,18 +3314,24 @@ impl SessionManager {
     let needs_auth_members = Self::group_needs_auth_members(locked);
 
     while locked.warm_pool.len() > max_len {
-      let victim_key = locked
-        .warm_pool
-        .iter()
-        .filter(|(k, _)| {
-          Some(*k) != protect
-            && locked.active_slot.as_ref().map(|s| &s.account_key) != Some(*k)
-            && !locked.desktop_extra_webviews.iter().any(|(ek, ..)| ek == *k)
-            && locked.in_flight_group_members.get(*k).copied().unwrap_or(0) == 0
-            && !needs_auth_members.contains(*k)
-        })
-        .min_by_key(|(_, entry)| (entry.last_used_ms, entry.view_instance_id))
-        .map(|(k, _)| k.clone());
+      let is_msg = |k: &AccountKey| matches!(k.provider_id.as_str(), "whatsapp" | "telegramweb" | "instagram");
+      let pick_victim = |locked: &InnerState, skip_msg: bool| {
+        locked
+          .warm_pool
+          .iter()
+          .filter(|(k, _)| {
+            Some(*k) != protect
+              && (!skip_msg || !is_msg(k))
+              && locked.active_slot.as_ref().map(|s| &s.account_key) != Some(*k)
+              && !locked.desktop_extra_webviews.iter().any(|(ek, ..)| ek == *k)
+              && locked.in_flight_group_members.get(*k).copied().unwrap_or(0) == 0
+              && !needs_auth_members.contains(*k)
+          })
+          .min_by_key(|(_, entry)| (entry.last_used_ms, entry.view_instance_id))
+          .map(|(k, _)| k.clone())
+      };
+      // Messaging panes (WhatsApp/Telegram/Instagram) stay warm: evict others first.
+      let victim_key = pick_victim(locked, true).or_else(|| pick_victim(locked, false));
       let Some(victim) = victim_key else {
         break;
       };
@@ -3403,6 +3409,7 @@ impl SessionManager {
           .iter()
           .filter(|(k, entry)| {
             entry.paint_ready
+              && !matches!(k.provider_id.as_str(), "whatsapp" | "telegramweb" | "instagram")
               && entry.last_used_ms > 0
               && now.saturating_sub(entry.last_used_ms) >= idle_ms
               && locked.active_slot.as_ref().map(|s| &s.account_key) != Some(*k)
