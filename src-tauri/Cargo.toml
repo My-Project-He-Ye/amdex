@@ -1,12 +1,12 @@
 [package]
-name = "multi-agent-account-manager"
-version = "0.9.5"
+name = "amdex"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.85"
-homepage = "https://diehao.ldjx7.qzz.io"
+homepage = "https://github.com/My-Project-He-Ye/amdex"
 
 [lib]
-name = "multi_agent_account_manager_lib"
+name = "amdex_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

@@ -7,11 +7,11 @@ use tauri::Emitter;
 use url::Url;
 
 const LATEST_MANIFEST_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/releases/latest/download/latest.json";
+  "https://github.com/My-Project-He-Ye/amdex/releases/latest/download/latest.json";
 const GITHUB_LATEST_API_URL: &str =
-  "https://api.github.com/repos/ldjx7/multi-agent-account-manager/releases/latest";
+  "https://api.github.com/repos/My-Project-He-Ye/amdex/releases/latest";
 const RELEASES_PAGE_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/releases";
+  "https://github.com/My-Project-He-Ye/amdex/releases";
 const RAW_SERVER_URL: &str = match option_env!("DIEHAO_SERVER_URL") {
   Some(v) => v,
   None => "",
@@ -413,7 +413,7 @@ pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, Str
   #[allow(unreachable_code)]
   let current_version = app.package_info().version.to_string();
   let platform_key = crate::platform::current_platform_name();
-  let user_agent = format!("multi-agent-account-manager/{current_version}");
+  let user_agent = format!("amdex/{current_version}");
 
   if let Some(srv_url) = server_releases_url() {
     if let Ok((200..=299, body)) =
@@ -914,7 +914,7 @@ pub async fn download_and_install_update(
   let validated_url = validate_download_url(&req.download_url)?;
   let _guard = UpdateLockGuard::try_acquire()?;
   let current_version = app.package_info().version.to_string();
-  let user_agent = format!("multi-agent-account-manager/{current_version}");
+  let user_agent = format!("amdex/{current_version}");
   let fallback_name = default_filename_for_platform(&req.version, validated_url.as_str());
   let filename = sanitize_filename(req.filename.as_deref(), &fallback_name);
 
