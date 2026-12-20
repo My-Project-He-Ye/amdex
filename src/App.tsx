@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getDashboard, listNotes, sendChat } from "./lib/api";
+import { AgentDna, Constellation, NightShift, TimeTravel } from "./components/Signature";
 import type { Agent, ChatMessage, DashboardState, Note } from "./lib/types";
 
 const NAV = [
@@ -204,6 +205,9 @@ export default function App() {
             <>
               <h1>{view === "Dashboard" ? "Good evening, Boss" : view}</h1>
               <div className="sub">Your AI workspace is <span className="grad-text">running beautifully</span> — {data?.agents.filter((a) => a.status === "running").length ?? 0} agents active, everything within budget.</div>
+              {data && <Constellation agents={data.agents} selected={sel} onSelect={setSel} />}
+              {view === "Workflows" && <TimeTravel />}
+              {view === "Tasks & History" && <NightShift onApprove={() => setSel(2)} />}
               <div className="stats">
                 <StatCard label="Providers" value={`${data?.providers.filter((p) => p.healthy).length ?? 0} online`} />
                 <StatCard label="Active agents" value={String(data?.agents.length ?? 0)} />
@@ -236,6 +240,7 @@ export default function App() {
               <div style={{ marginTop: 8 }}><span className="tag">{agent.status.replace("_", " ").toUpperCase()}</span></div>
               <div className="muted" style={{ marginTop: 10 }}>{agent.instructions}</div>
               <button className="btn grad" style={{ marginTop: 12, width: "100%" }} onClick={() => setView("AI Workspace")}>Chat with {agent.name}</button>
+              <AgentDna agent={agent} />
             </>
           )}
           <div className="section-title" style={{ marginTop: 18 }}>Recent activity</div>
