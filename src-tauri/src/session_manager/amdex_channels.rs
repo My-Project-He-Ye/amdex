@@ -639,33 +639,59 @@ impl SessionManager {
       .join("tor-data");
     std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
     let torrc = data_dir.join("torrc");
-    let snowflake = tor
-      .parent()
-      .map(|d| d.join("pluggable_transports").join("snowflake-client.exe"))
-      .filter(|f| f.exists());
+    // Stage Tor runtime files inside the data dir and reference them with
+    // RELATIVE torrc paths (Tor runs with cwd = data dir). Tor splits
+    // ClientTransportPlugin and Log lines on spaces, so an absolute path
+    // containing a space (e.g. C:\Users\HS LAPTOP\...) would break the
+    // Snowflake bridge launch and the log file.
+    let stage = |src: &std::path::Path, dst: &std::path::Path| {
+      let need = match (std::fs::metadata(src), std::fs::metadata(dst)) {
+        (Ok(s), Ok(d)) => s.len() != d.len(),
+        (Ok(_), Err(_)) => true,
+        _ => false,
+      };
+      if need {
+        if let Some(parent) = dst.parent() {
+          let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::copy(src, dst);
+      }
+    };
+    if let Some(dir) = tor.parent() {
+      stage(&dir.join("geoip"), &data_dir.join("geoip"));
+      stage(&dir.join("geoip6"), &data_dir.join("geoip6"));
+      stage(
+        &dir.join("pluggable_transports").join("snowflake-client.exe"),
+        &data_dir.join("pluggable_transports").join("snowflake-client.exe"),
+      );
+    }
+    let snowflake = data_dir
+      .join("pluggable_transports")
+      .join("snowflake-client.exe");
+    let snowflake = if snowflake.exists() { Some(snowflake) } else { None };
     let ice = "stun:stun.l.google.com:19302,stun:stun.antisip.com:3478,stun:stun.bluesip.net:3478,stun:stun.dus.net:3478,stun:stun.epygi.com:3478,stun:stun.sonetel.com:3478,stun:stun.uls.co.za:3478,stun:stun.voipgate.com:3478,stun:stun.voys.nl:3478";
     let bridge_fastly = format!("snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 fingerprint=2B280B23E1107BB62ABFC40DDCC8824814F80A72 url=https://snowflake-broker.torproject.net.global.prod.fastly.net/ front=cdn.sstatic.net ice={ice} utls-imitate=hellorandomizedalpn");
     let bridge_azure = format!("snowflake 192.0.2.4:80 8838024498816A039FCBBAB14E6F40A0843051FA fingerprint=8838024498816A039FCBBAB14E6F40A0843051FA url=https://snowflake-broker.azureedge.net/ fronts=ajax.aspnetcdn.com ice={ice} utls-imitate=hellorandomizedalpn");
 
     // (label, extra torrc lines, verify tries)
     let mut attempts: Vec<(&str, String, u32)> = vec![("Direct", String::new(), 40)];
-    if let Some(sf) = &snowflake {
-      let plugin = format!("UseBridges 1\nClientTransportPlugin snowflake exec {}\n", sf.display());
+    if snowflake.is_some() {
+      let plugin = "UseBridges 1\nClientTransportPlugin snowflake exec pluggable_transports/snowflake-client.exe\n".to_string();
       attempts.push(("Snowflake bridge", format!("{plugin}Bridge {bridge_fastly}\nBridge {bridge_azure}\n"), 70));
     }
 
     let mut last_err = String::new();
     for (label, extra, tries) in &attempts {
-      let mut conf = format!(
-        "SocksPort 127.0.0.1:9050\nDataDirectory {}\nClientOnly 1\nAvoidDiskWrites 1\nLog notice file {}\n",
-        data_dir.display(),
-        data_dir.join("tor.log").display()
+      // All torrc paths are relative to the data dir (Tor's cwd), so spaces
+      // in the install or profile path can never break parsing.
+      let mut conf = String::from(
+        "SocksPort 127.0.0.1:9050\nDataDirectory .\nClientOnly 1\nAvoidDiskWrites 1\nLog notice file tor.log\n",
       );
-      if let Some(geoip) = tor.parent().map(|d| d.join("geoip")).filter(|f| f.exists()) {
-        conf.push_str(&format!("GeoIPFile {}\n", geoip.display()));
+      if data_dir.join("geoip").exists() {
+        conf.push_str("GeoIPFile geoip\n");
       }
-      if let Some(geoip6) = tor.parent().map(|d| d.join("geoip6")).filter(|f| f.exists()) {
-        conf.push_str(&format!("GeoIPv6File {}\n", geoip6.display()));
+      if data_dir.join("geoip6").exists() {
+        conf.push_str("GeoIPv6File geoip6\n");
       }
       if cc.len() == 2 {
         conf.push_str(&format!("ExitNodes {{{cc}}}\nStrictNodes 0\n"));
@@ -674,6 +700,7 @@ impl SessionManager {
       std::fs::write(&torrc, conf).map_err(|e| e.to_string())?;
       kill_all_engines().await;
       let mut cmd = std::process::Command::new(&tor);
+      cmd.current_dir(&data_dir);
       cmd.arg("-f").arg(&torrc);
       cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
       #[cfg(windows)]
