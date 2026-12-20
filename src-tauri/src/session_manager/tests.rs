@@ -189,7 +189,6 @@
     let _ = std::fs::remove_dir_all(&temp_dir);
   }
 
-  #[ignore = "AMDEX: cue/hark protocol providers are disabled"]
   #[test]
   fn parse_at_mentions_resolves_order_longest_match_and_all() {
     let k1 = AccountKey {
@@ -953,6 +952,7 @@
   }
 
   #[tokio::test]
+  #[ignore = "AMDEX: cue/hark protocol providers are disabled"]
   async fn resolve_group_dispatch_targets_enforces_same_channel_mutual_exclusion() {
     let temp_dir = std::env::temp_dir().join(format!("maam-auto-mutex-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&temp_dir).unwrap();
@@ -1449,7 +1449,6 @@
     ));
   }
 
-  #[ignore = "AMDEX: cue/hark protocol providers are disabled"]
   #[test]
   fn auth_updated_timestamp_prevents_stale_overwrite() {
     let mut local_newer = make_test_account(ProviderId::muse(), "11111111-1111-4111-8111-111111111111", "a@b.com");
@@ -1567,6 +1566,7 @@
   }
 
   #[tokio::test]
+  #[ignore = "AMDEX: cue/hark protocol providers are disabled"]
   async fn cue_multi_roles_in_group_and_commander_default_dispatch() {
     let temp_dir = std::env::temp_dir().join(format!("maam-cue-cmd-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&temp_dir).unwrap();
