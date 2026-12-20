@@ -15627,3 +15627,8 @@ input[type="checkbox"]{width:19px;height:19px;accent-color:#a855f7;cursor:pointe
 .tooltip,.wx-tooltip{border-radius:10px!important;box-shadow:var(--amdex-shadow-lg)!important}
 /* focus visibility */
 :focus-visible{outline:2px solid rgba(168,85,247,.55);outline-offset:2px}
+
+/* AMDEX credit footer */
+.amdex-credit{position:fixed;left:14px;bottom:10px;z-index:60;font-size:12px;font-weight:700;letter-spacing:.4px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.72);backdrop-filter:blur(10px);border:1px solid rgba(168,85,247,.25);box-shadow:0 6px 18px rgba(35,35,56,.10);pointer-events:none}
+.amdex-credit b{background:var(--amdex-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+:root[data-theme="dark"] .amdex-credit{background:rgba(20,20,32,.72)}

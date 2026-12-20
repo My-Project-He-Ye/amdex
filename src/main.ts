@@ -4352,7 +4352,7 @@ async function openSpecialThanksModal(force = false): Promise<void> {
 }
 
 function renderAppLogoSvg(className: string): string {
-  return `<svg class="${className}" viewBox="0 0 512 512" aria-label="${tHtml("叠号")}" role="img"><rect x="20" y="20" width="472" height="472" rx="112" fill="#1556E8"/><rect x="127" y="130" width="302" height="210" rx="36" fill="#65DED0"/><rect x="83" y="172" width="302" height="210" rx="36" fill="#F7FAFF"/><circle cx="234" cy="247" r="33" fill="#1556E8"/><path d="M 167 333 C 167 308 190 290 220 290 H 248 C 278 290 301 308 301 333 Q 301 342 292 342 H 176 Q 167 342 167 333 Z" fill="#1556E8"/></svg>`;
+  return `<svg class="${className}" viewBox="0 0 512 512" aria-label="AMDEX" role="img"><defs><linearGradient id="amdex-lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366F1"/><stop offset=".55" stop-color="#A855F7"/><stop offset="1" stop-color="#EC4899"/></linearGradient></defs><rect x="20" y="20" width="472" height="472" rx="112" fill="url(#amdex-lg)"/><ellipse cx="256" cy="150" rx="190" ry="90" fill="#ffffff" opacity=".18"/><text x="256" y="352" font-family="Arial,Helvetica,sans-serif" font-size="300" font-weight="800" fill="#ffffff" text-anchor="middle">A</text><rect x="176" y="392" width="160" height="26" rx="13" fill="#F59E0B"/></svg>`;
 }
 
 function normalizeCloudProviderUi(provider?: CloudSyncProvider | null): "self_hosted" | "webdav" {
@@ -16031,6 +16031,10 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
         <button id="group-fusion-btn" class="wx-hdr-btn" type="button" title="${tHtml("Fuse all answers into one super-answer")}">${tHtml("Fusion")}</button>
         <button id="group-tournament-btn" class="wx-hdr-btn" type="button" title="${tHtml("AI vs AI tournament: bracket battles, one champion")}">${tHtml("Tournament")}</button>
         <button id="group-mission-btn" class="wx-hdr-btn" type="button" title="${tHtml("Mission Mode: type a goal in the box, press Mission")}">${tHtml("Mission")}</button>
+        <button id="group-voice-btn" class="wx-hdr-btn" type="button" title="Voice Commander: speak, all AIs answer, best reply read aloud">Voice</button>
+        <button id="group-alchemist-btn" class="wx-hdr-btn" type="button" title="Prompt Alchemist: turn your rough draft into a pro prompt">Alchemist</button>
+        <button id="group-clip-btn" class="wx-hdr-btn" type="button" title="Clipboard Ask: send copied text to all AIs">Clipboard</button>
+        <button id="group-briefing-btn" class="wx-hdr-btn" type="button" title="Daily Briefing: summarize this group into a Notebook note">Briefing</button>
       </div>
     </div>
   `;
@@ -19135,6 +19139,70 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     rerenderPreservingScroll();
   });
 
+  const wowNotice = (m: string) => { if (snapshot) { snapshot.notice = m; rerenderPreservingScroll(); } };
+  document.querySelector("#group-voice-btn")?.addEventListener("click", async () => {
+    const gid = activeGroupId; if (!gid || wowBusy) return;
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) { wowNotice("Voice needs microphone support in this engine. Type instead."); return; }
+    wowNotice("Listening… speak now");
+    const rec = new SR(); rec.lang = "en-US"; rec.interimResults = false;
+    rec.onresult = async (ev: any) => {
+      const text = String(ev.results?.[0]?.[0]?.transcript ?? "").trim();
+      if (!text) return;
+      wowBusy = true; render(); restoreScrollPosition();
+      try {
+        const beforeId = (latestRound()?.lastId ?? "");
+        await sendWow(gid, text, null);
+        const replies = await waitForNewReplies(gid, beforeId, 1, 180000);
+        const best = [...replies].sort((a, b) => b.content.length - a.content.length)[0];
+        if (best) {
+          try { const u = new SpeechSynthesisUtterance(best.content.slice(0, 600)); u.rate = 1.02; speechSynthesis.speak(u); } catch { /* ignore */ }
+          wowNotice("Voice answer ready — reading the best reply aloud");
+        }
+      } catch (e) { wowNotice(String(e)); } finally { wowBusy = false; render(); restoreScrollPosition(); }
+    };
+    rec.onerror = () => wowNotice("Voice capture failed — check microphone permission");
+    try { rec.start(); } catch { wowNotice("Voice capture failed to start"); }
+  });
+  document.querySelector("#group-alchemist-btn")?.addEventListener("click", async () => {
+    const gid = activeGroupId; if (!gid || wowBusy) return;
+    const rough = (groupDrafts[gid] ?? "").trim();
+    if (!rough) { wowNotice("Type a rough idea in the message box first, then tap Alchemist"); return; }
+    const group = snapshot?.groups.find((g) => g.id === gid); if (!group?.members.length) return;
+    wowBusy = true; render(); restoreScrollPosition();
+    try {
+      const beforeId = (latestRound()?.lastId ?? "");
+      await sendWow(gid, `PROMPT ALCHEMIST. Turn this rough idea into ONE professional, ready-to-send prompt. Reply with ONLY the improved prompt text, nothing else.\n\nRough idea: ${rough}`, [group.members[0]]);
+      const replies = await waitForNewReplies(gid, beforeId, 1, 150000);
+      const improved = (replies[0]?.content ?? "").trim();
+      if (improved) { groupDrafts[gid] = improved; wowNotice("Alchemist done — pro prompt is in your message box"); }
+    } catch (e) { wowNotice(String(e)); } finally { wowBusy = false; render(); restoreScrollPosition(); }
+  });
+  document.querySelector("#group-clip-btn")?.addEventListener("click", async () => {
+    const gid = activeGroupId; if (!gid || wowBusy) return;
+    let clip = "";
+    try { clip = (await navigator.clipboard.readText()).trim(); } catch { /* ignore */ }
+    if (!clip) { wowNotice("Clipboard is empty — copy some text first"); return; }
+    wowBusy = true; render(); restoreScrollPosition();
+    try { await sendWow(gid, `CLIPBOARD ASK. The user copied this text. Explain it simply and answer any question inside it:\n\n${clip.slice(0, 4000)}`, null); wowNotice("Clipboard sent to all AIs"); }
+    catch (e) { wowNotice(String(e)); } finally { wowBusy = false; render(); restoreScrollPosition(); }
+  });
+  document.querySelector("#group-briefing-btn")?.addEventListener("click", async () => {
+    const gid = activeGroupId; if (!gid || wowBusy) return;
+    const group = snapshot?.groups.find((g) => g.id === gid); if (!group?.members.length) return;
+    wowBusy = true; render(); restoreScrollPosition();
+    try {
+      const beforeId = (latestRound()?.lastId ?? "");
+      await sendWow(gid, "DAILY BRIEFING. Summarize everything important from this group conversation so far: key decisions, best answers, open questions, and next actions. Be clear and short.", [group.members[0]]);
+      const replies = await waitForNewReplies(gid, beforeId, 1, 180000);
+      const text = (replies[0]?.content ?? "").trim();
+      if (text) {
+        await callCommand("upsert_note", { id: null, title: `Daily Briefing — ${group.name}`, content: text, tags: [group.name, "AMDEX Briefing"], pinned: true, sourceLabel: "AMDEX Briefing" });
+        amdexConfetti(); amdexSound("ding");
+        wowNotice("Daily Briefing saved to Notebook");
+      }
+    } catch (e) { wowNotice(String(e)); } finally { wowBusy = false; render(); restoreScrollPosition(); }
+  });
   document.querySelector("#group-report-btn")?.addEventListener("click", async () => {
     const activeGroup = state.activeGroupId
       ? state.groupChats.find((g) => g.id === state.activeGroupId)
@@ -24552,8 +24620,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     const cur = document.querySelector("#modal-ip-current");
     const prx = document.querySelector("#modal-ip-proxy");
     if (cur) cur.textContent = "Checking…";
-    try { const r = await callCommand<string>("get_ip_info", { viaProxy: false }); if (cur) cur.textContent = r; } catch (e) { if (cur) cur.textContent = String(e); }
-    try { const r2 = await callCommand<string>("get_ip_info", { viaProxy: true }); if (prx) prx.textContent = r2; } catch { if (prx) prx.textContent = "—"; }
+    try { const r = await invoke<string>("get_ip_info", { viaProxy: false }); if (cur) cur.textContent = r; } catch (e) { if (cur) cur.textContent = String(e); }
+    try { const r2 = await invoke<string>("get_ip_info", { viaProxy: true }); if (prx) prx.textContent = r2; } catch { if (prx) prx.textContent = "—"; }
   };
   document.querySelector("#modal-ip-refresh")?.addEventListener("click", () => { void refreshIp(); });
   document.querySelectorAll("[data-loc-country]").forEach((btn) => btn.addEventListener("click", async () => {
