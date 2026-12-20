@@ -19141,7 +19141,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   const wowNotice = (m: string) => { if (snapshot) { snapshot.notice = m; rerenderPreservingScroll(); } };
   document.querySelector("#group-voice-btn")?.addEventListener("click", async () => {
-    const gid = activeGroupId; if (!gid || wowBusy) return;
+    const gid = state.activeGroupId; if (!gid || wowBusy) return;
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) { wowNotice("Voice needs microphone support in this engine. Type instead."); return; }
     wowNotice("Listening… speak now");
@@ -19165,10 +19165,10 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     try { rec.start(); } catch { wowNotice("Voice capture failed to start"); }
   });
   document.querySelector("#group-alchemist-btn")?.addEventListener("click", async () => {
-    const gid = activeGroupId; if (!gid || wowBusy) return;
+    const gid = state.activeGroupId; if (!gid || wowBusy) return;
     const rough = (groupDrafts[gid] ?? "").trim();
     if (!rough) { wowNotice("Type a rough idea in the message box first, then tap Alchemist"); return; }
-    const group = snapshot?.groups.find((g) => g.id === gid); if (!group?.members.length) return;
+    const group = state.groupChats.find((g: any) => g.id === gid); if (!group?.members.length) return;
     wowBusy = true; render(); restoreScrollPosition();
     try {
       const beforeId = (latestRound()?.lastId ?? "");
@@ -19179,7 +19179,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     } catch (e) { wowNotice(String(e)); } finally { wowBusy = false; render(); restoreScrollPosition(); }
   });
   document.querySelector("#group-clip-btn")?.addEventListener("click", async () => {
-    const gid = activeGroupId; if (!gid || wowBusy) return;
+    const gid = state.activeGroupId; if (!gid || wowBusy) return;
     let clip = "";
     try { clip = (await navigator.clipboard.readText()).trim(); } catch { /* ignore */ }
     if (!clip) { wowNotice("Clipboard is empty — copy some text first"); return; }
@@ -19188,8 +19188,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     catch (e) { wowNotice(String(e)); } finally { wowBusy = false; render(); restoreScrollPosition(); }
   });
   document.querySelector("#group-briefing-btn")?.addEventListener("click", async () => {
-    const gid = activeGroupId; if (!gid || wowBusy) return;
-    const group = snapshot?.groups.find((g) => g.id === gid); if (!group?.members.length) return;
+    const gid = state.activeGroupId; if (!gid || wowBusy) return;
+    const group = state.groupChats.find((g: any) => g.id === gid); if (!group?.members.length) return;
     wowBusy = true; render(); restoreScrollPosition();
     try {
       const beforeId = (latestRound()?.lastId ?? "");
