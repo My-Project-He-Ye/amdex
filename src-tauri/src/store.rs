@@ -65,6 +65,11 @@ const MIGRATIONS: &[&str] = &[
       id TEXT PRIMARY KEY, name TEXT NOT NULL, service TEXT NOT NULL, url TEXT NOT NULL,
       created_at INTEGER NOT NULL);
     "#,
+    // v6 — account groups
+    r#"
+    CREATE TABLE IF NOT EXISTS account_groups(
+      account_id TEXT PRIMARY KEY, group_name TEXT NOT NULL);
+    "#,
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -431,10 +436,10 @@ impl Store {
 
     pub fn list_accounts(&self) -> Result<Vec<serde_json::Value>, String> {
         let conn = self.conn.lock().map_err(|_| "store locked")?;
-        let mut stmt = conn.prepare("SELECT id,name,service,url FROM accounts ORDER BY created_at").map_err(|e| e.to_string())?;
+        let mut stmt = conn.prepare("SELECT a.id,a.name,a.service,a.url,COALESCE(g.group_name,'') FROM accounts a LEFT JOIN account_groups g ON g.account_id=a.id ORDER BY a.created_at").map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |r| {
-                Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "service": r.get::<_, String>(2)?, "url": r.get::<_, String>(3)?}))
+                Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "service": r.get::<_, String>(2)?, "url": r.get::<_, String>(3)?, "group": r.get::<_, String>(4)?}))
             })
             .map_err(|e| e.to_string())?;
         let mut out = Vec::new();
@@ -456,6 +461,21 @@ impl Store {
         let conn = self.conn.lock().map_err(|_| "store locked")?;
         conn.execute("DELETE FROM accounts WHERE id=?1", params![id]).map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    pub fn set_account_group(&self, account_id: &str, group_name: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute(
+            "INSERT INTO account_groups(account_id,group_name) VALUES(?1,?2) ON CONFLICT(account_id) DO UPDATE SET group_name=?2",
+            params![account_id, group_name],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    pub fn account_group(&self, account_id: &str) -> String {
+        let Ok(conn) = self.conn.lock() else { return String::new() };
+        conn.query_row("SELECT group_name FROM account_groups WHERE account_id=?1", params![account_id], |r| r.get(0)).unwrap_or_default()
     }
 
     pub fn list_notes(&self) -> Result<Vec<Note>, String> {

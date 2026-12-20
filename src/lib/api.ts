@@ -180,7 +180,7 @@ export async function listTemplates(): Promise<Template[]> {
   }
 }
 
-export interface Account { id: string; name: string; service: string; url: string }
+export interface Account { id: string; name: string; service: string; url: string; group?: string }
 export async function listAccounts(): Promise<Account[]> {
   try { return await invoke<Account[]>("list_accounts"); } catch { return []; }
 }
@@ -206,6 +206,45 @@ export async function groupChat(message: string, providerIds: string[]): Promise
       synthesis: "Demo synthesis: in the desktop app, Commander combines all answers into one best answer.",
     };
   }
+}
+
+export async function setAccountGroup(id: string, groupName: string): Promise<void> {
+  try { await invoke("set_account_group", { id, groupName }); } catch { /* demo */ }
+}
+export async function openGroup(groupName: string): Promise<number> {
+  try { return await invoke<number>("open_group", { groupName }); } catch { return 0; }
+}
+export async function exportState(): Promise<string> {
+  try { return await invoke<string>("export_state"); } catch { return JSON.stringify({ amdex_snapshot: 1, accounts: [] }); }
+}
+export async function importState(json: string): Promise<number> {
+  try { return await invoke<number>("import_state", { json }); } catch { return 0; }
+}
+export interface DebateTurn { round: number; provider: string; text: string; costUsd: number }
+export async function groupDebate(message: string, rounds: number): Promise<{ transcript: DebateTurn[]; verdict: string }> {
+  try { return await invoke("group_debate", { message, rounds }); }
+  catch { return { transcript: [{ round: 1, provider: "Demo", text: "Desktop app runs the real debate.", costUsd: 0 }], verdict: "Demo verdict." }; }
+}
+export interface CrossVote { provider: string; verdict: string; text: string }
+export async function crossExamine(claim: string): Promise<{ votes: CrossVote[]; tally: { supported: number; disputed: number; unsure: number } }> {
+  try { return await invoke("cross_examine", { claim }); }
+  catch { return { votes: [{ provider: "Demo", verdict: "UNSURE", text: "Desktop app asks every AI to verify." }], tally: { supported: 0, disputed: 0, unsure: 1 } }; }
+}
+
+export interface BatonStep { step: number; provider: string; instruction: string; output: string; costUsd: number }
+export async function batonPass(goal: string, steps: { provider: string; instruction: string }[]): Promise<{ trail: BatonStep[]; final: string }> {
+  try { return await invoke("baton_pass", { goal, steps }); }
+  catch { return { trail: [{ step: 1, provider: "Demo", instruction: steps[0]?.instruction || "", output: "Desktop app passes work AI to AI.", costUsd: 0 }], final: "Demo final." }; }
+}
+export async function secondOpinion(answer: string): Promise<{ provider: string; text: string }[]> {
+  try { return await invoke("second_opinion", { answer }); } catch { return [{ provider: "Demo", text: "Desktop app collects critiques from every AI." }]; }
+}
+export async function teleport(thread: string, targetProvider: string, nextMessage: string): Promise<{ handoffBrief: string; continuedBy: string; text: string }> {
+  try { return await invoke("teleport", { thread, targetProvider, nextMessage }); }
+  catch { return { handoffBrief: "Demo brief", continuedBy: targetProvider, text: "Desktop app continues the thread with the new AI." }; }
+}
+export async function searchAll(query: string): Promise<{ notes: { title: string; snippet: string }[]; runs: { id: string; goal: string; status: string }[] }> {
+  try { return await invoke("search_all", { query }); } catch { return { notes: [], runs: [] }; }
 }
 
 export async function saveProviderKey(providerId: string, apiKey: string): Promise<void> {

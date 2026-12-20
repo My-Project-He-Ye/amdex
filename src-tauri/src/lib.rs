@@ -734,6 +734,182 @@ async fn group_chat(state: State<'_, Arc<AppState>>, message: String, provider_i
     Ok(serde_json::json!({"answers": answers, "synthesis": synthesis}))
 }
 
+/// Debate: accounts take turns critiquing and building on each other, then a verdict.
+#[tauri::command]
+async fn group_debate(state: State<'_, Arc<AppState>>, message: String, rounds: i64) -> Result<serde_json::Value, String> {
+    let profiles = seed_profiles();
+    let mut transcript: Vec<serde_json::Value> = Vec::new();
+    let mut context = String::new();
+    for round in 0..rounds.max(1).min(3) {
+        for profile in &profiles {
+            let key = load_key(&profile.id);
+            let prompt = if context.is_empty() {
+                format!("Debate topic: {message}\n\nGive your position with your strongest arguments.")
+            } else {
+                format!("Debate topic: {message}\n\nDebate so far:\n{context}\n\nRespond: critique the previous arguments, defend or revise your position, add anything missing.")
+            };
+            let turns = vec![ChatTurn { role: "user".into(), content: redact_secrets(&prompt) }];
+            match state.client.chat(profile, key.as_deref(), "You are debating in an AMDEX group chat. Be sharp, honest and concise.", &turns).await {
+                Ok(outcome) => {
+                    state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
+                    context.push_str(&format!("\n\n[Round {} — {}]\n{}", round + 1, profile.name, outcome.text));
+                    transcript.push(serde_json::json!({"round": round + 1, "provider": profile.name, "text": outcome.text, "costUsd": outcome.cost_usd}));
+                }
+                Err(e) => {
+                    transcript.push(serde_json::json!({"round": round + 1, "provider": profile.name, "text": format!("(unavailable: {e})"), "costUsd": 0.0}));
+                }
+            }
+        }
+    }
+    let commander = agent_by_name("Commander");
+    let (verdict, _c) = agent_call(&state, &commander, &format!("Judge this debate. Who argued best, what is the strongest conclusion, and what remains unresolved?\n\n{context}")).await.unwrap_or_else(|e| (format!("(verdict unavailable: {e})"), 0.0));
+    Ok(serde_json::json!({"transcript": transcript, "verdict": verdict}))
+}
+
+/// Cross-Examiner: every AI independently verifies or disputes a claim; tally the verdicts.
+#[tauri::command]
+async fn cross_examine(state: State<'_, Arc<AppState>>, claim: String) -> Result<serde_json::Value, String> {
+    let profiles = seed_profiles();
+    let mut votes: Vec<serde_json::Value> = Vec::new();
+    let (mut support, mut dispute, mut unsure) = (0, 0, 0);
+    for profile in &profiles {
+        let key = load_key(&profile.id);
+        let turns = vec![ChatTurn { role: "user".into(), content: format!("Fact-check this claim independently. Start your reply with exactly one word: SUPPORTED, DISPUTED, or UNSURE. Then explain briefly with evidence:\n\n{claim}") }];
+        match state.client.chat(profile, key.as_deref(), "You are a strict fact-checker.", &turns).await {
+            Ok(outcome) => {
+                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
+                let first = outcome.text.trim_start().to_uppercase();
+                let verdict = if first.starts_with("SUPPORTED") { support += 1; "SUPPORTED" } else if first.starts_with("DISPUTED") { dispute += 1; "DISPUTED" } else { unsure += 1; "UNSURE" };
+                votes.push(serde_json::json!({"provider": profile.name, "verdict": verdict, "text": outcome.text}));
+            }
+            Err(e) => votes.push(serde_json::json!({"provider": profile.name, "verdict": "UNAVAILABLE", "text": e})),
+        }
+    }
+    Ok(serde_json::json!({"votes": votes, "tally": {"supported": support, "disputed": dispute, "unsure": unsure}}))
+}
+
+#[tauri::command]
+fn set_account_group(state: State<'_, Arc<AppState>>, id: String, group_name: String) -> Result<(), String> {
+    state.store.set_account_group(&id, &group_name)
+}
+
+#[tauri::command]
+fn open_group(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, group_name: String) -> Result<usize, String> {
+    let accounts = state.store.list_accounts()?;
+    let mut opened = 0;
+    for a in &accounts {
+        let id = a["id"].as_str().unwrap_or_default();
+        if state.store.account_group(id) == group_name {
+            open_account(app.clone(), state.clone(), id.to_string())?;
+            opened += 1;
+        }
+    }
+    Ok(opened)
+}
+
+/// Session Snapshot: export accounts/skills/schedules to one portable file; import restores them.
+#[tauri::command]
+fn export_state(state: State<'_, Arc<AppState>>) -> Result<String, String> {
+    let data = serde_json::json!({
+        "amdex_snapshot": 1,
+        "accounts": state.store.list_accounts()?,
+        "skills": state.store.list_skills()?,
+        "schedules": state.store.list_schedules()?,
+    });
+    Ok(serde_json::to_string_pretty(&data).unwrap_or_default())
+}
+
+#[tauri::command]
+fn import_state(state: State<'_, Arc<AppState>>, json: String) -> Result<usize, String> {
+    let data: serde_json::Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+    let mut count = 0;
+    if let Some(accounts) = data["accounts"].as_array() {
+        for a in accounts {
+            state.store.add_account(a["name"].as_str().unwrap_or("Account"), a["service"].as_str().unwrap_or("Custom"), a["url"].as_str().unwrap_or(""))?;
+            count += 1;
+        }
+    }
+    if let Some(skills) = data["skills"].as_array() {
+        for s in skills {
+            state.store.create_skill(s["name"].as_str().unwrap_or("Skill"), s["description"].as_str().unwrap_or(""), s["promptChain"].as_str().unwrap_or(""))?;
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+/// Baton Pass: work flows account to account — each step handled by a chosen AI.
+#[tauri::command]
+async fn baton_pass(state: State<'_, Arc<AppState>>, goal: String, steps: Vec<serde_json::Value>) -> Result<serde_json::Value, String> {
+    let profiles = seed_profiles();
+    let mut current = goal.clone();
+    let mut trail: Vec<serde_json::Value> = Vec::new();
+    for (i, s) in steps.iter().enumerate() {
+        let provider_name = s["provider"].as_str().unwrap_or("");
+        let instruction = s["instruction"].as_str().unwrap_or("Improve this work.");
+        let profile = profiles.iter().find(|p| p.name.to_lowercase().contains(&provider_name.to_lowercase()) || p.id == provider_name).unwrap_or(&profiles[0]);
+        let key = load_key(&profile.id);
+        let turns = vec![ChatTurn { role: "user".into(), content: redact_secrets(&format!("{instruction}\n\nWORK SO FAR:\n{current}")) }];
+        match state.client.chat(profile, key.as_deref(), "You are one runner in a baton-pass workflow. Do your step and hand over clean output.", &turns).await {
+            Ok(outcome) => {
+                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
+                trail.push(serde_json::json!({"step": i + 1, "provider": profile.name, "instruction": instruction, "output": outcome.text, "costUsd": outcome.cost_usd}));
+                current = outcome.text;
+            }
+            Err(e) => {
+                trail.push(serde_json::json!({"step": i + 1, "provider": profile.name, "instruction": instruction, "output": format!("(unavailable: {e})"), "costUsd": 0.0}));
+            }
+        }
+    }
+    Ok(serde_json::json!({"trail": trail, "final": current}))
+}
+
+/// Second Opinion: every other AI critiques one answer.
+#[tauri::command]
+async fn second_opinion(state: State<'_, Arc<AppState>>, answer: String) -> Result<Vec<serde_json::Value>, String> {
+    let profiles = seed_profiles();
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    for profile in &profiles {
+        let key = load_key(&profile.id);
+        let turns = vec![ChatTurn { role: "user".into(), content: format!("Critique this answer: errors, missing points, risky claims. Then give a short revised version:\n\n{answer}") }];
+        match state.client.chat(profile, key.as_deref(), "You are a sharp reviewer.", &turns).await {
+            Ok(outcome) => {
+                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
+                out.push(serde_json::json!({"provider": profile.name, "text": outcome.text}));
+            }
+            Err(e) => out.push(serde_json::json!({"provider": profile.name, "text": format!("(unavailable: {e})")})),
+        }
+    }
+    Ok(out)
+}
+
+/// Context Teleport: summarize a thread and continue it with another AI — no lost progress.
+#[tauri::command]
+async fn teleport(state: State<'_, Arc<AppState>>, thread: String, target_provider: String, next_message: String) -> Result<serde_json::Value, String> {
+    let commander = agent_by_name("Commander");
+    let (summary, _c) = agent_call(&state, &commander, &format!("Summarize this conversation thread into a compact handoff brief: goal, decisions, key facts, open questions, current state:\n\n{thread}")).await?;
+    let profiles = seed_profiles();
+    let profile = profiles.iter().find(|p| p.name.to_lowercase().contains(&target_provider.to_lowercase()) || p.id == target_provider).unwrap_or(&profiles[0]);
+    let key = load_key(&profile.id);
+    let turns = vec![ChatTurn { role: "user".into(), content: format!("Continue this work from the handoff brief.\n\nHANDOFF BRIEF:\n{summary}\n\nNEXT: {next_message}") }];
+    let outcome = state.client.chat(profile, key.as_deref(), "You are continuing work handed over from another AI. Pick up seamlessly.", &turns).await?;
+    state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
+    Ok(serde_json::json!({"handoffBrief": summary, "continuedBy": profile.name, "text": outcome.text}))
+}
+
+/// Global History Search: one search across runs, notes and accounts.
+#[tauri::command]
+fn search_all(state: State<'_, Arc<AppState>>, query: String) -> Result<serde_json::Value, String> {
+    let q = query.to_lowercase();
+    let notes = state.store.search_notes(&query).unwrap_or_default();
+    let runs = state.store.recent_runs(50).unwrap_or_default();
+    let matched_runs: Vec<_> = runs.into_iter().filter(|r| r["goal"].as_str().unwrap_or("").to_lowercase().contains(&q)).collect();
+    Ok(serde_json::json!({
+        "notes": notes.iter().map(|n| serde_json::json!({"title": n.title, "snippet": n.body.chars().take(160).collect::<String>()})).collect::<Vec<_>>(),
+        "runs": matched_runs,
+    }))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -776,7 +952,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat])
+        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all])
         .run(tauri::generate_context!())
         .expect("error while running AMDEX");
 }

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   askKnowledge, createSkill, exportRun, hookMatrix, injectSchema, listSchedules, listSkills,
-  addAccount, deleteAccount, groupChat, intentMirror, listAccounts, listTemplates, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, prospectAutopsy, runSkill, runTask, scheduleTask, shipGate, threadDna, verifyPlacement,
-  type Account, type GroupAnswer, type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type Template, type BriefingRun,
+  addAccount, batonPass, crossExamine, deleteAccount, exportState, groupChat, groupDebate, importState, intentMirror, listAccounts, listTemplates, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, openGroup, prospectAutopsy, runSkill, runTask, scheduleTask, searchAll, secondOpinion, setAccountGroup, shipGate, teleport, threadDna, verifyPlacement,
+  type Account, type BatonStep, type CrossVote, type DebateTurn, type GroupAnswer, type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type Template, type BriefingRun,
 } from "../lib/api";
 
 /* ---------- Goal Autopilot: goal in, finished work out ---------- */
@@ -421,14 +421,42 @@ export function AccountsPanel() {
         )}
         <button className="btn grad" onClick={add}>Account add karo</button>
       </div>
+      {[...new Set(accounts.map((a) => a.group).filter(Boolean))].length > 0 && (
+        <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+          <span className="muted" style={{ alignSelf: "center" }}>Groups:</span>
+          {[...new Set(accounts.map((a) => a.group).filter(Boolean))].map((g) => (
+            <button key={g} className="btn" onClick={() => openGroup(g as string)}>Open all: {g}</button>
+          ))}
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+        <button className="btn" onClick={async () => {
+          const data = await exportState();
+          const blob = new Blob([data], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a"); a.href = url; a.download = "amdex-snapshot.amdex"; a.click();
+          URL.revokeObjectURL(url);
+        }}>Snapshot export (.amdex)</button>
+        <label className="btn" style={{ cursor: "pointer" }}>
+          Snapshot import
+          <input type="file" accept=".amdex,.json" style={{ display: "none" }} onChange={async (e) => {
+            const f = e.target.files?.[0]; if (!f) return;
+            await importState(await f.text()); refresh();
+          }} />
+        </label>
+      </div>
       <div className="grid" style={{ marginTop: 12 }}>
         {accounts.map((a) => (
           <div key={a.id} className="card tilt">
             <div className="row"><span className="name">{a.name}</span><span className="tag">{a.service.toUpperCase()}</span></div>
             <div className="muted" style={{ marginTop: 4 }}>{a.url}</div>
-            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+            <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
               <button className="btn grad" onClick={() => openAccount(a.id)}>Open — login / chat</button>
               <button className="btn" onClick={async () => { await deleteAccount(a.id); refresh(); }}>Remove</button>
+            </div>
+            <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+              <input defaultValue={a.group || ""} placeholder="Group: Work / Personal" style={{ flex: 1, border: "1px solid var(--border)", borderRadius: 10, padding: "6px 9px", background: "var(--card)", color: "var(--text)" }}
+                onBlur={async (e) => { await setAccountGroup(a.id, e.target.value.trim()); refresh(); }} />
             </div>
           </div>
         ))}
@@ -441,38 +469,151 @@ export function AccountsPanel() {
 /* ---------- Group Chat: sab AI aik saath ---------- */
 export function GroupChatPanel() {
   const [message, setMessage] = useState("");
+  const [gmode, setGmode] = useState<"all" | "debate" | "examine">("all");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ answers: GroupAnswer[]; synthesis: string } | null>(null);
+  const [debate, setDebate] = useState<{ transcript: DebateTurn[]; verdict: string } | null>(null);
+  const [exam, setExam] = useState<{ votes: CrossVote[]; tally: { supported: number; disputed: number; unsure: number } } | null>(null);
+  const [blind, setBlind] = useState(false);
+  const [voted, setVoted] = useState<number | null>(null);
+  const [wins, setWins] = useState<Record<string, number>>(() => JSON.parse(localStorage.getItem("amdex-wins") || "{}"));
   const inputStyle = { border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px", background: "var(--card)", color: "var(--text)" } as const;
   async function send() {
     if (!message.trim() || busy) return;
-    setBusy(true);
-    setResult(await groupChat(message.trim(), []));
+    setBusy(true); setResult(null); setDebate(null); setExam(null); setVoted(null);
+    if (gmode === "debate") setDebate(await groupDebate(message.trim(), 2));
+    else if (gmode === "examine") setExam(await crossExamine(message.trim()));
+    else setResult(await groupChat(message.trim(), []));
     setBusy(false);
   }
+  function vote(i: number) {
+    if (!result || voted !== null) return;
+    setVoted(i);
+    const name = result.answers[i].provider;
+    const next = { ...wins, [name]: (wins[name] || 0) + 1 };
+    setWins(next);
+    localStorage.setItem("amdex-wins", JSON.stringify(next));
+  }
+  const topWin = Object.entries(wins).sort((a, b) => b[1] - a[1])[0];
   return (
     <div className="canvas">
       <div className="section-title">Group Chat — sab AI aik saath</div>
-      <div className="muted">Ek sawal bhejo, tamam connected AI aik saath jawab denge — side by side. Phir Commander sab ka best mila kar ek final jawab dega.</div>
-      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-        <input value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Group ko sawal bhejo…" style={{ flex: 1, ...inputStyle }} />
-        <button className="btn grad" onClick={send} disabled={busy}>{busy ? "Sab jawab de rahe hain…" : "Send to all"}</button>
+      <div className="muted">Teen tareeqay: <b>Sab jawab dein</b> (side by side + Commander synthesis), <b>Debate</b> (AI aapas mein behes karein), <b>Cross-Examine</b> (koi dawa do, sab AI sach/jhoot par vote dein).</div>
+      <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+        <button className="btn" onClick={() => setGmode("all")} style={gmode === "all" ? { background: "#7C3AED", color: "#fff" } : undefined}>Sab jawab dein</button>
+        <button className="btn" onClick={() => setGmode("debate")} style={gmode === "debate" ? { background: "#7C3AED", color: "#fff" } : undefined}>Debate</button>
+        <button className="btn" onClick={() => setGmode("examine")} style={gmode === "examine" ? { background: "#7C3AED", color: "#fff" } : undefined}>Cross-Examine</button>
+        <span className="spacer" />
+        <button className="btn" onClick={() => setBlind(!blind)}>{blind ? "Naam dikhao" : "Blind vote (naam chhupao)"}</button>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <input value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder={gmode === "examine" ? "Dawa likho jo check karna hai…" : "Group ko sawal bhejo…"} style={{ flex: 1, ...inputStyle }} />
+        <button className="btn grad" onClick={send} disabled={busy}>{busy ? "Chal raha hai…" : "Send"}</button>
       </div>
       {result && (
         <>
           <div className="grid" style={{ marginTop: 12 }}>
             {result.answers.map((a, i) => (
               <div key={i} className="card">
-                <div className="row"><span className="name">{a.provider}</span><span className="spacer" /><span className="muted">${a.costUsd.toFixed(3)}</span></div>
+                <div className="row"><span className="name">{blind && voted === null ? `Jawab ${String.fromCharCode(65 + i)}` : a.provider}</span><span className="spacer" /><span className="muted">${a.costUsd.toFixed(3)}</span></div>
                 <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{a.text}</div>
+                <button className="btn" style={{ marginTop: 8 }} onClick={() => vote(i)} disabled={voted !== null}>{voted === i ? "✓ Aap ka vote" : "Ye best hai"}</button>
               </div>
             ))}
           </div>
+          {topWin && <div className="muted" style={{ marginTop: 8 }}>Aap ke votes mein sab se aage: <b>{topWin[0]}</b> ({topWin[1]} jeet)</div>}
           <div className="card" style={{ marginTop: 10, borderColor: "var(--vio)" }}>
             <div className="name">Commander — sab ka best mila kar</div>
             <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{result.synthesis}</div>
           </div>
         </>
+      )}
+      {debate && (
+        <>
+          {debate.transcript.map((t, i) => (
+            <div key={i} className="card" style={{ marginTop: 8 }}>
+              <div className="row"><span className="tag">ROUND {t.round}</span><span className="name">{t.provider}</span></div>
+              <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{t.text}</div>
+            </div>
+          ))}
+          <div className="card" style={{ marginTop: 10, borderColor: "var(--vio)" }}>
+            <div className="name">Judge ka faisla</div>
+            <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{debate.verdict}</div>
+          </div>
+        </>
+      )}
+      {exam && (
+        <>
+          <div className="card" style={{ marginTop: 10 }}>
+            <b>Vote: {exam.tally.supported} Supported · {exam.tally.disputed} Disputed · {exam.tally.unsure} Unsure</b>
+          </div>
+          {exam.votes.map((v, i) => (
+            <div key={i} className="card" style={{ marginTop: 8 }}>
+              <div className="row"><span className="name">{v.provider}</span><span className="tag">{v.verdict}</span></div>
+              <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{v.text}</div>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Relay: Baton Pass, Second Opinion, Teleport, Global Search ---------- */
+export function RelayPanel() {
+  const [goal, setGoal] = useState("");
+  const [trail, setTrail] = useState<BatonStep[]>([]);
+  const [finalText, setFinalText] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [opinions, setOpinions] = useState<{ provider: string; text: string }[]>([]);
+  const [thread, setThread] = useState("");
+  const [tele, setTele] = useState<{ handoffBrief: string; continuedBy: string; text: string } | null>(null);
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<{ notes: { title: string; snippet: string }[]; runs: { id: string; goal: string; status: string }[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inputStyle = { border: "1px solid var(--border)", borderRadius: 12, padding: "9px 11px", background: "var(--card)", color: "var(--text)" } as const;
+  const defaultSteps = [
+    { provider: "Gemini", instruction: "Research this thoroughly and list key facts with sources." },
+    { provider: "Claude", instruction: "Draft the complete deliverable from this research." },
+    { provider: "ChatGPT", instruction: "Fact-check and polish the draft. Fix errors, tighten wording." },
+  ];
+  return (
+    <div className="canvas">
+      <div className="section-title">Relay — AI se AI tak kaam</div>
+      <div className="muted"><b>Baton Pass:</b> Gemini research → Claude draft → ChatGPT fact-check, ek ke baad ek. <b>Second Opinion:</b> kisi jawab par sab AI ki tanqeed. <b>Teleport:</b> ek AI ki chat doosri AI se aage barhao, kaam khoye baghair. <b>Global Search:</b> sab history ek search mein.</div>
+      <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+        <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Baton goal: e.g. Write a complete guide on starting a YouTube channel" style={{ flex: 1, minWidth: 200, ...inputStyle }} />
+        <button className="btn grad" disabled={busy} onClick={async () => { setBusy(true); const r = await batonPass(goal, defaultSteps); setTrail(r.trail); setFinalText(r.final); setBusy(false); }}>Baton Pass chalao</button>
+      </div>
+      {trail.map((t) => (
+        <div key={t.step} className="card" style={{ marginTop: 8 }}>
+          <div className="row"><span className="tag">STEP {t.step}</span><span className="name">{t.provider}</span><span className="muted">{t.instruction}</span></div>
+          <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{t.output.slice(0, 600)}{t.output.length > 600 ? "…" : ""}</div>
+        </div>
+      ))}
+      {finalText && <div className="card" style={{ marginTop: 8, borderColor: "var(--vio)" }}><div className="name">Final</div><div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{finalText}</div></div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+        <input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Jawab paste karo — sab AI tanqeed karenge" style={{ flex: 1, minWidth: 200, ...inputStyle }} />
+        <button className="btn" disabled={busy} onClick={async () => { setBusy(true); setOpinions(await secondOpinion(answer)); setBusy(false); }}>Second Opinion</button>
+      </div>
+      {opinions.map((o, i) => (
+        <div key={i} className="card" style={{ marginTop: 8 }}><div className="name">{o.provider}</div><div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{o.text}</div></div>
+      ))}
+      <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+        <input value={thread} onChange={(e) => setThread(e.target.value)} placeholder="Purani chat paste karo — doosri AI se aage barhao" style={{ flex: 1, minWidth: 200, ...inputStyle }} />
+        <button className="btn" disabled={busy} onClick={async () => { setBusy(true); setTele(await teleport(thread, "Claude", "Continue from here and finish the work.")); setBusy(false); }}>Teleport to Claude</button>
+      </div>
+      {tele && <div className="card" style={{ marginTop: 8 }}><div className="name">{tele.continuedBy} ne aage barhaya</div><div className="muted" style={{ marginTop: 4 }}>Handoff: {tele.handoffBrief.slice(0, 300)}</div><div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{tele.text}</div></div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Sab history mein search karo…" style={{ flex: 1, minWidth: 200, ...inputStyle }} />
+        <button className="btn" onClick={async () => setFound(await searchAll(query))}>Search</button>
+      </div>
+      {found && (
+        <div style={{ marginTop: 8 }}>
+          {found.notes.map((n, i) => <div key={i} className="muted">📓 {n.title} — {n.snippet}</div>)}
+          {found.runs.map((r) => <div key={r.id} className="muted">▶ {r.goal} ({r.status})</div>)}
+          {found.notes.length === 0 && found.runs.length === 0 && <div className="muted">Kuch nahi mila.</div>}
+        </div>
       )}
     </div>
   );
