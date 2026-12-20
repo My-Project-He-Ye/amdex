@@ -22,10 +22,10 @@ jobs:
         run: npm ci
       - name: Frontend build (typecheck + bundle)
         run: npm run build
-      - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Generate icons
         run: npx tauri icon src-tauri/icons/icon.png
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Build Windows installers (NSIS .exe + MSI)
         run: npx tauri build
       - name: Checksums
