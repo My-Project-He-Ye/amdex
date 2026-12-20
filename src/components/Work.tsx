@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import {
-  askKnowledge, createSkill, exportRun, listSkills, mirrorApply, mirrorList, mirrorPropose,
-  runSkill, runTask, type MirrorChange, type RunResult, type Skill,
+  askKnowledge, createSkill, exportRun, hookMatrix, injectSchema, listSchedules, listSkills,
+  mirrorApply, mirrorList, mirrorPropose, nightBriefing, runSkill, runTask, scheduleTask,
+  type MirrorChange, type RunResult, type Schedule, type Skill, type BriefingRun,
 } from "../lib/api";
 
 /* ---------- Goal Autopilot: goal in, finished work out ---------- */
@@ -46,6 +47,9 @@ export function AutopilotPanel() {
           <option value="commander">Commander</option>
           <option value="parallel">Parallel</option>
           <option value="review">Review</option>
+          <option value="tribunal">Fact Tribunal</option>
+          <option value="polyglot">EN + Roman Urdu</option>
+          <option value="cluster">Pillar-Cluster SEO</option>
         </select>
         <input value={budget} onChange={(e) => setBudget(e.target.value)} title="Budget USD" style={{ width: 76, border: "1px solid var(--border)", borderRadius: 12, padding: "10px", background: "var(--card)", color: "var(--text)" }} />
         <button className="btn grad" onClick={start} disabled={busy}>{busy ? "Agents kaam kar rahe hain…" : "Run"}</button>
@@ -185,6 +189,77 @@ export function SkillPanel() {
           <div className="name">Skill Result · ${result.costUsd.toFixed(3)}</div>
           <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{result.result}</div>
         </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- SEO Tools: Schema Injector + Hook Matrix ---------- */
+export function SeoToolsPanel() {
+  const [text, setText] = useState("");
+  const [out, setOut] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function run(kind: "schema" | "hooks") {
+    if (!text.trim()) return;
+    setBusy(true);
+    setOut(kind === "schema" ? await injectSchema(text) : await hookMatrix(text));
+    setBusy(false);
+  }
+  return (
+    <div className="canvas">
+      <div className="section-title">SEO Work Tools</div>
+      <div className="muted">Article paste karo: Schema Injector tayyar JSON-LD + meta tags dega. Hook Matrix 20 platform-wise titles/hooks banayega.</div>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Article ya topic yahan paste karo…" rows={4}
+        style={{ width: "100%", marginTop: 10, border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px", background: "var(--card)", color: "var(--text)" }} />
+      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <button className="btn grad" onClick={() => run("schema")} disabled={busy}>Schema banao</button>
+        <button className="btn" onClick={() => run("hooks")} disabled={busy}>Hook Matrix banao</button>
+      </div>
+      {out && <pre className="card" style={{ marginTop: 10, whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.5 }}>{out}</pre>}
+    </div>
+  );
+}
+
+/* ---------- Night Shift ---------- */
+export function NightShiftPanel() {
+  const [goal, setGoal] = useState("");
+  const [time, setTime] = useState("02:00");
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [briefing, setBriefing] = useState<BriefingRun[]>([]);
+  async function refresh() {
+    setSchedules(await listSchedules());
+    setBriefing(await nightBriefing());
+  }
+  useEffect(() => { refresh(); }, []);
+  async function add() {
+    if (!goal.trim()) return;
+    await scheduleTask(goal.trim(), "commander", time, 1);
+    setGoal("");
+    refresh();
+  }
+  return (
+    <div className="canvas">
+      <div className="section-title">Night Shift — sote hue kaam</div>
+      <div className="muted">Goal aur time set karo. Raat ko agents kaam karenge, subah briefing mein tayyar result milega.</div>
+      <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+        <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Raat ka goal: e.g. Kal ke liye 3 vendor drafts tayyar karo" style={{ flex: 1, minWidth: 200, border: "1px solid var(--border)", borderRadius: 12, padding: "9px 11px", background: "var(--card)", color: "var(--text)" }} />
+        <input value={time} onChange={(e) => setTime(e.target.value)} style={{ width: 84, border: "1px solid var(--border)", borderRadius: 12, padding: "9px 11px", background: "var(--card)", color: "var(--text)" }} />
+        <button className="btn grad" onClick={add}>Schedule</button>
+      </div>
+      {schedules.map((s) => (
+        <div key={s.id} className="row" style={{ marginTop: 8 }}>
+          <span className="tag">{s.runAt}</span><span>{s.goal}</span>
+        </div>
+      ))}
+      {briefing.length > 0 && (
+        <>
+          <div className="section-title" style={{ marginTop: 14 }}>Subah ki Briefing</div>
+          {briefing.map((b) => (
+            <div key={b.id} className="row" style={{ marginTop: 6 }}>
+              <span className="tag">{b.status.toUpperCase()}</span><span>{b.goal}</span><span className="spacer" /><span className="muted">${b.costUsd.toFixed(3)}</span>
+            </div>
+          ))}
+        </>
       )}
     </div>
   );

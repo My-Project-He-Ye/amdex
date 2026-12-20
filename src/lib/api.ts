@@ -117,6 +117,24 @@ export async function runSkill(skillId: string, input: string): Promise<RunResul
   catch { return runTask(`Skill run: ${input}`, "review", 1); }
 }
 
+export async function injectSchema(article: string): Promise<string> {
+  try { return await invoke<string>("inject_schema", { article }); } catch { return "<!-- Demo schema (desktop app generates real JSON-LD) -->"; }
+}
+export async function hookMatrix(topic: string): Promise<string> {
+  try { return await invoke<string>("hook_matrix", { topic }); } catch { return "| Angle | Hook |\n|---|---|\n| Demo | Desktop app generates 20 real hooks |"; }
+}
+export interface Schedule { id: string; goal: string; mode: string; runAt: string; budgetUsd: number; lastRunDay: string }
+export async function scheduleTask(goal: string, mode: string, runAt: string, budgetUsd: number): Promise<string> {
+  try { return await invoke<string>("schedule_task", { goal, mode, runAt, budgetUsd }); } catch { return `demo-${Date.now()}`; }
+}
+export async function listSchedules(): Promise<Schedule[]> {
+  try { return await invoke<Schedule[]>("list_schedules"); } catch { return []; }
+}
+export interface BriefingRun { id: string; goal: string; mode: string; status: string; costUsd: number; createdAt: number }
+export async function nightBriefing(): Promise<BriefingRun[]> {
+  try { return await invoke<BriefingRun[]>("night_briefing"); } catch { return []; }
+}
+
 export async function saveProviderKey(providerId: string, apiKey: string): Promise<void> {
   // Keys go to the OS credential store via the Rust backend; never persisted in the frontend.
   await invoke("save_provider_key", { providerId, apiKey });

@@ -169,8 +169,18 @@ async fn agent_call(state: &AppState, agent: &AgentDto, prompt: &str) -> Result<
         return Err("Monthly budget reached.".into());
     }
     let profiles = seed_profiles();
+    // Data Airlock: sensitive content never leaves the machine — local Ollama only.
+    let sensitive = ["password", "api key", "api_key", "secret", "private key", "cnic", "iban", "card number"]
+        .iter()
+        .any(|k| prompt.to_lowercase().contains(k));
+    let route: Vec<_> = if sensitive {
+        state.store.audit("data_airlock", "sensitive content routed to local model only");
+        profiles.iter().filter(|p| p.kind == ProviderKind::Ollama).collect()
+    } else {
+        route_order(&profiles, &agent.provider_id)
+    };
     let mut last_err = String::new();
-    for profile in route_order(&profiles, &agent.provider_id) {
+    for profile in route {
         let key = load_key(&profile.id);
         let turns = vec![ChatTurn { role: "user".into(), content: redact_secrets(prompt) }];
         match state.client.chat(profile, key.as_deref(), &agent.instructions, &turns).await {
@@ -227,6 +237,50 @@ async fn run_task(state: State<'_, Arc<AppState>>, goal: String, mode: String, b
                 let (final_text, c3) = agent_call(&state, &commander, &format!("Synthesize and polish this deliverable. Output only the final version:\n\n{draft}")).await?;
                 step(&state, "Commander", "Synthesis", &final_text, c3, &mut idx)?;
                 Ok(final_text)
+            }
+            "tribunal" => {
+                // Zero-Hallucination Fact-Checking Tribunal
+                let writer = agent_by_name("Writer");
+                let (draft, c1) = agent_call(&state, &writer, &format!("Write a complete, high-quality deliverable for this goal. Mark every statistic, quote and factual claim with [CLAIM] so it can be verified:\n\n{goal}")).await?;
+                step(&state, "Writer", "Draft with claims", &draft, c1, &mut idx)?;
+                let researcher = agent_by_name("Researcher");
+                let (audit, c2) = agent_call(&state, &researcher, &format!("You are a fact-checking tribunal. For every [CLAIM] in this text, verdict it VERIFIED, OUTDATED or UNSUPPORTED, explain briefly, and give a corrected replacement for anything not verified:\n\n{draft}")).await?;
+                step(&state, "Researcher", "Fact tribunal audit", &audit, c2, &mut idx)?;
+                let reviewer = agent_by_name("Reviewer");
+                let (challenge, c3) = agent_call(&state, &reviewer, &format!("Challenge this fact-check audit: which verdicts are too lenient or wrong? List the weakest points:\n\n{audit}")).await?;
+                step(&state, "Reviewer", "Tribunal challenge", &challenge, c3, &mut idx)?;
+                let (final_text, c4) = agent_call(&state, &writer, &format!("Produce the final deliverable: apply every correction from the audit and challenge, remove [CLAIM] markers, and append a short 'Verification notes' section listing what was corrected:\n\nDRAFT:\n{draft}\n\nAUDIT:\n{audit}\n\nCHALLENGE:\n{challenge}")).await?;
+                step(&state, "Writer", "Verified final", &final_text, c4, &mut idx)?;
+                Ok(final_text)
+            }
+            "polyglot" => {
+                // Polyglot Syndicate: one outline -> English + Roman Urdu editions
+                let researcher = agent_by_name("Researcher");
+                let (outline, c1) = agent_call(&state, &researcher, &format!("Create a detailed SEO outline (H1, H2s, key points, target keywords) for this topic:\n\n{goal}")).await?;
+                step(&state, "Researcher", "SEO outline", &outline, c1, &mut idx)?;
+                let writer = agent_by_name("Writer");
+                let (en, c2) = agent_call(&state, &writer, &format!("Write the full English article from this outline, optimized for US/global Google search intent:\n\n{outline}")).await?;
+                step(&state, "Writer", "English edition", &en, c2, &mut idx)?;
+                let (ur, c3) = agent_call(&state, &writer, &format!("Now write the Roman Urdu edition of the same article: natural Roman Urdu (Latin script), same structure and SEO intent, culturally localized examples and idioms — not a literal translation:\n\n{en}")).await?;
+                step(&state, "Writer", "Roman Urdu edition", &ur, c3, &mut idx)?;
+                let reviewer = agent_by_name("Reviewer");
+                let (diff, c4) = agent_call(&state, &reviewer, &format!("Compare the English and Roman Urdu editions: list localization choices, any meaning drift, and fixes needed:\n\nENGLISH:\n{en}\n\nROMAN URDU:\n{ur}")).await?;
+                step(&state, "Reviewer", "Localization diff", &diff, c4, &mut idx)?;
+                Ok(format!("# English Edition\n\n{en}\n\n---\n\n# Roman Urdu Edition\n\n{ur}\n\n---\n\n# Localization Notes\n\n{diff}"))
+            }
+            "cluster" => {
+                // Pillar-Cluster Grapher: topical authority pack with internal links + schema
+                let researcher = agent_by_name("Researcher");
+                let (graph, c1) = agent_call(&state, &researcher, &format!("Design a topical authority cluster for this niche/keyword: one pillar article and 5 cluster articles. For each give title, target keyword, search intent, and which other articles it must link to (internal linking map):\n\n{goal}")).await?;
+                step(&state, "Researcher", "Cluster graph", &graph, c1, &mut idx)?;
+                let writer = agent_by_name("Writer");
+                let (pillar, c2) = agent_call(&state, &writer, &format!("Write the full pillar article from this cluster plan. Insert internal links as [LINK: article title] placeholders where the map requires them:\n\n{graph}")).await?;
+                step(&state, "Writer", "Pillar article", &pillar, c2, &mut idx)?;
+                let (clusters, c3) = agent_call(&state, &writer, &format!("Write concise but complete drafts of the 5 cluster articles from this plan, each with [LINK: ...] placeholders back to the pillar and siblings:\n\n{graph}")).await?;
+                step(&state, "Writer", "Cluster articles", &clusters, c3, &mut idx)?;
+                let (schema, c4) = agent_call(&state, &writer, &format!("Generate valid JSON-LD schema (Article + FAQPage where suitable) for the pillar article. Output only the JSON-LD script block:\n\n{pillar}")).await?;
+                step(&state, "Writer", "Schema pack", &schema, c4, &mut idx)?;
+                Ok(format!("# Cluster Plan\n\n{graph}\n\n---\n\n# Pillar Article\n\n{pillar}\n\n---\n\n# Cluster Articles\n\n{clusters}\n\n---\n\n# Schema (JSON-LD)\n\n{schema}"))
             }
             _ => {
                 // parallel
@@ -365,6 +419,39 @@ async fn run_skill(state: State<'_, Arc<AppState>>, skill_id: String, input: Str
     run_task(state, goal, "review".into(), 1.0).await
 }
 
+/// Schema Injector: article in, validated JSON-LD + OpenGraph head out.
+#[tauri::command]
+async fn inject_schema(state: State<'_, Arc<AppState>>, article: String) -> Result<String, String> {
+    let writer = agent_by_name("Writer");
+    let (out, _c) = agent_call(&state, &writer, &format!("Extract the core entities from this article and generate: 1) valid JSON-LD Article schema, 2) FAQPage schema if the article has Q&A content, 3) OpenGraph + Twitter meta tags. Output only copy-paste-ready HTML head code:\n\n{article}")).await?;
+    Ok(out)
+}
+
+/// Hook Matrix: 20 platform-specific hooks for one article/topic.
+#[tauri::command]
+async fn hook_matrix(state: State<'_, Arc<AppState>>, topic: String) -> Result<String, String> {
+    let writer = agent_by_name("Writer");
+    let (out, _c) = agent_call(&state, &writer, &format!("Create a hook matrix for this topic/article: 20 distinct title + opening hooks across angles (Contrarian, Data-Driven, FOMO, Case Study, Roman Urdu culturally resonant) mapped to platforms (Google, LinkedIn, X, Medium, forums). Output a Markdown table:\n\n{topic}")).await?;
+    Ok(out)
+}
+
+/// Night Shift: schedule a goal to run daily at HH:MM while Boss sleeps.
+#[tauri::command]
+fn schedule_task(state: State<'_, Arc<AppState>>, goal: String, mode: String, run_at: String, budget_usd: f64) -> Result<String, String> {
+    state.store.schedule_task(&goal, &mode, &run_at, budget_usd)
+}
+
+#[tauri::command]
+fn list_schedules(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
+    state.store.list_schedules()
+}
+
+/// Morning briefing: what Night Shift finished while you were away.
+#[tauri::command]
+fn night_briefing(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
+    state.store.recent_runs(10)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -372,10 +459,42 @@ pub fn run() {
             let dir = app.path().app_data_dir().expect("app data dir");
             std::fs::create_dir_all(&dir).expect("create app data dir");
             let store = Store::open(&dir.join("amdex.db")).expect("open store");
-            app.manage(Arc::new(AppState { store, client: ProviderClient::new() }));
+            let state = Arc::new(AppState { store, client: ProviderClient::new() });
+            app.manage(state.clone());
+            // Night Shift scheduler: every minute, run due scheduled goals.
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                    let now = chrono::Local::now();
+                    let hhmm = now.format("%H:%M").to_string();
+                    let today = now.format("%Y-%m-%d").to_string();
+                    for task in state.store.due_schedules(&hhmm, &today) {
+                        let id = task["id"].as_str().unwrap_or_default().to_string();
+                        state.store.mark_schedule_run(&id, &today);
+                        let goal = task["goal"].as_str().unwrap_or_default().to_string();
+                        let mode = task["mode"].as_str().unwrap_or("commander").to_string();
+                        let budget = task["budgetUsd"].as_f64().unwrap_or(1.0);
+                        let run_id = match state.store.create_run(&goal, &mode, None, None) {
+                            Ok(r) => r,
+                            Err(_) => continue,
+                        };
+                        let commander = agent_by_name("Commander");
+                        match agent_call(&state, &commander, &format!("Night Shift scheduled goal. Produce the complete deliverable:\n\n{goal}")).await {
+                            Ok((text, cost)) => {
+                                let _ = state.store.add_step(&run_id, 0, "Commander", "Night Shift run", &text, cost);
+                                let _ = state.store.finish_run(&run_id, "done", &text);
+                            }
+                            Err(e) => {
+                                let _ = state.store.finish_run(&run_id, "failed", &e);
+                            }
+                        }
+                        let _ = budget;
+                    }
+                }
+            });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill])
+        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing])
         .run(tauri::generate_context!())
         .expect("error while running AMDEX");
 }

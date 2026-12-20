@@ -46,6 +46,12 @@ const MIGRATIONS: &[&str] = &[
       id TEXT PRIMARY KEY, path TEXT NOT NULL, content TEXT NOT NULL, risk TEXT NOT NULL,
       applied INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
     "#,
+    // v3 — Night Shift scheduled tasks
+    r#"
+    CREATE TABLE IF NOT EXISTS scheduled_tasks(
+      id TEXT PRIMARY KEY, goal TEXT NOT NULL, mode TEXT NOT NULL, run_at TEXT NOT NULL,
+      budget_usd REAL NOT NULL DEFAULT 1.0, last_run_day TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+    "#,
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -313,6 +319,62 @@ impl Store {
         let conn = self.conn.lock().map_err(|_| "store locked")?;
         conn.execute("UPDATE mirror_changes SET applied=1 WHERE id=?1", params![id]).map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    pub fn schedule_task(&self, goal: &str, mode: &str, run_at: &str, budget: f64) -> Result<String, String> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute(
+            "INSERT INTO scheduled_tasks(id,goal,mode,run_at,budget_usd,created_at) VALUES(?1,?2,?3,?4,?5,?6)",
+            params![id, goal, mode, run_at, budget, now_secs()],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    pub fn list_schedules(&self) -> Result<Vec<serde_json::Value>, String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        let mut stmt = conn.prepare("SELECT id,goal,mode,run_at,budget_usd,last_run_day FROM scheduled_tasks ORDER BY created_at DESC").map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "goal": r.get::<_, String>(1)?, "mode": r.get::<_, String>(2)?, "runAt": r.get::<_, String>(3)?, "budgetUsd": r.get::<_, f64>(4)?, "lastRunDay": r.get::<_, String>(5)?}))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(out)
+    }
+
+    pub fn due_schedules(&self, hhmm: &str, today: &str) -> Vec<serde_json::Value> {
+        let Ok(all) = self.list_schedules() else { return Vec::new() };
+        all.into_iter()
+            .filter(|s| s["runAt"].as_str() == Some(hhmm) && s["lastRunDay"].as_str() != Some(today))
+            .collect()
+    }
+
+    pub fn mark_schedule_run(&self, id: &str, today: &str) {
+        if let Ok(conn) = self.conn.lock() {
+            let _ = conn.execute("UPDATE scheduled_tasks SET last_run_day=?2 WHERE id=?1", params![id, today]);
+        }
+    }
+
+    pub fn recent_runs(&self, limit: i64) -> Result<Vec<serde_json::Value>, String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        let mut stmt = conn
+            .prepare("SELECT id,goal,mode,status,cost_usd,created_at FROM runs ORDER BY created_at DESC LIMIT ?1")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![limit], |r| {
+                Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "goal": r.get::<_, String>(1)?, "mode": r.get::<_, String>(2)?, "status": r.get::<_, String>(3)?, "costUsd": r.get::<_, f64>(4)?, "createdAt": r.get::<_, i64>(5)?}))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(out)
     }
 
     pub fn list_notes(&self) -> Result<Vec<Note>, String> {

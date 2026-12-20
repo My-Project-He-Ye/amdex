@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getDashboard, listNotes, sendChat } from "./lib/api";
 import { AgentDna, Constellation, NightShift, TimeTravel } from "./components/Signature";
 import { AmbientOrb, Arena, DreamLab, MeetingRoom, MoneyRadar, RealityMirror } from "./components/Wave2";
-import { AutopilotPanel, KnowledgePanel, MirrorPanel, SkillPanel } from "./components/Work";
+import { AutopilotPanel, KnowledgePanel, MirrorPanel, NightShiftPanel, SeoToolsPanel, SkillPanel } from "./components/Work";
 import type { Agent, ChatMessage, DashboardState, Note } from "./lib/types";
 
 const NAV = [
@@ -165,6 +165,7 @@ export default function App() {
               <h1>Integrations</h1>
               <div className="sub">Skills aur safe file work — yahan asal kaam hota hai.</div>
               <SkillPanel />
+              <SeoToolsPanel />
               <MirrorPanel />
             </>
           ) : view === "Global Notebook" ? (
@@ -220,7 +221,7 @@ export default function App() {
               {view === "Tasks & History" && <NightShift onApprove={() => setSel(2)} />}
               {view === "Agent Groups" && data && <MeetingRoom agents={data.agents} />}
               {view === "My Agents" && data && <Arena agents={data.agents} />}
-              {view === "Dashboard" && <><AutopilotPanel /><DreamLab /><MoneyRadar /></>}
+              {view === "Dashboard" && <><AutopilotPanel /><NightShiftPanel /><DreamLab /><MoneyRadar /></>}
               {view === "Workflows" && <AutopilotPanel />}
               <div className="stats">
                 <StatCard label="Providers" value={`${data?.providers.filter((p) => p.healthy).length ?? 0} online`} />
