@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   askKnowledge, createSkill, exportRun, hookMatrix, injectSchema, listSchedules, listSkills,
-  addAccount, answerMatrix, batonPass, crossExamine, deleteAccount, exportState, groupChat, groupDebate, importState, intentMirror, listAccounts, listNotes, listTemplates, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, openGroup, planAudit, prospectAutopsy, runSkill, runTask, scheduleTask, searchAll, secondOpinion, setAccountGroup, shipGate, smartRoute, teleport, threadDna, verifyPlacement,
-  type Account, type BatonStep, type CrossVote, type DebateTurn, type GroupAnswer, type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type Template, type BriefingRun,
+  accountHealth, addAccount, answerMatrix, batonPass, commandDeck, createFlow, crossExamine, deleteAccount, exportState, groupChat, groupDebate, importState, intentMirror, listAccounts, listFlows, listNotes, listTemplates, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, openGroup, planAudit, prospectAutopsy, runFlow, runSkill, runTask, saveNote, scheduleTask, searchAll, secondOpinion, setAccountGroup, shipGate, smartRoute, teleport, threadDna, usageBoard, verifyPlacement,
+  type Account, type BatonStep, type CrossVote, type DebateTurn, type Flow, type GroupAnswer, type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type Template, type BriefingRun,
 } from "../lib/api";
 
 /* ---------- Goal Autopilot: goal in, finished work out ---------- */
@@ -393,11 +393,18 @@ const SERVICE_PRESETS = [
 
 export function AccountsPanel() {
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [health, setHealth] = useState<Record<string, { profileSaved: boolean; windowOpen: boolean }>>({});
+  const [board, setBoard] = useState<{ providerId: string; callsToday: number; costTodayUsd: number }[]>([]);
   const [name, setName] = useState("");
   const [preset, setPreset] = useState(0);
   const [customUrl, setCustomUrl] = useState("");
   const inputStyle = { border: "1px solid var(--border)", borderRadius: 12, padding: "9px 11px", background: "var(--card)", color: "var(--text)" } as const;
-  async function refresh() { setAccounts(await listAccounts()); }
+  async function refresh() {
+    setAccounts(await listAccounts());
+    const h = await accountHealth();
+    setHealth(Object.fromEntries(h.map((x) => [x.id, x])));
+    setBoard(await usageBoard());
+  }
   useEffect(() => { refresh(); }, []);
   async function add() {
     const p = SERVICE_PRESETS[preset];
@@ -410,7 +417,8 @@ export function AccountsPanel() {
   return (
     <div className="canvas">
       <div className="section-title">Mere Accounts — sab aik jagah login</div>
-      <div className="muted">Har account ki apni alag jagah (isolated profile) hai. Claude, ChatGPT, Gemini — sab aik saath login rahenge. Logout karke switch karne ki zaroorat nahi. Ek hi service ke kai accounts bhi add kar sakte hain.</div>
+      <div className="muted">Har account ki apni alag jagah (isolated profile) hai. Claude, ChatGPT, Gemini — sab aik saath login rahenge. Logout karke switch karne ki zaroorat nahi. Ek hi service ke kai accounts bhi add kar sakte hain. 🟢 window khuli · 🟡 login save · ⚪ abhi login nahi.</div>
+      {board.length > 0 && <div className="muted" style={{ marginTop: 6 }}>Aaj ka usage: {board.map((b) => `${b.providerId.replace("p-", "")} ${b.callsToday} calls ($${b.costTodayUsd.toFixed(2)})`).join(" · ")}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Account naam: e.g. Claude — Boss" style={{ flex: 1, minWidth: 160, ...inputStyle }} />
         <select value={preset} onChange={(e) => setPreset(parseInt(e.target.value))} style={inputStyle}>
@@ -448,7 +456,8 @@ export function AccountsPanel() {
       <div className="grid" style={{ marginTop: 12 }}>
         {accounts.map((a) => (
           <div key={a.id} className="card tilt">
-            <div className="row"><span className="name">{a.name}</span><span className="tag">{a.service.toUpperCase()}</span></div>
+            <div className="row"><span className="name">{a.name}</span><span className="tag">{a.service.toUpperCase()}</span><span className="spacer" /><span title={health[a.id]?.windowOpen ? "Window open" : health[a.id]?.profileSaved ? "Login profile saved" : "Not opened yet"}>{health[a.id]?.windowOpen ? "🟢" : health[a.id]?.profileSaved ? "🟡" : "⚪"}</span></div>
+            <div className="muted">{health[a.id]?.windowOpen ? "Window khuli hai" : health[a.id]?.profileSaved ? "Login save hai — Open dabao" : "Pehli dafa Open karke login karo"}</div>
             <div className="muted" style={{ marginTop: 4 }}>{a.url}</div>
             <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
               <button className="btn grad" onClick={() => openAccount(a.id)}>Open — login / chat</button>
@@ -494,7 +503,13 @@ export function GroupChatPanel() {
       const route = await smartRoute(fullMessage);
       setRouteInfo(`${route.taskType}: ${route.reason}`);
       setResult(await groupChat(fullMessage, route.providerIds));
-    } else setResult(await groupChat(fullMessage, []));
+    } else {
+      // @mention routing: "@claude @gemini sawal" -> sirf unhi AI ko jayega
+      const mentions = [...fullMessage.matchAll(/@(\w+)/g)].map((m) => m[1].toLowerCase());
+      const ids = mentions.length ? ["p-openai", "p-claude", "p-gemini", "p-deepseek", "p-grok"].filter((id) => mentions.some((m) => id.includes(m))) : [];
+      if (ids.length) setRouteInfo(`@mention: sirf ${ids.join(", ")} ko bheja`);
+      setResult(await groupChat(fullMessage.replace(/@\w+/g, "").trim(), ids));
+    }
     setBusy(false);
   }
   function vote(i: number) {
@@ -545,7 +560,17 @@ export function GroupChatPanel() {
           <div className="card" style={{ marginTop: 10, borderColor: "var(--vio)" }}>
             <div className="name">Commander — sab ka best mila kar</div>
             <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{result.synthesis}</div>
-            <button className="btn" style={{ marginTop: 8 }} disabled={busy} onClick={async () => { setBusy(true); setMatrix(await answerMatrix(message, result.answers)); setBusy(false); }}>AnswerMatrix — muqabla karo</button>
+            <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+              <button className="btn" disabled={busy} onClick={async () => { setBusy(true); setMatrix(await answerMatrix(message, result.answers)); setBusy(false); }}>AnswerMatrix — muqabla karo</button>
+              <button className="btn" onClick={async () => { await saveNote(`Group Chat: ${message.slice(0, 60)}`, `Q: ${message}\n\n${result.answers.map((a) => `## ${a.provider}\n${a.text}`).join("\n\n")}\n\n## Commander\n${result.synthesis}`); }}>Notebook mein save karo</button>
+              <button className="btn" onClick={() => {
+                const md = `# Group Chat\n\n**Q:** ${message}\n\n${result.answers.map((a) => `## ${a.provider}\n${a.text}`).join("\n\n")}\n\n## Commander\n${result.synthesis}`;
+                const blob = new Blob([md], { type: "text/markdown" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a"); a.href = url; a.download = "amdex-group-chat.md"; a.click();
+                URL.revokeObjectURL(url);
+              }}>Export .md</button>
+            </div>
           </div>
           {matrix && <pre className="card" style={{ marginTop: 8, whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.5 }}>{matrix}</pre>}
         </>
@@ -664,6 +689,53 @@ export function AuditorPanel() {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/* ---------- CommandDeck + FlowForge ---------- */
+const AI_NAMES = ["Claude", "ChatGPT", "Gemini", "DeepSeek", "Grok"];
+export function DeckPanel() {
+  const [task, setTask] = useState("");
+  const [ins, setIns] = useState<Record<string, string>>({ Claude: "Write the main draft.", ChatGPT: "Give a structured outline with examples.", Gemini: "Research facts and sources.", DeepSeek: "Check logic and numbers.", Grok: "Give the bold, critical take." });
+  const [deckOut, setDeckOut] = useState<{ provider: string; instruction: string; text: string; costUsd: number }[]>([]);
+  const [flows, setFlows] = useState<Flow[]>([]);
+  const [flowName, setFlowName] = useState("");
+  const [flowOut, setFlowOut] = useState<{ trail: BatonStep[]; final: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inputStyle = { border: "1px solid var(--border)", borderRadius: 10, padding: "7px 10px", background: "var(--card)", color: "var(--text)" } as const;
+  useEffect(() => { listFlows().then(setFlows); }, []);
+  const steps = AI_NAMES.filter((n) => ins[n]?.trim()).map((n) => ({ provider: n, instruction: ins[n] }));
+  return (
+    <div className="canvas">
+      <div className="section-title">CommandDeck — har AI ko apna order</div>
+      <div className="muted">Ek task, lekin har AI ko alag instruction: Claude draft likhe, Gemini research kare, DeepSeek numbers check kare. <b>FlowForge:</b> in orders ko naam de kar save karo, phir ek click mein dobara chalao.</div>
+      <input value={task} onChange={(e) => setTask(e.target.value)} placeholder="Task: e.g. Plan a 30-day launch for my new store" style={{ width: "100%", marginTop: 10, ...inputStyle }} />
+      {AI_NAMES.map((n) => (
+        <div key={n} style={{ display: "flex", gap: 8, marginTop: 6, alignItems: "center" }}>
+          <span className="tag" style={{ minWidth: 80, textAlign: "center" }}>{n}</span>
+          <input value={ins[n] || ""} onChange={(e) => setIns({ ...ins, [n]: e.target.value })} style={{ flex: 1, ...inputStyle }} />
+        </div>
+      ))}
+      <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+        <button className="btn grad" disabled={busy} onClick={async () => { setBusy(true); setDeckOut(await commandDeck(task, steps)); setBusy(false); }}>Deck chalao</button>
+        <input value={flowName} onChange={(e) => setFlowName(e.target.value)} placeholder="Flow ka naam" style={inputStyle} />
+        <button className="btn" onClick={async () => { if (!flowName.trim()) return; await createFlow(flowName.trim(), steps); setFlows(await listFlows()); setFlowName(""); }}>Flow save karo</button>
+      </div>
+      {deckOut.map((d, i) => (
+        <div key={i} className="card" style={{ marginTop: 8 }}>
+          <div className="row"><span className="name">{d.provider}</span><span className="muted">{d.instruction}</span></div>
+          <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{d.text}</div>
+        </div>
+      ))}
+      {flows.length > 0 && <div className="section-title" style={{ marginTop: 14 }}>Mere Flows</div>}
+      {flows.map((f) => (
+        <div key={f.id} className="row" style={{ marginTop: 6 }}>
+          <span className="name">{f.name}</span><span className="muted">{f.steps.length} steps</span><span className="spacer" />
+          <button className="btn" disabled={busy} onClick={async () => { setBusy(true); setFlowOut(await runFlow(task, f.steps)); setBusy(false); }}>Run</button>
+        </div>
+      ))}
+      {flowOut && <div className="card" style={{ marginTop: 8, borderColor: "var(--vio)" }}><div className="name">Flow final</div><div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{flowOut.final}</div></div>}
     </div>
   );
 }

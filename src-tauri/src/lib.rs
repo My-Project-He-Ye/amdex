@@ -951,6 +951,70 @@ fn plan_audit(state: State<'_, Arc<AppState>>) -> serde_json::Value {
     serde_json::json!({"providers": rows, "monthBudgetUsd": state.store.month_budget_usd(), "monthSpentUsd": state.store.month_cost_usd()})
 }
 
+/// CommandDeck: same task to every AI, but each AI gets its OWN instruction.
+#[tauri::command]
+async fn command_deck(state: State<'_, Arc<AppState>>, task: String, instructions: Vec<serde_json::Value>) -> Result<Vec<serde_json::Value>, String> {
+    let profiles = seed_profiles();
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    for ins in &instructions {
+        let provider_name = ins["provider"].as_str().unwrap_or("");
+        let instruction = ins["instruction"].as_str().unwrap_or("");
+        let profile = profiles.iter().find(|p| p.name.to_lowercase().contains(&provider_name.to_lowercase()) || p.id == provider_name).unwrap_or(&profiles[0]);
+        let key = load_key(&profile.id);
+        let turns = vec![ChatTurn { role: "user".into(), content: redact_secrets(&format!("{instruction}\n\nTASK: {task}")) }];
+        match state.client.chat(profile, key.as_deref(), "Follow your specific instruction exactly.", &turns).await {
+            Ok(outcome) => {
+                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
+                out.push(serde_json::json!({"provider": profile.name, "instruction": instruction, "text": outcome.text, "costUsd": outcome.cost_usd}));
+            }
+            Err(e) => out.push(serde_json::json!({"provider": profile.name, "instruction": instruction, "text": format!("(unavailable: {e})"), "costUsd": 0.0})),
+        }
+    }
+    Ok(out)
+}
+
+/// FlowForge: save and rerun multi-AI pipelines.
+#[tauri::command]
+fn create_flow(state: State<'_, Arc<AppState>>, name: String, steps: Vec<serde_json::Value>) -> Result<String, String> {
+    state.store.create_flow(&name, &serde_json::to_string(&steps).unwrap_or_default())
+}
+
+#[tauri::command]
+fn list_flows(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
+    state.store.list_flows()
+}
+
+#[tauri::command]
+async fn run_flow(state: State<'_, Arc<AppState>>, goal: String, steps: Vec<serde_json::Value>) -> Result<serde_json::Value, String> {
+    baton_pass(state, goal, steps).await
+}
+
+/// Session health: per account — profile saved on disk? window open right now?
+#[tauri::command]
+fn account_health(app: tauri::AppHandle, state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
+    let accounts = state.store.list_accounts()?;
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?.join("accounts");
+    let out: Vec<_> = accounts.iter().map(|a| {
+        let id = a["id"].as_str().unwrap_or_default();
+        let profile_saved = base.join(id).exists();
+        let window_open = app.get_webview_window(&format!("acct-{id}")).is_some();
+        serde_json::json!({"id": id, "profileSaved": profile_saved, "windowOpen": window_open})
+    }).collect();
+    Ok(out)
+}
+
+/// Usage board: calls + cost per AI in the last 24h.
+#[tauri::command]
+fn usage_board(state: State<'_, Arc<AppState>>) -> Vec<serde_json::Value> {
+    state.store.usage_board()
+}
+
+/// Distill: save a conclusion into the Global Notebook.
+#[tauri::command]
+fn save_note(state: State<'_, Arc<AppState>>, title: String, body: String) -> Result<(), String> {
+    state.store.save_note(&title, &body)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -993,7 +1057,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all, smart_route, answer_matrix, plan_audit])
+        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all, smart_route, answer_matrix, plan_audit, command_deck, create_flow, list_flows, run_flow, account_health, usage_board, save_note])
         .run(tauri::generate_context!())
         .expect("error while running AMDEX");
 }

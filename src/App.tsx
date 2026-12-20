@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getDashboard, listNotes, sendChat } from "./lib/api";
 import { AgentDna, Constellation, NightShift, TimeTravel } from "./components/Signature";
 import { AmbientOrb, Arena, DreamLab, MeetingRoom, MoneyRadar, RealityMirror } from "./components/Wave2";
-import { AccountsPanel, AuditorPanel, AutopilotPanel, BusinessPanel, GroupChatPanel, KnowledgePanel, MirrorPanel, NightShiftPanel, QualityPanel, RelayPanel, SeoToolsPanel, SkillPanel } from "./components/Work";
+import { AccountsPanel, AuditorPanel, AutopilotPanel, BusinessPanel, DeckPanel, GroupChatPanel, KnowledgePanel, MirrorPanel, NightShiftPanel, QualityPanel, RelayPanel, SeoToolsPanel, SkillPanel } from "./components/Work";
 import type { Agent, ChatMessage, DashboardState, Note } from "./lib/types";
 
 const NAV = [
@@ -223,7 +223,7 @@ export default function App() {
               {view === "Tasks & History" && <NightShift onApprove={() => setSel(2)} />}
               {view === "Agent Groups" && data && <MeetingRoom agents={data.agents} />}
               {view === "My Agents" && data && <Arena agents={data.agents} />}
-              {view === "Dashboard" && <><AccountsPanel /><GroupChatPanel /><RelayPanel /><AuditorPanel /><AutopilotPanel /><NightShiftPanel /><DreamLab /><MoneyRadar /></>}
+              {view === "Dashboard" && <><AccountsPanel /><GroupChatPanel /><DeckPanel /><RelayPanel /><AuditorPanel /><AutopilotPanel /><NightShiftPanel /><DreamLab /><MoneyRadar /></>}
               {view === "Accounts & Providers" && <AccountsPanel />}
               {view === "AI Workspace" && <GroupChatPanel />}
               {view === "Workflows" && <AutopilotPanel />}

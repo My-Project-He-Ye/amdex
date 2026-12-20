@@ -70,6 +70,11 @@ const MIGRATIONS: &[&str] = &[
     CREATE TABLE IF NOT EXISTS account_groups(
       account_id TEXT PRIMARY KEY, group_name TEXT NOT NULL);
     "#,
+    // v7 — FlowForge pipelines
+    r#"
+    CREATE TABLE IF NOT EXISTS flows(
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, steps_json TEXT NOT NULL, created_at INTEGER NOT NULL);
+    "#,
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -487,6 +492,40 @@ impl Store {
             |r| r.get(0),
         )
         .unwrap_or(0.0)
+    }
+
+    pub fn create_flow(&self, name: &str, steps_json: &str) -> Result<String, String> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute("INSERT INTO flows(id,name,steps_json,created_at) VALUES(?1,?2,?3,?4)", params![id, name, steps_json, now_secs()]).map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    pub fn list_flows(&self) -> Result<Vec<serde_json::Value>, String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        let mut stmt = conn.prepare("SELECT id,name,steps_json FROM flows ORDER BY created_at").map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], |r| Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "steps": serde_json::from_str::<serde_json::Value>(&r.get::<_, String>(2)?).unwrap_or(serde_json::json!([]))}))).map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in rows { out.push(r.map_err(|e| e.to_string())?); }
+        Ok(out)
+    }
+
+    pub fn usage_board(&self) -> Vec<serde_json::Value> {
+        let Ok(conn) = self.conn.lock() else { return Vec::new() };
+        let day_start = now_secs() - 24 * 3600;
+        let mut stmt = match conn.prepare("SELECT provider_id, COUNT(*), COALESCE(SUM(cost_usd),0) FROM usage WHERE created_at>=?1 GROUP BY provider_id") { Ok(s) => s, Err(_) => return Vec::new() };
+        let rows = stmt.query_map(params![day_start], |r| Ok(serde_json::json!({"providerId": r.get::<_, String>(0)?, "callsToday": r.get::<_, i64>(1)?, "costTodayUsd": r.get::<_, f64>(2)?})));
+        match rows { Ok(rs) => rs.filter_map(|r| r.ok()).collect(), Err(_) => Vec::new() }
+    }
+
+    pub fn save_note(&self, title: &str, body: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute(
+            "INSERT INTO notes(id,title,body,tags,pinned,updated_at) VALUES(?1,?2,?3,'',0,?4)",
+            params![uuid::Uuid::new_v4().to_string(), title, body, now_secs()],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     pub fn list_notes(&self) -> Result<Vec<Note>, String> {

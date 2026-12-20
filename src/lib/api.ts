@@ -257,6 +257,29 @@ export async function planAudit(): Promise<{ providers: { provider: string; mode
   try { return await invoke("plan_audit"); } catch { return { providers: [], monthBudgetUsd: 20, monthSpentUsd: 0 }; }
 }
 
+export async function commandDeck(task: string, instructions: { provider: string; instruction: string }[]): Promise<{ provider: string; instruction: string; text: string; costUsd: number }[]> {
+  try { return await invoke("command_deck", { task, instructions }); } catch { return instructions.map((i) => ({ provider: i.provider, instruction: i.instruction, text: "Demo — desktop app runs each AI with its own instruction.", costUsd: 0 })); }
+}
+export interface Flow { id: string; name: string; steps: { provider: string; instruction: string }[] }
+export async function createFlow(name: string, steps: { provider: string; instruction: string }[]): Promise<string> {
+  try { return await invoke<string>("create_flow", { name, steps }); } catch { return "demo"; }
+}
+export async function listFlows(): Promise<Flow[]> {
+  try { return await invoke<Flow[]>("list_flows"); } catch { return []; }
+}
+export async function runFlow(goal: string, steps: { provider: string; instruction: string }[]): Promise<{ trail: BatonStep[]; final: string }> {
+  try { return await invoke("run_flow", { goal, steps }); } catch { return batonPass(goal, steps); }
+}
+export async function accountHealth(): Promise<{ id: string; profileSaved: boolean; windowOpen: boolean }[]> {
+  try { return await invoke("account_health"); } catch { return []; }
+}
+export async function usageBoard(): Promise<{ providerId: string; callsToday: number; costTodayUsd: number }[]> {
+  try { return await invoke("usage_board"); } catch { return []; }
+}
+export async function saveNote(title: string, body: string): Promise<void> {
+  try { await invoke("save_note", { title, body }); } catch { /* demo */ }
+}
+
 export async function saveProviderKey(providerId: string, apiKey: string): Promise<void> {
   // Keys go to the OS credential store via the Rust backend; never persisted in the frontend.
   await invoke("save_provider_key", { providerId, apiKey });
