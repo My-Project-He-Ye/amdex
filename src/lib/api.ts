@@ -180,6 +180,34 @@ export async function listTemplates(): Promise<Template[]> {
   }
 }
 
+export interface Account { id: string; name: string; service: string; url: string }
+export async function listAccounts(): Promise<Account[]> {
+  try { return await invoke<Account[]>("list_accounts"); } catch { return []; }
+}
+export async function addAccount(name: string, service: string, url: string): Promise<string> {
+  try { return await invoke<string>("add_account", { name, service, url }); } catch { return `demo-${Date.now()}`; }
+}
+export async function deleteAccount(id: string): Promise<void> {
+  try { await invoke("delete_account", { id }); } catch { /* demo */ }
+}
+export async function openAccount(id: string): Promise<void> {
+  try { await invoke("open_account", { id }); } catch { /* demo: desktop app opens isolated account window */ }
+}
+export interface GroupAnswer { provider: string; model: string; text: string; costUsd: number }
+export async function groupChat(message: string, providerIds: string[]): Promise<{ answers: GroupAnswer[]; synthesis: string }> {
+  try { return await invoke("group_chat", { message, providerIds }); }
+  catch {
+    return {
+      answers: [
+        { provider: "Claude (demo)", model: "demo", text: "Demo answer — desktop app asks every connected AI at once.", costUsd: 0 },
+        { provider: "ChatGPT (demo)", model: "demo", text: "Demo answer — each AI replies side by side here.", costUsd: 0 },
+        { provider: "Gemini (demo)", model: "demo", text: "Demo answer — then Commander merges the best of all.", costUsd: 0 },
+      ],
+      synthesis: "Demo synthesis: in the desktop app, Commander combines all answers into one best answer.",
+    };
+  }
+}
+
 export async function saveProviderKey(providerId: string, apiKey: string): Promise<void> {
   // Keys go to the OS credential store via the Rust backend; never persisted in the frontend.
   await invoke("save_provider_key", { providerId, apiKey });

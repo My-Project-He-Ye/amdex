@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   askKnowledge, createSkill, exportRun, hookMatrix, injectSchema, listSchedules, listSkills,
-  intentMirror, listTemplates, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, prospectAutopsy, runSkill, runTask, scheduleTask, shipGate, threadDna, verifyPlacement,
-  type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type Template, type BriefingRun,
+  addAccount, deleteAccount, groupChat, intentMirror, listAccounts, listTemplates, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, prospectAutopsy, runSkill, runTask, scheduleTask, shipGate, threadDna, verifyPlacement,
+  type Account, type GroupAnswer, type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type Template, type BriefingRun,
 } from "../lib/api";
 
 /* ---------- Goal Autopilot: goal in, finished work out ---------- */
@@ -376,6 +376,104 @@ export function QualityPanel() {
         <button className="btn grad" disabled={busy} onClick={async () => { setBusy(true); setVerdict(await prospectAutopsy(domain)); setBusy(false); }}>Prospect Autopsy</button>
       </div>
       {verdict && <pre className="card" style={{ marginTop: 8, whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.5 }}>{verdict}</pre>}
+    </div>
+  );
+}
+
+/* ---------- AMDEX CORE: Multi-Account Sessions ---------- */
+const SERVICE_PRESETS = [
+  { service: "Claude", url: "https://claude.ai" },
+  { service: "ChatGPT", url: "https://chatgpt.com" },
+  { service: "Gemini", url: "https://gemini.google.com" },
+  { service: "Grok", url: "https://grok.com" },
+  { service: "DeepSeek", url: "https://chat.deepseek.com" },
+  { service: "Perplexity", url: "https://www.perplexity.ai" },
+  { service: "Custom site", url: "" },
+];
+
+export function AccountsPanel() {
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [name, setName] = useState("");
+  const [preset, setPreset] = useState(0);
+  const [customUrl, setCustomUrl] = useState("");
+  const inputStyle = { border: "1px solid var(--border)", borderRadius: 12, padding: "9px 11px", background: "var(--card)", color: "var(--text)" } as const;
+  async function refresh() { setAccounts(await listAccounts()); }
+  useEffect(() => { refresh(); }, []);
+  async function add() {
+    const p = SERVICE_PRESETS[preset];
+    const url = p.service === "Custom site" ? customUrl.trim() : p.url;
+    if (!url) return;
+    await addAccount(name.trim() || p.service, p.service, url);
+    setName(""); setCustomUrl("");
+    refresh();
+  }
+  return (
+    <div className="canvas">
+      <div className="section-title">Mere Accounts — sab aik jagah login</div>
+      <div className="muted">Har account ki apni alag jagah (isolated profile) hai. Claude, ChatGPT, Gemini — sab aik saath login rahenge. Logout karke switch karne ki zaroorat nahi. Ek hi service ke kai accounts bhi add kar sakte hain.</div>
+      <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Account naam: e.g. Claude — Boss" style={{ flex: 1, minWidth: 160, ...inputStyle }} />
+        <select value={preset} onChange={(e) => setPreset(parseInt(e.target.value))} style={inputStyle}>
+          {SERVICE_PRESETS.map((p, i) => <option key={p.service} value={i}>{p.service}</option>)}
+        </select>
+        {SERVICE_PRESETS[preset].service === "Custom site" && (
+          <input value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} placeholder="https://…" style={{ flex: 1, minWidth: 160, ...inputStyle }} />
+        )}
+        <button className="btn grad" onClick={add}>Account add karo</button>
+      </div>
+      <div className="grid" style={{ marginTop: 12 }}>
+        {accounts.map((a) => (
+          <div key={a.id} className="card tilt">
+            <div className="row"><span className="name">{a.name}</span><span className="tag">{a.service.toUpperCase()}</span></div>
+            <div className="muted" style={{ marginTop: 4 }}>{a.url}</div>
+            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+              <button className="btn grad" onClick={() => openAccount(a.id)}>Open — login / chat</button>
+              <button className="btn" onClick={async () => { await deleteAccount(a.id); refresh(); }}>Remove</button>
+            </div>
+          </div>
+        ))}
+        {accounts.length === 0 && <div className="muted">Abhi koi account nahi. Pehla account add karo — phir Open dabao, wahan apni ID se login karo. Login save rahega.</div>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Group Chat: sab AI aik saath ---------- */
+export function GroupChatPanel() {
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ answers: GroupAnswer[]; synthesis: string } | null>(null);
+  const inputStyle = { border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px", background: "var(--card)", color: "var(--text)" } as const;
+  async function send() {
+    if (!message.trim() || busy) return;
+    setBusy(true);
+    setResult(await groupChat(message.trim(), []));
+    setBusy(false);
+  }
+  return (
+    <div className="canvas">
+      <div className="section-title">Group Chat — sab AI aik saath</div>
+      <div className="muted">Ek sawal bhejo, tamam connected AI aik saath jawab denge — side by side. Phir Commander sab ka best mila kar ek final jawab dega.</div>
+      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+        <input value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Group ko sawal bhejo…" style={{ flex: 1, ...inputStyle }} />
+        <button className="btn grad" onClick={send} disabled={busy}>{busy ? "Sab jawab de rahe hain…" : "Send to all"}</button>
+      </div>
+      {result && (
+        <>
+          <div className="grid" style={{ marginTop: 12 }}>
+            {result.answers.map((a, i) => (
+              <div key={i} className="card">
+                <div className="row"><span className="name">{a.provider}</span><span className="spacer" /><span className="muted">${a.costUsd.toFixed(3)}</span></div>
+                <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{a.text}</div>
+              </div>
+            ))}
+          </div>
+          <div className="card" style={{ marginTop: 10, borderColor: "var(--vio)" }}>
+            <div className="name">Commander — sab ka best mila kar</div>
+            <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{result.synthesis}</div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

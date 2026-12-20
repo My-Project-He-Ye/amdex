@@ -666,6 +666,74 @@ fn list_templates() -> Vec<serde_json::Value> {
     ]
 }
 
+/// AMDEX CORE (Diehao foundation): many AI accounts logged in at once.
+/// Each account gets its own isolated WebView profile (separate data directory),
+/// so Claude, ChatGPT, Gemini etc. stay signed in side by side — no logout/switch.
+#[tauri::command]
+fn add_account(state: State<'_, Arc<AppState>>, name: String, service: String, url: String) -> Result<String, String> {
+    state.store.add_account(&name, &service, &url)
+}
+
+#[tauri::command]
+fn list_accounts(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
+    state.store.list_accounts()
+}
+
+#[tauri::command]
+fn delete_account(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
+    state.store.delete_account(&id)
+}
+
+#[tauri::command]
+fn open_account(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
+    let account = state.store.get_account(&id)?;
+    let label = format!("acct-{id}");
+    if let Some(window) = app.get_webview_window(&label) {
+        window.set_focus().map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    let url: tauri::Url = account["url"].as_str().unwrap_or("https://claude.ai").parse().map_err(|_| "invalid account URL")?;
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("accounts").join(&id);
+    std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
+    tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(url))
+        .title(format!("AMDEX — {}", account["name"].as_str().unwrap_or("Account")))
+        .inner_size(1100.0, 800.0)
+        .data_directory(data_dir)
+        .build()
+        .map_err(|e| e.to_string())?;
+    state.store.audit("open_account", &id);
+    Ok(())
+}
+
+/// Group Chat: one message, every selected AI answers side by side, Commander synthesizes.
+#[tauri::command]
+async fn group_chat(state: State<'_, Arc<AppState>>, message: String, provider_ids: Vec<String>) -> Result<serde_json::Value, String> {
+    let profiles = seed_profiles();
+    let selected: Vec<_> = if provider_ids.is_empty() {
+        profiles.iter().collect()
+    } else {
+        profiles.iter().filter(|p| provider_ids.contains(&p.id)).collect()
+    };
+    let mut answers: Vec<serde_json::Value> = Vec::new();
+    for profile in &selected {
+        let key = load_key(&profile.id);
+        let turns = vec![ChatTurn { role: "user".into(), content: redact_secrets(&message) }];
+        match state.client.chat(profile, key.as_deref(), "You are one participant in an AMDEX group chat. Answer helpfully and concisely.", &turns).await {
+            Ok(outcome) => {
+                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
+                answers.push(serde_json::json!({"provider": profile.name, "model": profile.model, "text": outcome.text, "costUsd": outcome.cost_usd}));
+            }
+            Err(e) => {
+                answers.push(serde_json::json!({"provider": profile.name, "model": profile.model, "text": format!("(unavailable: {e})"), "costUsd": 0.0}));
+            }
+        }
+    }
+    let commander = agent_by_name("Commander");
+    let joined = answers.iter().map(|a| format!("## {}\n{}", a["provider"].as_str().unwrap_or(""), a["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n\n");
+    let (synthesis, _c) = agent_call(&state, &commander, &format!("Synthesize these group-chat answers into one best combined answer. Note where they agree and disagree:\n\nQUESTION: {message}\n\n{joined}")).await.unwrap_or_else(|e| (format!("(synthesis unavailable: {e})"), 0.0));
+    Ok(serde_json::json!({"answers": answers, "synthesis": synthesis}))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -708,7 +776,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates])
+        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat])
         .run(tauri::generate_context!())
         .expect("error while running AMDEX");
 }

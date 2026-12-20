@@ -59,6 +59,12 @@ const MIGRATIONS: &[&str] = &[
       link_found INTEGER NOT NULL, dofollow INTEGER NOT NULL, rels TEXT NOT NULL, html_hash TEXT NOT NULL,
       created_at INTEGER NOT NULL);
     "#,
+    // v5 — AMDEX core: multi-account sessions (Diehao foundation)
+    r#"
+    CREATE TABLE IF NOT EXISTS accounts(
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, service TEXT NOT NULL, url TEXT NOT NULL,
+      created_at INTEGER NOT NULL);
+    "#,
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -410,6 +416,46 @@ impl Store {
             out.push(r.map_err(|e| e.to_string())?);
         }
         Ok(out)
+    }
+
+    pub fn add_account(&self, name: &str, service: &str, url: &str) -> Result<String, String> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute(
+            "INSERT INTO accounts(id,name,service,url,created_at) VALUES(?1,?2,?3,?4,?5)",
+            params![id, name, service, url, now_secs()],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    pub fn list_accounts(&self) -> Result<Vec<serde_json::Value>, String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        let mut stmt = conn.prepare("SELECT id,name,service,url FROM accounts ORDER BY created_at").map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "service": r.get::<_, String>(2)?, "url": r.get::<_, String>(3)?}))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| e.to_string())?);
+        }
+        Ok(out)
+    }
+
+    pub fn get_account(&self, id: &str) -> Result<serde_json::Value, String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.query_row("SELECT id,name,service,url FROM accounts WHERE id=?1", params![id], |r| {
+            Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "service": r.get::<_, String>(2)?, "url": r.get::<_, String>(3)?}))
+        })
+        .map_err(|e| e.to_string())
+    }
+
+    pub fn delete_account(&self, id: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "store locked")?;
+        conn.execute("DELETE FROM accounts WHERE id=?1", params![id]).map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     pub fn list_notes(&self) -> Result<Vec<Note>, String> {
