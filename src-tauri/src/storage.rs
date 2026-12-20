@@ -239,7 +239,7 @@ pub fn normalize_idle_reclaim_mins(raw: u16) -> u16 {
 }
 
 fn default_vpn_providers() -> String {
-  "chatgpt,claude,geminiweb,deepseek,kimi,perplexity,muse".to_string()
+  "chatgpt,claude,geminiweb,deepseek,kimi,perplexity,muse,telegramweb".to_string()
 }
 
 fn default_max_warm_desktop_views() -> u8 {

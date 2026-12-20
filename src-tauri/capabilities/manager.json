@@ -186,6 +186,7 @@
     "allow-get-telegram-status",
     "allow-save-whatsapp-settings",
     "allow-whatsapp-send-text",
-    "allow-vpn-doctor"
+    "allow-vpn-doctor",
+    "allow-proxy-chain-health"
   ]
 }

@@ -16070,3 +16070,28 @@ html.amdex-perf #group-send-btn, html.amdex-perf .send-btn{ animation:none; }
 .amdex-nudge-down{ animation: amdex-nudge-down .3s ease; }
 @keyframes amdex-nudge-up{ 30%{ transform: translateY(-7px) scale(1.015); } }
 @keyframes amdex-nudge-down{ 30%{ transform: translateY(7px) scale(1.015); } }
+
+/* 1.9.17 — What's New + visible UI upgrades */
+.amdex-whatsnew-overlay{ position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center;
+  background: rgba(30,20,60,.45); backdrop-filter: blur(6px); animation: amdex-fade .3s ease both; }
+.amdex-whatsnew-overlay.hide{ opacity:0; transition: opacity .3s ease; }
+.amdex-whatsnew-card{ width:min(440px,92vw); background: linear-gradient(160deg,#fffdf9,#f3efff); color:#241b3a;
+  border-radius:24px; padding:26px 28px; box-shadow: 0 30px 70px rgba(80,40,160,.35), inset 0 1px 0 #fff;
+  animation: amdex-modal-spring .45s cubic-bezier(.34,1.45,.64,1) both; text-align:left; }
+.amdex-whatsnew-logo{ font-size:34px; text-align:center; animation: amdex-floaty 3s ease-in-out infinite; }
+.amdex-whatsnew-card h2{ text-align:center; margin:6px 0 14px; font-size:21px;
+  background: linear-gradient(92deg,#6366f1,#a855f7 55%,#ec4899); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.amdex-whatsnew-card ul{ margin:0 0 18px; padding-left:20px; line-height:1.75; font-size:14.5px; }
+.amdex-whatsnew-ok{ width:100%; font-size:15px; padding:11px; }
+@keyframes amdex-fade{ from{ opacity:0; } to{ opacity:1; } }
+@keyframes amdex-floaty{ 0%,100%{ transform: translateY(0) rotate(-3deg);} 50%{ transform: translateY(-6px) rotate(3deg);} }
+/* Bigger gradient-ring avatars + gradient section headers (visible change) */
+.wx-avatar, .account-avatar, .wx-contact-avatar{
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4.5px rgba(167,139,250,.75), 0 6px 14px rgba(99,102,241,.25) !important;
+  border-radius: 50% !important;
+}
+.wx-group-head, .wx-section-head, .qq-section-head{
+  background: linear-gradient(92deg, rgba(99,102,241,.14), rgba(236,72,153,.12)) !important;
+  border-radius: 12px !important; padding: 6px 10px !important;
+}
+.amdex-credit{ font-weight:700 !important; letter-spacing:.4px; }

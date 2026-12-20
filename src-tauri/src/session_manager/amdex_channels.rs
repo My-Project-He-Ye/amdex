@@ -7,6 +7,8 @@ static TELEGRAM_RUNNING: AtomicBool = AtomicBool::new(false);
 static TELEGRAM_STOP: AtomicBool = AtomicBool::new(false);
 static TOR_CHILD: std::sync::Mutex<Option<std::process::Child>> = std::sync::Mutex::new(None);
 static SINGBOX_CHILD: std::sync::Mutex<Option<std::process::Child>> = std::sync::Mutex::new(None);
+/// Proxy Chain: the SOCKS port panes currently use (9050 Tor, 9051 WARP backup).
+static ACTIVE_PROXY_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(9050);
 
 /// Stop every VPN engine and wait until port 9050 is free. Switching engines
 /// without this leaves the old engine holding the port and the new one dies.
@@ -119,7 +121,7 @@ fn parse_wg_config(text: &str) -> Result<serde_json::Value, String> {
   Ok(out)
 }
 
-fn singbox_config(wg_outbound: serde_json::Value) -> String {
+fn singbox_config(wg_outbound: serde_json::Value, listen_port: u16) -> String {
   serde_json::json!({
     "log": { "level": "warn" },
     "dns": {
@@ -131,7 +133,7 @@ fn singbox_config(wg_outbound: serde_json::Value) -> String {
       "strategy": "prefer_ipv4"
     },
     "inbounds": [
-      { "type": "socks", "tag": "socks-in", "listen": "127.0.0.1", "listen_port": 9050 }
+      { "type": "socks", "tag": "socks-in", "listen": "127.0.0.1", "listen_port": listen_port }
     ],
     "outbounds": [wg_outbound, { "type": "direct", "tag": "direct" }],
     "route": { "final": "wg-out", "default_domain_resolver": "local" }
@@ -297,6 +299,69 @@ impl SessionManager {
       }
     }
     Err("IP check failed (all sources unreachable)".to_string())
+  }
+
+  /// Quick traffic probe through a specific SOCKS port.
+  async fn probe_socks(&self, port: u16) -> Result<String, String> {
+    let proxy = reqwest::Proxy::all(format!("socks5://127.0.0.1:{port}")).map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder()
+      .timeout(std::time::Duration::from_secs(8))
+      .proxy(proxy)
+      .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+      .build()
+      .map_err(|e| e.to_string())?;
+    let resp = client.get("https://api.ipify.org?format=json").send().await.map_err(|e| e.to_string())?;
+    let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    let ip = v.get("ip").and_then(|x| x.as_str()).unwrap_or("");
+    if ip.is_empty() { return Err("empty".to_string()); }
+    Ok(ip.to_string())
+  }
+
+  /// Proxy Chain backup: WARP sing-box on port 9051 (best effort).
+  async fn start_backup_warp(self: &Arc<Self>, app: &AppHandle) -> Result<(), String> {
+    let wgcf = find_vpn_binary(app, "wgcf.exe").ok_or_else(|| "no wgcf".to_string())?;
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("vpn").join("warp");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let profile = dir.join("wgcf-profile.conf");
+    if !profile.exists() {
+      for args in [["register", "--accept-tos"].as_slice(), ["generate"].as_slice()] {
+        let out = std::process::Command::new(&wgcf).args(args).current_dir(&dir).output().map_err(|e| e.to_string())?;
+        if !out.status.success() { return Err("wgcf failed".to_string()); }
+      }
+    }
+    let text = std::fs::read_to_string(&profile).map_err(|e| e.to_string())?;
+    let base = parse_wg_config(&text)?;
+    for port_try in [2408u16, 500, 4500] {
+      let mut wg = base.clone();
+      wg["server_port"] = serde_json::json!(port_try);
+      if self.start_singbox(app, wg, 9051).await.is_err() { continue; }
+      for _ in 0..3 {
+        if self.probe_socks(9051).await.is_ok() { return Ok(()); }
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+      }
+    }
+    Err("backup warp unreachable".to_string())
+  }
+
+  /// Proxy Chain health: keep panes on a working proxy; fail over automatically.
+  pub async fn proxy_chain_health(self: &Arc<Self>, app: &AppHandle) -> Result<String, String> {
+    let enabled = { self.inner.lock().await.store.settings.vpn_enabled };
+    if !enabled { return Ok("off".to_string()); }
+    let active = ACTIVE_PROXY_PORT.load(std::sync::atomic::Ordering::SeqCst);
+    if self.probe_socks(active).await.is_ok() { return Ok(format!("ok:{active}")); }
+    for port in [9050u16, 9051] {
+      if port == active { continue; }
+      for _ in 0..3 {
+        if self.probe_socks(port).await.is_ok() {
+          ACTIVE_PROXY_PORT.store(port, std::sync::atomic::Ordering::SeqCst);
+          let _ = self.apply_vpn_routing(app).await;
+          return Ok(format!("switched:{port}"));
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+      }
+    }
+    let _ = self.clear_vpn_routing(app).await;
+    Ok("down".to_string())
   }
 
   /// Fast single-source IP probe through the VPN proxy (8s timeout).
@@ -750,7 +815,13 @@ impl SessionManager {
             locked.store.settings.vpn_enabled = true;
             let _ = locked.persist_metadata();
           }
+          ACTIVE_PROXY_PORT.store(9050, std::sync::atomic::Ordering::SeqCst);
           self.apply_vpn_routing(app).await?;
+          {
+            let mgr = Arc::clone(self);
+            let app2 = app.clone();
+            tokio::spawn(async move { let _ = mgr.start_backup_warp(&app2).await; });
+          }
           return Ok(format!(
             "AMDEX VPN connected ({}) · {ip}",
             if cc.is_empty() { "any country".to_string() } else { cc.to_uppercase() }
@@ -851,13 +922,14 @@ impl SessionManager {
   /// Route only the providers the user picked for VPN through Tor.
   pub async fn apply_vpn_routing(self: &Arc<Self>, app: &AppHandle) -> Result<ManagerSnapshot, String> {
     // Dead-tunnel guard: never point panes at a proxy that is not listening.
-    if std::net::TcpStream::connect("127.0.0.1:9050").is_err() {
+    let active_port = ACTIVE_PROXY_PORT.load(std::sync::atomic::Ordering::SeqCst);
+    if std::net::TcpStream::connect(("127.0.0.1", active_port)).is_err() {
       return self.clear_vpn_routing(app).await;
     }
     let snap = {
       let mut locked = self.inner.lock().await;
       let tor_engine = locked.store.settings.vpn_engine == "tor";
-      let picked: Vec<String> = locked
+      let mut picked: Vec<String> = locked
         .store
         .settings
         .vpn_providers
@@ -865,14 +937,18 @@ impl SessionManager {
         .map(|x| x.trim().to_string())
         .filter(|x| !x.is_empty())
         .collect();
-      locked.store.settings.helper_proxy_url = "socks5://127.0.0.1:9050".to_string();
+      if tor_engine && !picked.iter().any(|p| p == "telegramweb") {
+        picked.push("telegramweb".to_string());
+      }
+      locked.store.settings.helper_proxy_url = format!("socks5://127.0.0.1:{active_port}");
       locked.store.settings.helper_proxy_scope = "custom".to_string();
       let mut changed: Vec<AccountKey> = Vec::new();
       for acc in locked.store.accounts.iter_mut() {
         let pid = acc.provider_id.as_str().to_string();
         // Tor exit IPs trigger WhatsApp/Telegram/Instagram verification and are
-        // slow for messaging: keep messaging direct on the Tor engine.
-        let messaging_on_tor = tor_engine && matches!(pid.as_str(), "whatsapp" | "telegramweb" | "instagram");
+        // WhatsApp/Instagram stay direct (verification risk); Telegram MUST
+        // ride the VPN or it cannot connect from Pakistan at all.
+        let messaging_on_tor = tor_engine && matches!(pid.as_str(), "whatsapp" | "instagram");
         if !messaging_on_tor && picked.iter().any(|p| p == &pid) {
           if acc.proxy_url.as_deref() != Some("socks5://127.0.0.1:9050") {
             changed.push(AccountKey { provider_id: acc.provider_id.clone(), uuid: acc.uuid.clone() });
@@ -943,13 +1019,13 @@ impl SessionManager {
     }
   }
 
-  async fn start_singbox(&self, app: &AppHandle, wg_outbound: serde_json::Value) -> Result<(), String> {
+  async fn start_singbox(&self, app: &AppHandle, wg_outbound: serde_json::Value, listen_port: u16) -> Result<(), String> {
     let singbox = find_vpn_binary(app, "sing-box.exe")
       .ok_or_else(|| "VPN engine (sing-box) is not bundled in this build.".to_string())?;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("vpn");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let cfg_path = dir.join("sing-box.json");
-    std::fs::write(&cfg_path, singbox_config(wg_outbound)).map_err(|e| e.to_string())?;
+    let cfg_path = dir.join(format!("sing-box-{listen_port}.json"));
+    std::fs::write(&cfg_path, singbox_config(wg_outbound, listen_port)).map_err(|e| e.to_string())?;
     {
       let mut guard = SINGBOX_CHILD.lock().unwrap();
       if let Some(mut child) = guard.take() {
@@ -978,7 +1054,7 @@ impl SessionManager {
     }
     for _ in 0..60 {
       tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-      if std::net::TcpStream::connect("127.0.0.1:9050").is_ok() {
+      if std::net::TcpStream::connect(("127.0.0.1", listen_port)).is_ok() {
         return Ok(());
       }
       let alive = {
@@ -1027,7 +1103,7 @@ impl SessionManager {
       let mut wg = base_wg.clone();
       wg["server_port"] = serde_json::json!(port_try);
       kill_all_engines().await;
-      if self.start_singbox(app, wg).await.is_err() {
+      if self.start_singbox(app, wg, 9050).await.is_err() {
         continue;
       }
       verified = self.vpn_verify_traffic(8).await;
@@ -1071,7 +1147,7 @@ impl SessionManager {
       return Err("Paste your WireGuard config first (Proton VPN Free → Downloads → WireGuard).".to_string());
     }
     let wg = parse_wg_config(&text)?;
-    self.start_singbox(app, wg).await?;
+    self.start_singbox(app, wg, 9050).await?;
     let ip = match self.vpn_verify_traffic(25).await {
       Ok(ip) => ip,
       Err(_) => {

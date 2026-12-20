@@ -2259,6 +2259,18 @@ async fn vpn_disconnect(
 }
 
 #[tauri::command]
+async fn proxy_chain_health(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can run the proxy chain".to_string());
+  }
+  mgr.proxy_chain_health(&app).await
+}
+
+#[tauri::command]
 async fn vpn_doctor(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -4241,6 +4253,7 @@ pub fn run() {
       vpn_disconnect,
       vpn_status,
       vpn_doctor,
+      proxy_chain_health,
       test_connection,
       get_ip_info,
       save_telegram_settings,

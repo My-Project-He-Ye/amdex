@@ -30211,6 +30211,35 @@ async function refreshVpnChip(): Promise<void> {
     }
   } catch { /* chip stays */ }
 }
+function amdexWhatsNew(): void {
+  const VERSION = "1.9.17";
+  const credit = document.querySelector<HTMLElement>(".amdex-credit");
+  if (credit && !credit.textContent?.includes("v" + VERSION)) credit.textContent = (credit.textContent ?? "") + " · v" + VERSION;
+  if (localStorage.getItem("amdex-seen-version") === VERSION) return;
+  const overlay = document.createElement("div");
+  overlay.className = "amdex-whatsnew-overlay";
+  overlay.innerHTML = `
+    <div class="amdex-whatsnew-card">
+      <div class="amdex-whatsnew-logo">✦</div>
+      <h2>AMDEX ${VERSION} — naya kya hai?</h2>
+      <ul>
+        <li>🔁 <b>Proxy Chain</b> — ek proxy band ho to app khud doosri par switch ho jati hai</li>
+        <li>✈️ <b>Telegram fix</b> — ab VPN ke saath Telegram chalegi</li>
+        <li>🛡️ <b>Ek-button VPN</b> — direct na chale to khud bridge se connect</li>
+        <li>🔘 <b>3D buttons</b> — dabane par dhaste hain, shine + ripple</li>
+        <li>↕️ <b>Accounts uper/neeche</b> — baray ▲▼ buttons, ek click</li>
+      </ul>
+      <button type="button" class="btn primary amdex-whatsnew-ok">Shukriya, chalayein! 🚀</button>
+    </div>`;
+  document.body.appendChild(overlay);
+  overlay.querySelector(".amdex-whatsnew-ok")?.addEventListener("click", () => {
+    localStorage.setItem("amdex-seen-version", VERSION);
+    overlay.classList.add("hide");
+    window.setTimeout(() => overlay.remove(), 350);
+    amdexSound("ding");
+  });
+}
+
 function initAmdexZoomAndVpnChip(): void {
   // Pyari 3D: account-card tilt following the mouse (calm in Performance Mode)
   document.addEventListener("mousemove", (ev) => {
@@ -30244,6 +30273,21 @@ function initAmdexZoomAndVpnChip(): void {
       }
     } catch { /* clipboard permission */ }
   }, 4000);
+  // Proxy Chain: har minute check — proxy band ho to khud doosri par switch
+  setInterval(async () => {
+    try {
+      if (!(snapshot as any)?.settings?.vpnEnabled) return;
+      const r = await invoke<string>("proxy_chain_health");
+      if (r.startsWith("switched") && snapshot) {
+        snapshot.notice = "🔁 Ek proxy band ho gayi thi — AMDEX khud backup proxy par switch ho gaya. Sab chalta rahega.";
+        rerenderPreservingScroll();
+        amdexSound("ding");
+      } else if (r === "down" && snapshot) {
+        snapshot.notice = "⚠️ VPN proxies jawab nahi de rahi — panes direct ho gaye hain. Settings → 🛡️ VPN & IP se dobara Connect karein.";
+        rerenderPreservingScroll();
+      }
+    } catch { /* ignore */ }
+  }, 60000);
   // Heavy engines: scheduled messages + Night Shift
   setInterval(async () => {
     try {
@@ -30345,6 +30389,7 @@ function initAmdexZoomAndVpnChip(): void {
     t.appendChild(span);
     window.setTimeout(() => span.remove(), 600);
   }, true);
+  amdexWhatsNew();
   initAmdexZoomAndVpnChip();
 
 void bootstrap();
