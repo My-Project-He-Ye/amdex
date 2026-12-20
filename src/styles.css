@@ -15562,3 +15562,68 @@ body{background:#FFFDF9}
 .amdex-compare-card{box-shadow:0 8px 20px rgba(35,35,56,.06);transition:all .15s ease}
 .amdex-compare-card:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(168,85,247,.18)}
 .amdex-constellation{box-shadow:0 10px 26px rgba(99,102,241,.12)}
+
+/* ============ AMDEX Premium Polish Pass — no cheap sections ============ */
+:root{--amdex-radius:16px;--amdex-shadow:0 10px 30px rgba(35,35,56,.08);--amdex-shadow-lg:0 22px 55px rgba(35,35,56,.16)}
+body{font-family:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+/* section titles */
+.settings-section-title,.section-title,.modal-section-title{font-size:15px;font-weight:800;letter-spacing:.3px;margin:22px 0 10px;padding-bottom:8px;position:relative;background:var(--amdex-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.settings-section-title::after,.section-title::after{content:"";position:absolute;left:0;bottom:0;width:54px;height:3px;border-radius:99px;background:var(--amdex-grad)}
+/* settings rows as soft cards */
+.setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;margin:8px 0;border:1px solid rgba(168,85,247,.14);border-radius:var(--amdex-radius);background:rgba(255,255,255,.75);box-shadow:0 4px 14px rgba(35,35,56,.04)}
+:root[data-theme="dark"] .setting-row{background:rgba(255,255,255,.04)}
+.setting-label{font-weight:650;color:var(--amdex-ink)}
+:root[data-theme="dark"] .setting-label{color:#eceaf6}
+.modal-hint{font-size:12.5px;line-height:1.55;opacity:.78;margin:6px 2px 10px}
+/* inputs premium */
+.modal-input,.setting-select,input[type="text"],input[type="password"],input[type="search"],input[type="number"],select,textarea{border:1.5px solid rgba(168,85,247,.22)!important;background:rgba(255,255,255,.92)!important;padding:9px 12px!important;font-size:13.5px;box-shadow:inset 0 1px 3px rgba(35,35,56,.04);transition:all .15s ease}
+:root[data-theme="dark"] .modal-input,:root[data-theme="dark"] input,:root[data-theme="dark"] select,:root[data-theme="dark"] textarea{background:rgba(255,255,255,.06)!important}
+input[type="checkbox"]{width:19px;height:19px;accent-color:#a855f7;cursor:pointer}
+/* buttons premium */
+.btn{padding:9px 16px!important;font-weight:650;letter-spacing:.2px;border:1px solid rgba(168,85,247,.22)!important;background:rgba(255,255,255,.85)!important;box-shadow:0 4px 12px rgba(35,35,56,.06)}
+.btn:hover{box-shadow:0 8px 20px rgba(168,85,247,.2);border-color:rgba(168,85,247,.45)!important}
+.btn.primary{background:var(--amdex-grad)!important;color:#fff!important;border:none!important;box-shadow:0 10px 24px rgba(168,85,247,.38)}
+.btn.primary:hover{box-shadow:0 14px 30px rgba(168,85,247,.48)}
+.btn:disabled{opacity:.55;transform:none!important}
+.ghost-icon-btn{border-radius:12px!important;transition:all .15s ease}
+.ghost-icon-btn:hover{background:var(--amdex-grad-soft);transform:translateY(-1px)}
+/* modal premium */
+.inline-modal{background:rgba(35,35,56,.42)!important;backdrop-filter:blur(8px)}
+.modal-card{border-radius:24px!important;background:linear-gradient(180deg,#FFFDF9,#FBF8FF)!important;box-shadow:var(--amdex-shadow-lg),0 0 0 1px rgba(168,85,247,.16)!important;padding:26px!important}
+:root[data-theme="dark"] .modal-card{background:linear-gradient(180deg,#1b1b2c,#171724)!important}
+.modal-title{font-size:21px;font-weight:850;letter-spacing:.2px;background:var(--amdex-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.modal-footer{border-top:1px solid rgba(168,85,247,.14);padding-top:16px;margin-top:18px;display:flex;gap:10px;justify-content:flex-end}
+/* prompt shortcut cards */
+.prompt-template-card,.template-card,.shortcut-card{border:1px solid rgba(168,85,247,.16)!important;border-radius:var(--amdex-radius)!important;background:rgba(255,255,255,.85)!important;box-shadow:0 6px 16px rgba(35,35,56,.05);padding:14px!important;margin:10px 0;transition:all .15s ease}
+.prompt-template-card:hover,.template-card:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(168,85,247,.18);border-color:rgba(168,85,247,.4)!important}
+.shortcut-badge,.template-shortcut{background:var(--amdex-grad)!important;color:#fff!important;border-radius:8px!important;padding:3px 9px;font-weight:800;font-size:12px;box-shadow:0 4px 10px rgba(168,85,247,.3)}
+/* contacts & lists */
+.wx-contact-name,.wx-chat-name{font-weight:700;letter-spacing:.1px}
+.wx-contact-sub,.wx-chat-sub{opacity:.68;font-size:12px}
+.wx-list-scroll{padding:6px 2px}
+/* topbar / tabs */
+.wx-topbar,.desktop-topbar{backdrop-filter:blur(16px);background:linear-gradient(120deg,rgba(255,253,249,.88),rgba(243,240,255,.8))!important;border-bottom:1px solid rgba(168,85,247,.16)}
+.desktop-tab-btn,.wx-tab-btn{border-radius:12px!important;font-weight:650;transition:all .15s ease}
+.desktop-tab-btn.active,.wx-tab-btn.active{background:var(--amdex-grad)!important;color:#fff!important;box-shadow:0 8px 18px rgba(168,85,247,.34)}
+/* composer toolbar */
+.group-composer{padding:12px 14px;background:linear-gradient(180deg,transparent,rgba(243,240,255,.55))}
+.composer-tool-btn,.group-tool-btn{border-radius:12px!important;transition:all .15s ease}
+.composer-tool-btn:hover,.group-tool-btn:hover{background:var(--amdex-grad-soft);transform:translateY(-1px)}
+/* notes & cards */
+.note-card,.knowledge-card{border-radius:var(--amdex-radius)!important;border:1px solid rgba(168,85,247,.15)!important;box-shadow:0 6px 16px rgba(35,35,56,.05);transition:all .15s ease}
+.note-card:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(168,85,247,.16)}
+/* dropdowns & menus */
+.dropdown-menu,.context-menu,.mention-menu,.slash-menu{border-radius:16px!important;border:1px solid rgba(168,85,247,.18)!important;box-shadow:var(--amdex-shadow-lg)!important;backdrop-filter:blur(14px);padding:6px!important}
+.dropdown-item,.mention-item,.slash-item{border-radius:10px!important;padding:8px 10px!important}
+.dropdown-item:hover,.mention-item:hover,.slash-item:hover,.mention-item.active,.slash-item.active{background:var(--amdex-grad-soft)!important}
+/* empty states & hints */
+.empty-state,.wx-empty{opacity:.75;font-size:13.5px;line-height:1.6}
+/* badges */
+.badge,.tag-chip,.group-round-chip{border-radius:999px!important;font-weight:700;box-shadow:0 3px 8px rgba(35,35,56,.08)}
+/* update modal */
+.update-progress-track{height:10px;border-radius:99px;background:rgba(168,85,247,.14);overflow:hidden}
+.update-progress-fill{background:var(--amdex-grad);border-radius:99px;transition:width .3s ease}
+/* tooltips via title attr fallback styling for custom tips */
+.tooltip,.wx-tooltip{border-radius:10px!important;box-shadow:var(--amdex-shadow-lg)!important}
+/* focus visibility */
+:focus-visible{outline:2px solid rgba(168,85,247,.55);outline-offset:2px}
