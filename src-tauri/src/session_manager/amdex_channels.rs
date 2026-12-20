@@ -375,4 +375,3 @@ impl SessionManager {
     self.emit_snapshot(app, &snap);
     Ok(snap)
   }
-}
