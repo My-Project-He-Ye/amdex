@@ -2075,6 +2075,7 @@ const ICON_CHEVRON_RIGHT = `<svg width="12" height="12" viewBox="0 0 24 24" fill
 const ICON_COMMUNITY = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v7h-6"/></svg>`;
 void ICON_COMMUNITY;
 const ICON_SPONSOR = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-9.2-8.5C1 9.1 2.7 5 6.5 5c2.2 0 4 1.2 5.5 3 1.5-1.8 3.3-3 5.5-3C21.3 5 23 9.1 21.2 12.5 19 16.5 12 21 12 21z"/></svg>`;
+void ICON_SPONSOR;
 const ICON_WIN_MIN = `<svg width="10" height="10" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.4"><line x1="2" y1="6" x2="10" y2="6"/></svg>`;
 const ICON_WIN_MAX = `<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2.5" y="2.5" width="7" height="7" rx="0.8"/></svg>`;
 const ICON_WIN_CLOSE = `<svg width="10" height="10" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"/></svg>`;
@@ -4499,9 +4500,7 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
             : ""
         }
         
-        <button id="sponsor-btn" class="wx-rail-util-btn" title="${tHtml("Token 赞助 · 支持项目持续维护")}" type="button">
-          ${ICON_SPONSOR}
-        </button>
+        
         <button id="settings-btn" class="wx-rail-util-btn ${state.globalShortcutError || updateState.result?.hasUpdate ? "has-warn" : ""}" title="${state.globalShortcutError ? escapeHtml(state.globalShortcutError) : t("设置与外观")}" type="button">
           ${ICON_SETTINGS}
           ${state.globalShortcutError || updateState.result?.hasUpdate ? `<span class="warn-dot" aria-hidden="true"></span>` : ""}
@@ -8221,7 +8220,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           ${info?.updatedAt ? `<div class="modal-hint">${tHtml("更新时间：{0}", escapeHtml(info.updatedAt))}</div>` : ""}
           <div class="modal-footer">
             <button id="modal-cancel-btn" class="btn" type="button">${tHtml("关闭")}</button>
-            <button id="thanks-open-sponsor-btn" class="btn" type="button">${tHtml("Token 赞助")}</button>
+            
             <button id="thanks-refresh-btn" class="btn primary" type="button" ${modal.loading ? "disabled" : ""}>${modal.loading ? t("刷新中...") : t("刷新名单")}</button>
           </div>
         </div>
@@ -8775,7 +8774,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
   if (modal.kind === "settings") {
     const saving = Boolean(modal.saving);
     const shortcutPresets = [
-      { label: t("默认"), val: "CommandOrControl+Shift+M" },
+      { label: t("默认"), val: "CommandOrControl+Shift+A" },
       { label: "Alt+Space", val: "Alt+Space" },
       { label: "Cmd/Ctrl+Alt+A", val: "CommandOrControl+Alt+A" },
       { label: t("禁用"), val: "" },
@@ -8960,7 +8959,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <label class="modal-desc" for="modal-shortcut-input">${tHtml("全局呼出 / 隐藏快捷键")}</label>
           <span class="shortcut-status-pill ${state.globalShortcutActive ? "ok" : state.globalShortcutError ? "err" : ""}" title="${escapeHtml(statusText)}">${escapeHtml(state.globalShortcutActive ? t("已生效") : state.globalShortcutError ? t("注册失败") : t("未启用"))}</span>
         </div>
-        <input id="modal-shortcut-input" class="modal-input" maxlength="80" placeholder="${tHtml("CommandOrControl+Shift+M（留空禁用）")}" value="${escapeHtml(modal.globalShortcut)}" autocomplete="off" spellcheck="false" ${saving ? "disabled" : ""} />
+        <input id="modal-shortcut-input" class="modal-input" maxlength="80" placeholder="${tHtml("CommandOrControl+Shift+A（留空禁用）")}" value="${escapeHtml(modal.globalShortcut)}" autocomplete="off" spellcheck="false" ${saving ? "disabled" : ""} />
         <div class="preset-chips">
           ${shortcutPresets
             .map(
@@ -9397,10 +9396,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   .join("")}
                 <div class="settings-nav-footer">
                   
-                  <button id="settings-sponsor-btn" class="settings-nav-link" type="button" title="${tHtml("微信支付 · 支付宝 · 币安支付")}">
-                    <span class="settings-nav-link-icon">${ICON_SPONSOR}</span>
-                    <span>${tHtml("Token 赞助")}</span>
-                  </button>
+                  
                   <button id="settings-update-btn" class="settings-nav-link" type="button">
                     <span class="settings-nav-link-icon">${ICON_UPDATE}</span>
                     <span>${tHtml("检查更新")}</span>
@@ -11687,7 +11683,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       { label: t("打开外观与毛玻璃设置"), tag: t("设置"), action: "open-appearance" },
       { label: t("切换浅色 / 深色主题"), tag: t("主题"), action: "cycle-theme" },
       { label: t("加入 AI 交流群"), tag: t("社区"), action: "open-community" },
-      { label: t("Token 赞助支持"), tag: t("赞赏"), action: "open-sponsor" },
     ];
     for (const qc of quickCmds) {
       if (!q || qc.label.toLowerCase().includes(q)) {
@@ -12947,14 +12942,7 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
             <span class="me-cell-arrow">›</span>
           </button>
           
-          <button id="sponsor-btn" class="me-cell" type="button">
-            <span class="me-cell-icon">${ICON_SPONSOR}</span>
-            <span class="me-cell-main">
-              <span class="me-cell-label">${tHtml("Token 赞助")}</span>
-              <span class="me-cell-sub">${tHtml("微信支付 · 支付宝 · 币安支付")}</span>
-            </span>
-            <span class="me-cell-arrow">›</span>
-          </button>
+          
         </div>
       </div>
     </div>

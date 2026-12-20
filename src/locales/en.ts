@@ -399,7 +399,7 @@ export const english = {
   "后台静默保活 / 额度检测间隔（分钟）": "Background session and quota check interval (minutes)",
   "窗口切回与定时检查均受此间隔限制；设为 0 则仅手动刷新。": "This interval applies to refreshes on focus and timed checks. Set to 0 for manual refresh only.",
   "全局呼出 / 隐藏快捷键": "Global show / hide shortcut",
-  "CommandOrControl+Shift+M（留空禁用）": "CommandOrControl+Shift+M (blank to disable)",
+  "CommandOrControl+Shift+A（留空禁用）": "CommandOrControl+Shift+A (blank to disable)",
   "多账号独立代理池（路由器模式）": "Per-account proxy pools",
   "管理代理池 ({0})": "Manage pools ({0})",
   "也可在账号列表顶部工具栏直接点击「代理池」，支持 HTTP / SOCKS5（含账密）与故障自动切换。": "Open Proxies from the account toolbar. Supports HTTP and SOCKS5 authentication and automatic failover.",
@@ -1797,4 +1797,9 @@ export const english = {
   "暖橙": "Warm Orange",
   "霓虹粉": "Neon Pink",
   "极简灰": "Minimal Gray",
+  "防止电脑休眠（运行期间保持系统唤醒）": "Prevent sleep (keep the system awake while running)",
+  "快捷键格式无效或已被其他应用占用": "Shortcut is invalid or already used by another app",
+  "无效的服务标识": "Invalid service identifier",
+  "会话已过期，请重新登录": "Session expired. Sign in again.",
 } as const;
+

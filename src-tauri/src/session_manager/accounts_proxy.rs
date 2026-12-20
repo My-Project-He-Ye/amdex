@@ -6,7 +6,7 @@ impl SessionManager {
     app: &AppHandle,
     raw_provider: &str,
   ) -> Result<ManagerSnapshot, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
     let next_seq = self.current_seq.fetch_add(1, Ordering::SeqCst) + 1;
 
     #[cfg(desktop)]
@@ -111,7 +111,7 @@ impl SessionManager {
     proxy_via_relay: Option<bool>,
     switch_and_sync: bool,
   ) -> Result<(Option<ManagerSnapshot>, AccountKey, String, bool), String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
     let spec = resolve_provider(&provider_id)
       .ok_or_else(|| "未找到对应的服务配置".to_string())?;
     if !spec.info.enabled {
@@ -387,7 +387,7 @@ impl SessionManager {
     proxy_pool_node_id: Option<&str>,
     proxy_via_relay: Option<bool>,
   ) -> Result<ProxyTestResult, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
     let entry_url = resolve_provider(&provider_id)
       .ok_or_else(|| "未找到对应的服务配置".to_string())?
       .info
@@ -607,7 +607,7 @@ impl SessionManager {
     raw_proxy_pool_node_id: Option<&str>,
     proxy_via_relay: Option<bool>,
   ) -> Result<ManagerSnapshot, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
     let alias = raw_alias.trim();
     if alias.is_empty()
@@ -1030,7 +1030,7 @@ impl SessionManager {
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
     let provider_id =
-      ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+      ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
     let next_nonce: String = Uuid::new_v4().simple().to_string().chars().take(10).collect();
 
@@ -1277,7 +1277,7 @@ impl SessionManager {
       Vec::new()
     };
     let provider_id =
-      ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+      ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
     let pid_str = provider_id.as_str().to_string();
     let sem = Arc::new(tokio::sync::Semaphore::new(12));
     let mut tasks = Vec::with_capacity(proxies.len());
@@ -1346,7 +1346,7 @@ impl SessionManager {
     raw_provider: &str,
   ) -> Result<Vec<AccountProxyHealthResult>, String> {
     let provider_id =
-      ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+      ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
     let spec = resolve_provider(&provider_id)
       .ok_or_else(|| "未找到对应的服务配置".to_string())?;
     let entry_url = spec.info.entry_url;
@@ -1642,7 +1642,7 @@ impl SessionManager {
     raw_provider: &str,
     raw_uuid: &str,
   ) -> Result<(), String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
     let key = AccountKey {
       provider_id: provider_id.clone(),
@@ -2106,7 +2106,7 @@ impl SessionManager {
     raw_uuid: &str,
     raw_cookies: &str,
   ) -> Result<ManagerSnapshot, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
     let key = AccountKey {
       provider_id: provider_id.clone(),
@@ -2327,7 +2327,7 @@ impl SessionManager {
     raw_provider: &str,
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
     let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
     let key = AccountKey {
       provider_id: provider_id.clone(),
@@ -2472,7 +2472,7 @@ impl SessionManager {
     raw_provider: &str,
     ordered_uuids: Vec<String>,
   ) -> Result<ManagerSnapshot, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
     let mut locked = self.inner.lock().await;
     if !locked.conflicts.is_empty() {
       return Err("存在 UUID 归属冲突，请先处理冲突后再调整顺序".to_string());
@@ -2546,7 +2546,7 @@ impl SessionManager {
     for raw_id in ordered_provider_ids {
       let id = raw_id.trim().to_ascii_lowercase();
       if id.is_empty() || !valid_set.contains(id.as_str()) {
-        return Err("无效的服务标识".to_string());
+        return Err("Invalid service identifier".to_string());
       }
       if !seen.insert(id.clone()) {
         return Err("存在重复的服务排序项".to_string());

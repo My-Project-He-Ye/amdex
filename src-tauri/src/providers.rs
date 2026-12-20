@@ -83,7 +83,7 @@ impl ProviderId {
   pub fn is_builtin(&self) -> bool {
     matches!(
       self.as_str(),
-      "muse" | "hark" | "cue" | "xiaodou" | "dot" | "gemini" | "instinct" | "grok"
+      "muse" | "hark" | "cue" | "xiaodou" | "dot" | "gemini" | "instinct" | "grok" | "chatgpt" | "claude" | "geminiweb" | "deepseek" | "kimi" | "perplexity"
     )
   }
 
@@ -175,7 +175,7 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
   vec![
     builtin_web_provider("chatgpt", "ChatGPT", "https://chatgpt.com/", &["chatgpt.com", "openai.com", "auth.openai.com", "accounts.google.com", "appleid.apple.com", "idmsa.apple.com", "github.com"]),
     builtin_web_provider("claude", "Claude", "https://claude.ai/", &["claude.ai", "anthropic.com", "accounts.google.com", "appleid.apple.com", "idmsa.apple.com"]),
-    builtin_web_provider("gemini", "Gemini", "https://gemini.google.com/", &["gemini.google.com", "google.com", "accounts.google.com"]),
+    builtin_web_provider("geminiweb", "Gemini", "https://gemini.google.com/", &["gemini.google.com", "google.com", "accounts.google.com"]),
     builtin_web_provider("deepseek", "DeepSeek", "https://chat.deepseek.com/", &["deepseek.com", "accounts.google.com", "appleid.apple.com", "idmsa.apple.com"]),
     builtin_web_provider("kimi", "Kimi", "https://www.kimi.com/", &["kimi.com", "moonshot.cn", "accounts.google.com"]),
     builtin_web_provider("perplexity", "Perplexity", "https://www.perplexity.ai/", &["perplexity.ai", "accounts.google.com", "appleid.apple.com", "idmsa.apple.com"]),

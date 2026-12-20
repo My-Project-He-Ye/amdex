@@ -2319,7 +2319,7 @@ impl SessionManager {
           Self::toggle_main_window(app_cb);
         }
       })
-      .map_err(|e| format!("快捷键格式无效或已被其他应用占用: {e}"))?;
+      .map_err(|e| format!("Shortcut is invalid or already used by another app: {e}"))?;
       Ok(true)
     })
     .await
