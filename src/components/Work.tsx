@@ -1,24 +1,39 @@
 import { useEffect, useState } from "react";
 import {
   askKnowledge, createSkill, exportRun, hookMatrix, injectSchema, listSchedules, listSkills,
-  intentMirror, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, prospectAutopsy, runSkill, runTask, scheduleTask, shipGate, threadDna, verifyPlacement,
-  type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type BriefingRun,
+  intentMirror, listTemplates, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, prospectAutopsy, runSkill, runTask, scheduleTask, shipGate, threadDna, verifyPlacement,
+  type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type Template, type BriefingRun,
 } from "../lib/api";
 
 /* ---------- Goal Autopilot: goal in, finished work out ---------- */
+const PURPOSES = ["General", "Student", "Freelancer", "Creator / YouTuber", "Developer", "Business", "Researcher", "Agency / SEO", "Writer", "Job Seeker"];
+
 export function AutopilotPanel() {
   const [goal, setGoal] = useState("");
   const [mode, setMode] = useState("commander");
   const [budget, setBudget] = useState("1");
+  const [purpose, setPurpose] = useState(() => localStorage.getItem("amdex-purpose") || "General");
+  const [templates, setTemplates] = useState<Template[]>([]);
   const [busy, setBusy] = useState(false);
   const [run, setRun] = useState<RunResult | null>(null);
   const [error, setError] = useState("");
+
+  useEffect(() => { listTemplates().then(setTemplates); }, []);
+  function choosePurpose(p: string) {
+    setPurpose(p);
+    localStorage.setItem("amdex-purpose", p);
+  }
+  function useTemplate(t: Template) {
+    setGoal(t.goal);
+    setMode(t.mode);
+    choosePurpose(t.purpose);
+  }
 
   async function start() {
     if (!goal.trim() || busy) return;
     setBusy(true); setError(""); setRun(null);
     try {
-      const r = await runTask(goal.trim(), mode, parseFloat(budget) || 1);
+      const r = await runTask(goal.trim(), mode, parseFloat(budget) || 1, purpose);
       setRun(r);
     } catch (e) {
       setError(String(e));
@@ -39,9 +54,22 @@ export function AutopilotPanel() {
   return (
     <div className="canvas">
       <div className="section-title">Goal Autopilot — kaam karne wala feature</div>
-      <div className="muted">Goal likho, budget set karo. Agents plan banayenge, kaam karenge, aur tayyar result denge — sirf chat nahi, asal deliverable.</div>
+      <div className="muted">AMDEX sab ke liye hai — student, freelancer, creator, developer, business, koi bhi. Apna purpose chuno, goal likho, budget set karo. Agents plan banayenge, kaam karenge, aur tayyar result denge — sirf chat nahi, asal deliverable.</div>
+      <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+        {PURPOSES.map((p) => (
+          <button key={p} className="btn" onClick={() => choosePurpose(p)} style={p === purpose ? { background: "var(--grad, #7C3AED)", color: "#fff", borderColor: "transparent" } : undefined}>{p}</button>
+        ))}
+      </div>
+      {templates.length > 0 && (
+        <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+          <span className="muted" style={{ alignSelf: "center" }}>Templates:</span>
+          {templates.map((t) => (
+            <button key={t.name} className="btn" onClick={() => useTemplate(t)} title={t.goal}>{t.name}</button>
+          ))}
+        </div>
+      )}
       <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-        <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Goal: e.g. Write a guest-post outreach plan for RankingCraft"
+        <input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Goal: e.g. Make my exam notes / Write my video script / Build my app feature / Plan my business"
           style={{ flex: 1, minWidth: 220, border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px", background: "var(--card)", color: "var(--text)" }} />
         <select value={mode} onChange={(e) => setMode(e.target.value)} style={{ border: "1px solid var(--border)", borderRadius: 12, padding: "10px", background: "var(--card)", color: "var(--text)" }}>
           <option value="commander">Commander</option>
@@ -283,7 +311,7 @@ export function BusinessPanel() {
   return (
     <div className="canvas">
       <div className="section-title">Business Tools — paisa aur saboot</div>
-      <div className="muted">ThreadDNA: email thread paste karo, poori negotiation history + agla counteroffer milega. MarginPhantom: deal ka asal profit. ProofLock: live placement par link sach mein hai ya nahi — saboot ke saath.</div>
+      <div className="muted">Har kisi ke kaam ke tools: ThreadDNA kisi bhi email negotiation ki history + agla counteroffer deta hai. MarginPhantom har deal/service ka asal profit batata hai. ProofLock live page par link ka saboot deta hai.</div>
       <textarea value={thread} onChange={(e) => setThread(e.target.value)} placeholder="Vendor email thread yahan paste karo…" rows={3} style={{ width: "100%", marginTop: 10, ...inputStyle }} />
       <button className="btn grad" style={{ marginTop: 8 }} disabled={busy} onClick={async () => { setBusy(true); setDossier(await threadDna(thread)); setBusy(false); }}>ThreadDNA dossier banao</button>
       {dossier && <pre className="card" style={{ marginTop: 10, whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.5 }}>{dossier}</pre>}

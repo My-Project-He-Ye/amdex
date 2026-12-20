@@ -201,7 +201,11 @@ fn agent_by_name(name: &str) -> AgentDto {
 /// Goal Autopilot: real multi-step work. Modes: parallel, review, commander.
 /// Every step is recorded (Time-Travel), costs are tracked, budget stops the run.
 #[tauri::command]
-async fn run_task(state: State<'_, Arc<AppState>>, goal: String, mode: String, budget_usd: f64) -> Result<serde_json::Value, String> {
+async fn run_task(state: State<'_, Arc<AppState>>, goal: String, mode: String, budget_usd: f64, purpose: Option<String>) -> Result<serde_json::Value, String> {
+    let goal = match &purpose {
+        Some(p) if !p.trim().is_empty() && p != "General" => format!("[Purpose: {p} — tailor the work, examples and output format for this kind of user]\n\n{goal}"),
+        _ => goal,
+    };
     let run_id = state.store.create_run(&goal, &mode, None, None)?;
     let mut idx = 0i64;
     let mut step = |state: &AppState, agent: &str, title: &str, output: &str, cost: f64, idx: &mut i64| -> Result<(), String> {
@@ -449,7 +453,7 @@ async fn run_skill(state: State<'_, Arc<AppState>>, skill_id: String, input: Str
     let skill = state.store.get_skill(&skill_id)?;
     let chain = skill["promptChain"].as_str().unwrap_or_default().to_string();
     let goal = format!("Skill: {}\n\nInstructions:\n{}\n\nInput:\n{}", skill["name"].as_str().unwrap_or("Skill"), chain, input);
-    run_task(state, goal, "review".into(), 1.0).await
+    run_task(state, goal, "review".into(), 1.0, None).await
 }
 
 /// Schema Injector: article in, validated JSON-LD + OpenGraph head out.
@@ -643,6 +647,25 @@ fn list_snapshots(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Val
     state.store.list_snapshots()
 }
 
+/// Universal templates: AMDEX is for everyone — each template is a ready mission for a different kind of user.
+#[tauri::command]
+fn list_templates() -> Vec<serde_json::Value> {
+    vec![
+        serde_json::json!({"name":"Guest-Post Department","purpose":"Agency / SEO","mode":"commander","goal":"Find 20 relevant guest-post sites for my client, verify quality signals, and prepare outreach drafts with prices."}),
+        serde_json::json!({"name":"Video Factory","purpose":"Creator / YouTuber","mode":"commander","goal":"Turn this topic into a complete video package: hook, script, shot list, title options, description and pinned comment."}),
+        serde_json::json!({"name":"Store Launch","purpose":"Business / E-commerce","mode":"commander","goal":"Plan my online store launch: product descriptions, pricing, launch posts and a 7-day promotion calendar."}),
+        serde_json::json!({"name":"Study Assistant","purpose":"Student","mode":"review","goal":"Teach me this chapter properly: simple explanation, key points, practice questions with answers, and a revision summary."}),
+        serde_json::json!({"name":"Exam Prep","purpose":"Student","mode":"tribunal","goal":"Prepare exam notes on this topic with verified facts, likely questions, and model answers."}),
+        serde_json::json!({"name":"Code Project","purpose":"Developer","mode":"commander","goal":"Design and build this software feature: architecture, code, tests, and a README explaining how it works."}),
+        serde_json::json!({"name":"Freelance Client Work","purpose":"Freelancer","mode":"negotiate","goal":"Help me win and deliver this client project: proposal, pricing strategy, delivery plan and client updates."}),
+        serde_json::json!({"name":"Research Report","purpose":"Researcher","mode":"tribunal","goal":"Produce a research report on this question with verified claims, sources and a clear conclusion."}),
+        serde_json::json!({"name":"Job Hunt","purpose":"Job Seeker","mode":"review","goal":"Improve my CV for this job, write a cover letter, and prepare likely interview questions with strong answers."}),
+        serde_json::json!({"name":"Business Decision","purpose":"Business","mode":"warroom","goal":"Should I make this business decision? Argue all sides and give a final evidence-based verdict."}),
+        serde_json::json!({"name":"Content Calendar","purpose":"Creator / Social Media","mode":"cluster","goal":"Build a 30-day content calendar for my niche with post ideas, hooks and captions."}),
+        serde_json::json!({"name":"Book / Novel Writing","purpose":"Writer","mode":"commander","goal":"Develop my story: outline, characters, chapter plan and the first chapter draft."}),
+    ]
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -685,7 +708,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots])
+        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates])
         .run(tauri::generate_context!())
         .expect("error while running AMDEX");
 }

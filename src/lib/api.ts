@@ -67,9 +67,9 @@ export async function listNotes(): Promise<Note[]> {
 export interface RunStep { idx: number; agent: string; title: string; output: string; costUsd: number }
 export interface RunResult { id: string; goal: string; mode: string; status: string; result: string; costUsd: number; steps: RunStep[] }
 
-export async function runTask(goal: string, mode: string, budgetUsd: number): Promise<RunResult> {
+export async function runTask(goal: string, mode: string, budgetUsd: number, purpose?: string): Promise<RunResult> {
   try {
-    return await invoke<RunResult>("run_task", { goal, mode, budgetUsd });
+    return await invoke<RunResult>("run_task", { goal, mode, budgetUsd, purpose: purpose ?? null });
   } catch {
     await new Promise((r) => setTimeout(r, 900));
     return {
@@ -165,6 +165,19 @@ export async function prospectAutopsy(domain: string): Promise<string> {
 }
 export async function snapshotLink(pageUrl: string, targetUrl: string): Promise<{ status: number; linkFound: boolean; dofollow: boolean; htmlHash: string }> {
   try { return await invoke("snapshot_link", { pageUrl, targetUrl }); } catch { return { status: 0, linkFound: false, dofollow: false, htmlHash: "demo" }; }
+}
+
+export interface Template { name: string; purpose: string; mode: string; goal: string }
+export async function listTemplates(): Promise<Template[]> {
+  try { return await invoke<Template[]>("list_templates"); }
+  catch {
+    return [
+      { name: "Study Assistant", purpose: "Student", mode: "review", goal: "Teach me this chapter properly: simple explanation, key points, practice questions with answers." },
+      { name: "Video Factory", purpose: "Creator / YouTuber", mode: "commander", goal: "Turn this topic into a complete video package: hook, script, titles, description." },
+      { name: "Code Project", purpose: "Developer", mode: "commander", goal: "Design and build this software feature: architecture, code, tests, README." },
+      { name: "Business Decision", purpose: "Business", mode: "warroom", goal: "Should I make this business decision? Argue all sides and give a verdict." },
+    ];
+  }
 }
 
 export async function saveProviderKey(providerId: string, apiKey: string): Promise<void> {
