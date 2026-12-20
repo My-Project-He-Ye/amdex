@@ -9125,6 +9125,18 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <button id="modal-wa-test" class="btn" type="button">${tHtml("Send test message")}</button>
         </div>
         <div id="modal-wa-status" class="modal-hint"></div>
+        <label class="setting-row" for="modal-amdex-perf">
+          <span class="setting-label">⚡ Performance Mode (slow laptop ke liye — blur/animation off, app fast)</span>
+          <input id="modal-amdex-perf" type="checkbox" ${localStorage.getItem("amdex-perf") === "on" ? "checked" : ""} />
+        </label>
+        <div class="setting-row">
+          <span class="setting-label">Screen zoom reset</span>
+          <button id="modal-amdex-zoom-reset" type="button" class="btn">Reset zoom (100%)</button>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">VPN engine status</span>
+          <span id="modal-vpn-engine-status" style="font-weight:700">Checking…</span>
+        </div>
         <label class="setting-row" for="modal-amdex-sounds">
           <span class="setting-label">${tHtml("Delight sounds & confetti")}</span>
           <input id="modal-amdex-sounds" type="checkbox" ${localStorage.getItem("amdex-sounds") !== "off" ? "checked" : ""} />
@@ -24835,6 +24847,26 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     }
   });
 
+  document.querySelector<HTMLInputElement>("#modal-amdex-perf")?.addEventListener("change", (ev) => {
+    const on = (ev.target as HTMLInputElement).checked;
+    localStorage.setItem("amdex-perf", on ? "on" : "off");
+    document.documentElement.classList.toggle("amdex-perf", on);
+    snapshot.notice = on ? "Performance Mode ON — app ab fast chalega." : "Performance Mode OFF.";
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#modal-amdex-zoom-reset")?.addEventListener("click", () => {
+    applyAmdexZoom(1);
+    snapshot.notice = "Zoom reset to 100%.";
+    rerenderPreservingScroll();
+  });
+  void (async () => {
+    const el = document.querySelector("#modal-vpn-engine-status");
+    if (!el) return;
+    try {
+      const st = await invoke<string>("vpn_status");
+      el.textContent = st === "off" ? "Off" : `On (${st.replace("on:", "").toUpperCase() || "auto"})`;
+    } catch { el.textContent = "—"; }
+  })();
   document.querySelector<HTMLInputElement>("#modal-amdex-sounds")?.addEventListener("change", (ev) => {
     const on = (ev.target as HTMLInputElement).checked;
     localStorage.setItem("amdex-sounds", on ? "on" : "off");
@@ -29884,6 +29916,10 @@ async function refreshVpnChip(): Promise<void> {
   } catch { /* chip stays */ }
 }
 function initAmdexZoomAndVpnChip(): void {
+  if (localStorage.getItem("amdex-perf") === "on" || (localStorage.getItem("amdex-perf") === null && (navigator.hardwareConcurrency || 8) <= 4)) {
+    document.documentElement.classList.add("amdex-perf");
+    localStorage.setItem("amdex-perf", "on");
+  }
   applyAmdexZoom(amdexZoom());
   const bar = document.createElement("div");
   bar.className = "amdex-zoom-bar";
