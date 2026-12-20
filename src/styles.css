@@ -15492,3 +15492,73 @@ body.wx-split-dragging {
 .group-msg-pending{position:relative;overflow:hidden}
 .group-msg-pending::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(168,85,247,.18) 50%,transparent 70%);animation:amdexShimmer 1.4s infinite}
 @keyframes amdexShimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+
+/* ============ AMDEX Light Premium Theme (Boss edition) ============ */
+:root{
+  --amdex-grad:linear-gradient(120deg,#6366f1,#a855f7 55%,#ec4899);
+  --amdex-grad-soft:linear-gradient(120deg,rgba(99,102,241,.12),rgba(168,85,247,.10),rgba(236,72,153,.10));
+  --amdex-amber:#f59e0b;
+  --amdex-ink:#232338;
+}
+body{background:#FFFDF9}
+:root[data-theme="dark"] body{background:#12121c}
+/* ambient glow backdrop */
+.wx-shell,.app-shell,main{background:
+  radial-gradient(700px 420px at 8% -5%,rgba(99,102,241,.10),transparent 60%),
+  radial-gradient(700px 420px at 95% 0%,rgba(236,72,153,.08),transparent 60%),
+  radial-gradient(600px 500px at 50% 110%,rgba(245,158,11,.07),transparent 60%)}
+/* headers */
+.group-chat-header,.wx-group-header,.chat-header{backdrop-filter:blur(14px);background:linear-gradient(120deg,rgba(255,253,249,.85),rgba(243,240,255,.75));border-bottom:1px solid rgba(168,85,247,.18)}
+:root[data-theme="dark"] .group-chat-header{background:rgba(24,24,38,.8)}
+.group-chat-title{background:var(--amdex-grad);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:800;letter-spacing:.2px}
+.wx-hdr-btn{border-radius:999px!important;border:1px solid rgba(168,85,247,.25)!important;background:rgba(255,255,255,.7);transition:all .18s ease;font-weight:600}
+.wx-hdr-btn:hover{background:var(--amdex-grad-soft);transform:translateY(-1px);box-shadow:0 4px 14px rgba(168,85,247,.22)}
+.wx-hdr-btn.active{background:var(--amdex-grad);color:#fff!important;border-color:transparent!important;box-shadow:0 6px 16px rgba(168,85,247,.35)}
+/* message bubbles */
+.group-bubble{border-radius:18px!important;transition:transform .15s ease,box-shadow .15s ease}
+.group-bubble.user{background:var(--amdex-grad)!important;color:#fff!important;box-shadow:0 8px 22px rgba(124,58,237,.28);border-bottom-right-radius:6px!important}
+.group-bubble.user *{color:#fff!important}
+.group-bubble.assistant{background:#ffffff!important;border:1px solid rgba(168,85,247,.16)!important;box-shadow:0 6px 18px rgba(35,35,56,.07);border-bottom-left-radius:6px!important}
+:root[data-theme="dark"] .group-bubble.assistant{background:#1d1d2e!important}
+.group-bubble:hover{transform:translateY(-1px)}
+.group-msg-name{font-weight:800;background:var(--amdex-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.group-provider-tag{background:var(--amdex-grad-soft)!important;border:1px solid rgba(168,85,247,.25);border-radius:999px!important;font-weight:700}
+/* composer */
+.group-composer textarea,.composer textarea,#group-composer-input{border-radius:20px!important;border:1.5px solid rgba(168,85,247,.3)!important;background:rgba(255,255,255,.9)!important;box-shadow:0 8px 24px rgba(99,102,241,.10);transition:all .18s ease}
+.group-composer textarea:focus,.composer textarea:focus{border-color:#a855f7!important;box-shadow:0 0 0 4px rgba(168,85,247,.16),0 10px 26px rgba(99,102,241,.16);outline:none}
+.group-send-btn,button.group-send-btn{background:var(--amdex-grad)!important;color:#fff!important;border:none!important;border-radius:999px!important;font-weight:800;box-shadow:0 8px 20px rgba(168,85,247,.38);transition:all .18s ease}
+.group-send-btn:hover{transform:translateY(-1px) scale(1.03);box-shadow:0 12px 26px rgba(168,85,247,.45)}
+/* mode chips */
+.workflow-mode-btn,.group-mode-btn{border-radius:999px!important;transition:all .15s ease;font-weight:600}
+.workflow-mode-btn.active,.group-mode-btn.active{background:var(--amdex-grad)!important;color:#fff!important;box-shadow:0 6px 16px rgba(168,85,247,.32)}
+/* contacts rail */
+.wx-chat-row,.wx-contact-row{border-radius:14px!important;margin:2px 6px;transition:all .15s ease}
+.wx-chat-row:hover,.wx-contact-row:hover{background:var(--amdex-grad-soft);transform:translateX(2px)}
+.wx-chat-row.active,.wx-contact-row.active{background:var(--amdex-grad-soft);box-shadow:inset 3px 0 0 #a855f7,0 4px 14px rgba(168,85,247,.14)}
+.wx-contact-avatar,.group-msg-avatar{border-radius:50%!important;box-shadow:0 0 0 2px #fff,0 0 0 4px rgba(168,85,247,.35)}
+/* buttons everywhere */
+.btn-primary,.btn.primary{background:var(--amdex-grad)!important;border:none!important;color:#fff!important;border-radius:12px!important;font-weight:700;box-shadow:0 6px 16px rgba(168,85,247,.3)}
+.btn{border-radius:12px!important;transition:all .15s ease}
+.btn:hover{transform:translateY(-1px)}
+.mini-link-btn{border-radius:999px!important;font-weight:600}
+.mini-link-btn:hover{background:var(--amdex-grad-soft)}
+/* modals & cards */
+.modal-card,.modal,.settings-modal{border-radius:22px!important;box-shadow:0 24px 60px rgba(35,35,56,.22),0 0 0 1px rgba(168,85,247,.14)!important;overflow:hidden}
+.modal-card h2,.modal h2{background:var(--amdex-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+/* inputs */
+.modal-input,input[type="text"],input[type="search"],select,textarea{border-radius:12px!important}
+.modal-input:focus,input:focus,select:focus{border-color:#a855f7!important;box-shadow:0 0 0 3px rgba(168,85,247,.16)!important;outline:none}
+/* status pills */
+.group-round-chip,.status-pill{border-radius:999px!important;font-weight:700}
+/* scrollbars */
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#818cf8,#e879f9);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+/* message entrance */
+.group-msg{animation:amdexRise .28s ease both}
+@keyframes amdexRise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* compare + constellation polish */
+.amdex-compare{box-shadow:0 14px 34px rgba(99,102,241,.14)}
+.amdex-compare-card{box-shadow:0 8px 20px rgba(35,35,56,.06);transition:all .15s ease}
+.amdex-compare-card:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(168,85,247,.18)}
+.amdex-constellation{box-shadow:0 10px 26px rgba(99,102,241,.12)}
