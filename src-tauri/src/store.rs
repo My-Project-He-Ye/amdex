@@ -478,6 +478,17 @@ impl Store {
         conn.query_row("SELECT group_name FROM account_groups WHERE account_id=?1", params![account_id], |r| r.get(0)).unwrap_or_default()
     }
 
+    pub fn provider_month_cost(&self, provider_id: &str) -> f64 {
+        let Ok(conn) = self.conn.lock() else { return 0.0 };
+        let month_start = now_secs() - 30 * 24 * 3600;
+        conn.query_row(
+            "SELECT COALESCE(SUM(cost_usd),0) FROM usage WHERE provider_id=?1 AND created_at>=?2",
+            params![provider_id, month_start],
+            |r| r.get(0),
+        )
+        .unwrap_or(0.0)
+    }
+
     pub fn list_notes(&self) -> Result<Vec<Note>, String> {
         let conn = self.conn.lock().map_err(|_| "store locked")?;
         let mut stmt = conn

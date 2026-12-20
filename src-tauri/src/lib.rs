@@ -910,6 +910,47 @@ fn search_all(state: State<'_, Arc<AppState>>, query: String) -> Result<serde_js
     }))
 }
 
+/// SmartDispatch: route a task to the AIs best suited for it, with reasons.
+#[tauri::command]
+fn smart_route(message: String) -> serde_json::Value {
+    let m = message.to_lowercase();
+    let (kind, picks): (&str, Vec<&str>) = if ["code", "bug", "function", "python", "javascript", "rust", "program"].iter().any(|k| m.contains(k)) {
+        ("Coding", vec!["claude", "deepseek", "openai"])
+    } else if ["math", "calculate", "equation", "proof", "physics"].iter().any(|k| m.contains(k)) {
+        ("Math / reasoning", vec!["deepseek", "gemini", "openai"])
+    } else if ["write", "article", "story", "poem", "essay", "script"].iter().any(|k| m.contains(k)) {
+        ("Writing", vec!["claude", "openai", "gemini"])
+    } else if ["research", "find", "compare", "latest", "news"].iter().any(|k| m.contains(k)) {
+        ("Research", vec!["gemini", "claude", "openai"])
+    } else if ["urdu", "translate", "translation"].iter().any(|k| m.contains(k)) {
+        ("Language / Urdu", vec!["claude", "gemini", "openai"])
+    } else {
+        ("General", vec!["openai", "claude", "gemini"])
+    };
+    let profiles = seed_profiles();
+    let chosen: Vec<String> = profiles.iter().filter(|p| picks.iter().any(|k| p.id.contains(k) || p.name.to_lowercase().contains(k))).map(|p| p.id.clone()).collect();
+    serde_json::json!({"taskType": kind, "providerIds": chosen, "reason": format!("'{kind}' tasks route to the strongest matching AIs; others are skipped to save cost.")})
+}
+
+/// AnswerMatrix: compare group answers — agreements, conflicts, missing points, ranking.
+#[tauri::command]
+async fn answer_matrix(state: State<'_, Arc<AppState>>, question: String, answers: Vec<serde_json::Value>) -> Result<String, String> {
+    let joined = answers.iter().map(|a| format!("## {}\n{}", a["provider"].as_str().unwrap_or(""), a["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n\n");
+    let reviewer = agent_by_name("Reviewer");
+    let (out, _c) = agent_call(&state, &reviewer, &format!("Build an Answer Matrix comparing these answers to the question. Output: 1) agreements, 2) conflicts/contradictions, 3) points only one answer covered, 4) ranking best→weakest with one-line reasons, 5) the single best combined answer:\n\nQUESTION: {question}\n\n{joined}")).await?;
+    Ok(out)
+}
+
+/// Plan Auditor: real usage per provider vs value (wins tracked in the UI).
+#[tauri::command]
+fn plan_audit(state: State<'_, Arc<AppState>>) -> serde_json::Value {
+    let profiles = seed_profiles();
+    let rows: Vec<_> = profiles.iter().map(|p| {
+        serde_json::json!({"provider": p.name, "model": p.model, "monthCostUsd": state.store.provider_month_cost(&p.id)})
+    }).collect();
+    serde_json::json!({"providers": rows, "monthBudgetUsd": state.store.month_budget_usd(), "monthSpentUsd": state.store.month_cost_usd()})
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -952,7 +993,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all])
+        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all, smart_route, answer_matrix, plan_audit])
         .run(tauri::generate_context!())
         .expect("error while running AMDEX");
 }

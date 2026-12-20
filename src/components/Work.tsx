@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   askKnowledge, createSkill, exportRun, hookMatrix, injectSchema, listSchedules, listSkills,
-  addAccount, batonPass, crossExamine, deleteAccount, exportState, groupChat, groupDebate, importState, intentMirror, listAccounts, listTemplates, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, openGroup, prospectAutopsy, runSkill, runTask, scheduleTask, searchAll, secondOpinion, setAccountGroup, shipGate, teleport, threadDna, verifyPlacement,
+  addAccount, answerMatrix, batonPass, crossExamine, deleteAccount, exportState, groupChat, groupDebate, importState, intentMirror, listAccounts, listNotes, listTemplates, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, openGroup, planAudit, prospectAutopsy, runSkill, runTask, scheduleTask, searchAll, secondOpinion, setAccountGroup, shipGate, smartRoute, teleport, threadDna, verifyPlacement,
   type Account, type BatonStep, type CrossVote, type DebateTurn, type GroupAnswer, type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type Template, type BriefingRun,
 } from "../lib/api";
 
@@ -475,15 +475,26 @@ export function GroupChatPanel() {
   const [debate, setDebate] = useState<{ transcript: DebateTurn[]; verdict: string } | null>(null);
   const [exam, setExam] = useState<{ votes: CrossVote[]; tally: { supported: number; disputed: number; unsure: number } } | null>(null);
   const [blind, setBlind] = useState(false);
+  const [smart, setSmart] = useState(false);
+  const [routeInfo, setRouteInfo] = useState("");
+  const [matrix, setMatrix] = useState("");
+  const [pack, setPack] = useState("");
+  const [notes, setNotes] = useState<{ title: string; body: string }[]>([]);
+  useEffect(() => { listNotes().then(setNotes).catch(() => {}); }, []);
   const [voted, setVoted] = useState<number | null>(null);
   const [wins, setWins] = useState<Record<string, number>>(() => JSON.parse(localStorage.getItem("amdex-wins") || "{}"));
   const inputStyle = { border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px", background: "var(--card)", color: "var(--text)" } as const;
   async function send() {
     if (!message.trim() || busy) return;
-    setBusy(true); setResult(null); setDebate(null); setExam(null); setVoted(null);
-    if (gmode === "debate") setDebate(await groupDebate(message.trim(), 2));
-    else if (gmode === "examine") setExam(await crossExamine(message.trim()));
-    else setResult(await groupChat(message.trim(), []));
+    setBusy(true); setResult(null); setDebate(null); setExam(null); setVoted(null); setMatrix("");
+    const fullMessage = pack ? `[Shared context pack]\n${pack}\n\n---\n\n${message.trim()}` : message.trim();
+    if (gmode === "debate") setDebate(await groupDebate(fullMessage, 2));
+    else if (gmode === "examine") setExam(await crossExamine(fullMessage));
+    else if (smart) {
+      const route = await smartRoute(fullMessage);
+      setRouteInfo(`${route.taskType}: ${route.reason}`);
+      setResult(await groupChat(fullMessage, route.providerIds));
+    } else setResult(await groupChat(fullMessage, []));
     setBusy(false);
   }
   function vote(i: number) {
@@ -504,8 +515,17 @@ export function GroupChatPanel() {
         <button className="btn" onClick={() => setGmode("debate")} style={gmode === "debate" ? { background: "#7C3AED", color: "#fff" } : undefined}>Debate</button>
         <button className="btn" onClick={() => setGmode("examine")} style={gmode === "examine" ? { background: "#7C3AED", color: "#fff" } : undefined}>Cross-Examine</button>
         <span className="spacer" />
+        <button className="btn" onClick={() => setSmart(!smart)} style={smart ? { background: "#7C3AED", color: "#fff" } : undefined}>SmartDispatch {smart ? "ON" : "OFF"}</button>
         <button className="btn" onClick={() => setBlind(!blind)}>{blind ? "Naam dikhao" : "Blind vote (naam chhupao)"}</button>
       </div>
+      <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <span className="muted">Context Pack (sab AI ko ek hi maloomat):</span>
+        <button className="btn" onClick={() => setPack("")} style={!pack ? { background: "#7C3AED", color: "#fff" } : undefined}>None</button>
+        {notes.map((n) => (
+          <button key={n.title} className="btn" onClick={() => setPack(n.body)} style={pack === n.body ? { background: "#7C3AED", color: "#fff" } : undefined}>{n.title}</button>
+        ))}
+      </div>
+      {routeInfo && <div className="muted" style={{ marginTop: 6 }}>🧭 {routeInfo}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
         <input value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder={gmode === "examine" ? "Dawa likho jo check karna hai…" : "Group ko sawal bhejo…"} style={{ flex: 1, ...inputStyle }} />
         <button className="btn grad" onClick={send} disabled={busy}>{busy ? "Chal raha hai…" : "Send"}</button>
@@ -525,7 +545,9 @@ export function GroupChatPanel() {
           <div className="card" style={{ marginTop: 10, borderColor: "var(--vio)" }}>
             <div className="name">Commander — sab ka best mila kar</div>
             <div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{result.synthesis}</div>
+            <button className="btn" style={{ marginTop: 8 }} disabled={busy} onClick={async () => { setBusy(true); setMatrix(await answerMatrix(message, result.answers)); setBusy(false); }}>AnswerMatrix — muqabla karo</button>
           </div>
+          {matrix && <pre className="card" style={{ marginTop: 8, whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.5 }}>{matrix}</pre>}
         </>
       )}
       {debate && (
@@ -615,6 +637,33 @@ export function RelayPanel() {
           {found.notes.length === 0 && found.runs.length === 0 && <div className="muted">Kuch nahi mila.</div>}
         </div>
       )}
+    </div>
+  );
+}
+
+/* ---------- Plan Auditor: kis AI par kitna kharcha, kitni jeet ---------- */
+export function AuditorPanel() {
+  const [audit, setAudit] = useState<{ providers: { provider: string; model: string; monthCostUsd: number }[]; monthBudgetUsd: number; monthSpentUsd: number } | null>(null);
+  const wins: Record<string, number> = JSON.parse(localStorage.getItem("amdex-wins") || "{}");
+  useEffect(() => { planAudit().then(setAudit); }, []);
+  if (!audit) return null;
+  return (
+    <div className="canvas">
+      <div className="section-title">Plan Auditor — paisa kahan ja raha hai</div>
+      <div className="muted">Is mahine kharcha ${audit.monthSpentUsd.toFixed(2)} / budget ${audit.monthBudgetUsd.toFixed(2)}. Blind votes mein jo AI jeet-ta hai, wahi paisay ke qabil hai.</div>
+      {audit.providers.map((p) => {
+        const w = Object.entries(wins).find(([k]) => k.toLowerCase().includes(p.provider.split(" ")[0].toLowerCase()))?.[1] || 0;
+        return (
+          <div key={p.provider} className="row" style={{ marginTop: 8 }}>
+            <span className="name">{p.provider}</span>
+            <span className="muted">{p.model}</span>
+            <span className="spacer" />
+            <span className="tag">${p.monthCostUsd.toFixed(2)}</span>
+            <span className="tag">{w} jeet</span>
+            <span className="muted">{p.monthCostUsd > 0 && w === 0 ? "⚠ kharcha hai, jeet nahi — review karo" : w > 0 ? "✓ value de raha hai" : "abhi data kam hai"}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }

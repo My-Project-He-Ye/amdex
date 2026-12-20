@@ -247,6 +247,16 @@ export async function searchAll(query: string): Promise<{ notes: { title: string
   try { return await invoke("search_all", { query }); } catch { return { notes: [], runs: [] }; }
 }
 
+export async function smartRoute(message: string): Promise<{ taskType: string; providerIds: string[]; reason: string }> {
+  try { return await invoke("smart_route", { message }); } catch { return { taskType: "General", providerIds: [], reason: "Demo routing." }; }
+}
+export async function answerMatrix(question: string, answers: GroupAnswer[]): Promise<string> {
+  try { return await invoke<string>("answer_matrix", { question, answers }); } catch { return "Demo matrix — desktop app compares agreements, conflicts and rankings."; }
+}
+export async function planAudit(): Promise<{ providers: { provider: string; model: string; monthCostUsd: number }[]; monthBudgetUsd: number; monthSpentUsd: number }> {
+  try { return await invoke("plan_audit"); } catch { return { providers: [], monthBudgetUsd: 20, monthSpentUsd: 0 }; }
+}
+
 export async function saveProviderKey(providerId: string, apiKey: string): Promise<void> {
   // Keys go to the OS credential store via the Rust backend; never persisted in the frontend.
   await invoke("save_provider_key", { providerId, apiKey });
