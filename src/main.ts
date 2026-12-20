@@ -8995,6 +8995,16 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         <select id="modal-language-select" class="modal-input setting-select">
           <option value="zh-CN" lang="zh-CN" ${getLanguage() === "zh-CN" ? "selected" : ""}>简体中文</option>
           <option value="en" lang="en" ${getLanguage() === "en" ? "selected" : ""}>English</option>
+          <option value="ur" lang="ur" ${getLanguage() === "ur" ? "selected" : ""}>اردو (Urdu)</option>
+          <option value="ar" lang="ar" ${getLanguage() === "ar" ? "selected" : ""}>العربية (Arabic)</option>
+          <option value="hi" lang="hi" ${getLanguage() === "hi" ? "selected" : ""}>हिन्दी (Hindi)</option>
+          <option value="es" lang="es" ${getLanguage() === "es" ? "selected" : ""}>Español</option>
+          <option value="fr" lang="fr" ${getLanguage() === "fr" ? "selected" : ""}>Français</option>
+          <option value="de" lang="de" ${getLanguage() === "de" ? "selected" : ""}>Deutsch</option>
+          <option value="tr" lang="tr" ${getLanguage() === "tr" ? "selected" : ""}>Türkçe</option>
+          <option value="id" lang="id" ${getLanguage() === "id" ? "selected" : ""}>Bahasa Indonesia</option>
+          <option value="pt" lang="pt" ${getLanguage() === "pt" ? "selected" : ""}>Português</option>
+          <option value="ru" lang="ru" ${getLanguage() === "ru" ? "selected" : ""}>Русский</option>
         </select>
       </label>
       <div class="appearance-section">

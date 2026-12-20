@@ -1,14 +1,27 @@
 import { english } from "./locales/en";
+import { urdu } from "./locales/ur";
+import { arabic } from "./locales/ar";
+import { hindi } from "./locales/hi";
 
-export type AppLanguage = "zh-CN" | "en";
+export type AppLanguage = "zh-CN" | "en" | "ur" | "ar" | "hi" | "es" | "fr" | "de" | "tr" | "id" | "pt" | "ru";
 
 const LANGUAGE_STORAGE_KEY = "maam_language";
 const translations: Readonly<Record<string, string>> = english;
+const LOCALE_MAPS: Partial<Record<AppLanguage, Readonly<Record<string, string>>>> = {
+  en: english,
+  ur: urdu,
+  ar: arabic,
+  hi: hindi,
+};
+const RTL_LANGUAGES = new Set<AppLanguage>(["ur", "ar"]);
+function applyDirection(): void {
+  document.documentElement.dir = RTL_LANGUAGES.has(language) ? "rtl" : "ltr";
+}
 
 function loadLanguage(): AppLanguage {
   try {
     const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (saved === "zh-CN" || saved === "en") return saved;
+    if (saved === "zh-CN" || saved === "en" || saved === "ur" || saved === "ar" || saved === "hi" || saved === "es" || saved === "fr" || saved === "de" || saved === "tr" || saved === "id" || saved === "pt" || saved === "ru") return saved;
   } catch {
   }
   return /^zh(?:-|$)/i.test(navigator.language) ? "zh-CN" : "en";
@@ -16,6 +29,7 @@ function loadLanguage(): AppLanguage {
 
 let language = loadLanguage();
 document.documentElement.lang = language;
+document.documentElement.dir = RTL_LANGUAGES.has(language) ? "rtl" : "ltr";
 document.title = "AMDEX";
 
 export function getLanguage(): AppLanguage {
@@ -25,6 +39,7 @@ export function getLanguage(): AppLanguage {
 export function setLanguage(next: AppLanguage): void {
   language = next;
   document.documentElement.lang = next;
+  applyDirection();
   document.title = "AMDEX";
   try {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, next);
@@ -51,12 +66,15 @@ function interpolate(message: string, values: MessageValue[]): string {
 }
 
 export function t(source: string, ...values: MessageValue[]): string {
-  const message = language === "en" && Object.hasOwn(translations, source) ? translations[source] : source;
+  const map = LOCALE_MAPS[language];
+  const message = language === "zh-CN" ? source : (map && Object.hasOwn(map, source) ? map[source] : (Object.hasOwn(translations, source) ? translations[source] : source));
   return interpolate(message, values);
 }
 
 export function tHtml(source: string, ...values: MessageValue[]): string {
-  const message = language === "en" && Object.hasOwn(translations, source) ? escapeHtml(translations[source]) : source;
+  const map = LOCALE_MAPS[language];
+  const raw = language === "zh-CN" ? source : (map && Object.hasOwn(map, source) ? map[source] : (Object.hasOwn(translations, source) ? translations[source] : source));
+  const message = raw === source ? source : escapeHtml(raw);
   return interpolate(message, values);
 }
 
