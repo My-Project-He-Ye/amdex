@@ -24,6 +24,10 @@ sha2 = "0.10"
 futures-util = "0.3"
 keyring = "3"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+aes-gcm = "0.10"
+pbkdf2 = "0.12"
+rand = "0.8"
+base64 = "0.22"
 
 [profile.release]
 lto = true

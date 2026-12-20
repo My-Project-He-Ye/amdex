@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   askKnowledge, createSkill, exportRun, hookMatrix, injectSchema, listSchedules, listSkills,
-  accountHealth, addAccount, answerMatrix, batonPass, commandDeck, createFlow, crossExamine, deleteAccount, exportState, groupChat, groupDebate, importState, intentMirror, listAccounts, listFlows, listNotes, listTemplates, marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, openGroup, planAudit, prospectAutopsy, runFlow, runSkill, runTask, saveNote, scheduleTask, searchAll, secondOpinion, setAccountGroup, shipGate, smartRoute, teleport, threadDna, usageBoard, verifyPlacement,
+  accountHealth, addAccount, answerMatrix, batonPass, commandDeck, computerFiles, computerShell, createFlow, crossExamine, deleteAccount, exportBackup, exportState, groupChat, groupDebate, importBackup, importState, intentMirror, listAccounts, listFlows, listNotes, listTemplates, marginCalc, mcpCall, mcpListTools, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, openGroup, planAudit, prospectAutopsy, runFlow, runSkill, runTask, saveNote, scheduleTask, searchAll, secondOpinion, setAccountGroup, shipGate, smartRoute, teleport, threadDna, usageBoard, verifyPlacement,
   type Account, type BatonStep, type CrossVote, type DebateTurn, type Flow, type GroupAnswer, type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type Template, type BriefingRun,
 } from "../lib/api";
 
@@ -736,6 +736,84 @@ export function DeckPanel() {
         </div>
       ))}
       {flowOut && <div className="card" style={{ marginTop: 8, borderColor: "var(--vio)" }}><div className="name">Flow final</div><div style={{ marginTop: 6, whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{flowOut.final}</div></div>}
+    </div>
+  );
+}
+
+/* ---------- Diehao Port: MCP, Computer Use, Encrypted Backup ---------- */
+export function DiehaoPanel() {
+  const [serverCmd, setServerCmd] = useState("npx -y @modelcontextprotocol/server-filesystem .");
+  const [tools, setTools] = useState<{ name: string; description?: string }[]>([]);
+  const [toolName, setToolName] = useState("");
+  const [toolArgs, setToolArgs] = useState("{}");
+  const [toolOut, setToolOut] = useState("");
+  const [cmd, setCmd] = useState("");
+  const [approved, setApproved] = useState(false);
+  const [cmdOut, setCmdOut] = useState("");
+  const [filePath, setFilePath] = useState("notes/hello.txt");
+  const [fileContent, setFileContent] = useState("");
+  const [fileOut, setFileOut] = useState("");
+  const [password, setPassword] = useState("");
+  const [backupMsg, setBackupMsg] = useState("");
+  const inputStyle = { border: "1px solid var(--border)", borderRadius: 10, padding: "8px 10px", background: "var(--card)", color: "var(--text)" } as const;
+  return (
+    <div className="canvas">
+      <div className="section-title">Diehao Power — MCP, Computer Use, Encrypted Backup</div>
+      <div className="muted">Original Diehao project se port kiye gaye modules: <b>MCP Bridge</b> (bahari tools jodo), <b>Computer Use</b> (approval ke saath computer par kaam), <b>Encrypted Backup</b> (password se band backup file).</div>
+      <div className="section-title" style={{ marginTop: 12 }}>MCP Bridge</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <input value={serverCmd} onChange={(e) => setServerCmd(e.target.value)} style={{ flex: 1, minWidth: 220, ...inputStyle }} />
+        <button className="btn grad" onClick={async () => { const r = await mcpListTools(serverCmd); setTools(r.tools || []); }}>Tools dekho</button>
+      </div>
+      {tools.map((t) => (
+        <div key={t.name} className="row" style={{ marginTop: 6 }}>
+          <span className="name">{t.name}</span><span className="muted">{t.description || ""}</span><span className="spacer" />
+          <button className="btn" onClick={() => setToolName(t.name)}>Chuno</button>
+        </div>
+      ))}
+      <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <input value={toolName} onChange={(e) => setToolName(e.target.value)} placeholder="Tool naam" style={inputStyle} />
+        <input value={toolArgs} onChange={(e) => setToolArgs(e.target.value)} placeholder='Args JSON: {"path":"."}' style={{ flex: 1, minWidth: 160, ...inputStyle }} />
+        <button className="btn" onClick={async () => setToolOut(JSON.stringify(await mcpCall(serverCmd, toolName, toolArgs), null, 2))}>Tool chalao</button>
+      </div>
+      {toolOut && <pre className="card" style={{ marginTop: 8, whiteSpace: "pre-wrap", fontSize: 12 }}>{toolOut.slice(0, 2000)}</pre>}
+      <div className="section-title" style={{ marginTop: 14 }}>Computer Use</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <input value={cmd} onChange={(e) => setCmd(e.target.value)} placeholder="Command: e.g. dir / echo hello" style={{ flex: 1, minWidth: 200, ...inputStyle }} />
+        <label className="muted"><input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} /> Approve (risky commands)</label>
+        <button className="btn grad" onClick={async () => setCmdOut(await computerShell(cmd, approved))}>Chalao</button>
+      </div>
+      {cmdOut && <pre className="card" style={{ marginTop: 8, whiteSpace: "pre-wrap", fontSize: 12 }}>{cmdOut.slice(0, 3000)}</pre>}
+      <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <input value={filePath} onChange={(e) => setFilePath(e.target.value)} style={{ flex: 1, minWidth: 160, ...inputStyle }} />
+        <button className="btn" onClick={async () => setFileOut(await computerFiles("list", "."))}>Workspace list</button>
+        <button className="btn" onClick={async () => setFileOut(await computerFiles("read", filePath))}>Read</button>
+        <button className="btn" onClick={async () => setFileOut(await computerFiles("write", filePath, fileContent))}>Write</button>
+      </div>
+      <textarea value={fileContent} onChange={(e) => setFileContent(e.target.value)} placeholder="File content (Write ke liye)" style={{ width: "100%", marginTop: 6, minHeight: 60, ...inputStyle }} />
+      {fileOut && <pre className="card" style={{ marginTop: 8, whiteSpace: "pre-wrap", fontSize: 12 }}>{fileOut.slice(0, 3000)}</pre>}
+      <div className="section-title" style={{ marginTop: 14 }}>Encrypted Backup</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Backup password" style={inputStyle} />
+        <button className="btn grad" onClick={async () => {
+          const data = await exportBackup(password);
+          if (!data) { setBackupMsg("Backup nahi bana — desktop app mein chalega."); return; }
+          const blob = new Blob([data], { type: "text/plain" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a"); a.href = url; a.download = "amdex-backup.amdex"; a.click();
+          URL.revokeObjectURL(url);
+          setBackupMsg("Encrypted backup download ho gaya.");
+        }}>Backup banao</button>
+        <label className="btn" style={{ cursor: "pointer" }}>
+          Backup restore
+          <input type="file" accept=".amdex,.txt" style={{ display: "none" }} onChange={async (e) => {
+            const f = e.target.files?.[0]; if (!f) return;
+            const n = await importBackup(await f.text(), password);
+            setBackupMsg(n > 0 ? `Restore ho gaya: ${n} items.` : "Restore nahi hua — password check karo.");
+          }} />
+        </label>
+      </div>
+      {backupMsg && <div className="muted" style={{ marginTop: 6 }}>{backupMsg}</div>}
     </div>
   );
 }

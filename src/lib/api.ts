@@ -280,6 +280,25 @@ export async function saveNote(title: string, body: string): Promise<void> {
   try { await invoke("save_note", { title, body }); } catch { /* demo */ }
 }
 
+export async function mcpListTools(serverCmd: string): Promise<{ tools?: { name: string; description?: string }[] }> {
+  try { return await invoke("mcp_list_tools", { serverCmd }); } catch { return { tools: [{ name: "demo_tool", description: "Desktop app connects real MCP servers." }] }; }
+}
+export async function mcpCall(serverCmd: string, tool: string, argsJson: string): Promise<unknown> {
+  try { return await invoke("mcp_call", { serverCmd, tool, argsJson }); } catch { return { demo: true }; }
+}
+export async function computerShell(command: string, approved: boolean): Promise<string> {
+  try { return await invoke<string>("computer_shell", { command, approved }); } catch (e) { return String(e); }
+}
+export async function computerFiles(action: string, path: string, content?: string): Promise<string> {
+  try { return await invoke<string>("computer_files", { action, path, content: content ?? null }); } catch (e) { return String(e); }
+}
+export async function exportBackup(password: string): Promise<string> {
+  try { return await invoke<string>("export_backup", { password }); } catch { return ""; }
+}
+export async function importBackup(data: string, password: string): Promise<number> {
+  try { return await invoke<number>("import_backup", { data, password }); } catch { return 0; }
+}
+
 export async function saveProviderKey(providerId: string, apiKey: string): Promise<void> {
   // Keys go to the OS credential store via the Rust backend; never persisted in the frontend.
   await invoke("save_provider_key", { providerId, apiKey });

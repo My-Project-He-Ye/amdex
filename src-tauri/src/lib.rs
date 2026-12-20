@@ -1,3 +1,4 @@
+mod diehao_port;
 mod providers;
 mod store;
 
@@ -1015,6 +1016,74 @@ fn save_note(state: State<'_, Arc<AppState>>, title: String, body: String) -> Re
     state.store.save_note(&title, &body)
 }
 
+fn safe_join(base: &std::path::Path, rel: &str) -> Result<std::path::PathBuf, String> {
+    if rel.contains("..") || rel.starts_with('/') || rel.contains(':') {
+        return Err("Unsafe path rejected.".into());
+    }
+    Ok(base.join(rel))
+}
+
+/// MCP bridge (Diehao port): connect external MCP servers, list and call tools.
+#[tauri::command]
+fn mcp_list_tools(server_cmd: String) -> Result<serde_json::Value, String> {
+    let mut client = diehao_port::McpClient::spawn(&server_cmd)?;
+    client.list_tools()
+}
+
+#[tauri::command]
+fn mcp_call(server_cmd: String, tool: String, args_json: String) -> Result<serde_json::Value, String> {
+    let mut client = diehao_port::McpClient::spawn(&server_cmd)?;
+    let args: serde_json::Value = serde_json::from_str(&args_json).unwrap_or(serde_json::json!({}));
+    client.call_tool(&tool, args)
+}
+
+/// Computer Use (Diehao port): shell with risk tiers + approval, workspace file tools.
+#[tauri::command]
+fn computer_shell(state: State<'_, Arc<AppState>>, command: String, approved: bool) -> Result<String, String> {
+    let tier = diehao_port::classify_shell(&command);
+    state.store.audit("computer_shell", &format!("{tier}: {command}"));
+    diehao_port::run_shell(&command, approved)
+}
+
+#[tauri::command]
+fn computer_files(app: tauri::AppHandle, action: String, path: String, content: Option<String>) -> Result<String, String> {
+    let base = app.path().app_data_dir().map_err(|e| e.to_string())?.join("workspace");
+    std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+    let target = safe_join(&base, &path)?;
+    match action.as_str() {
+        "list" => {
+            let mut names: Vec<String> = Vec::new();
+            for entry in std::fs::read_dir(&target).map_err(|e| e.to_string())? {
+                let entry = entry.map_err(|e| e.to_string())?;
+                names.push(entry.file_name().to_string_lossy().to_string());
+            }
+            Ok(names.join("\n"))
+        }
+        "read" => std::fs::read_to_string(&target).map_err(|e| e.to_string()),
+        "write" => {
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(&target, content.unwrap_or_default()).map_err(|e| e.to_string())?;
+            Ok(format!("written: {}", target.display()))
+        }
+        _ => Err("unknown action (list/read/write)".into()),
+    }
+}
+
+/// Encrypted backup (Diehao port): password-protected .amdex backup of all state.
+#[tauri::command]
+fn export_backup(state: State<'_, Arc<AppState>>, password: String) -> Result<String, String> {
+    let snapshot = export_state(state.clone())?;
+    diehao_port::encrypt_backup(&snapshot, &password)
+}
+
+#[tauri::command]
+fn import_backup(state: State<'_, Arc<AppState>>, data: String, password: String) -> Result<usize, String> {
+    let json = diehao_port::decrypt_backup(&data, &password)?;
+    import_state(state, json)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1057,7 +1126,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all, smart_route, answer_matrix, plan_audit, command_deck, create_flow, list_flows, run_flow, account_health, usage_board, save_note])
+        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all, smart_route, answer_matrix, plan_audit, command_deck, create_flow, list_flows, run_flow, account_health, usage_board, save_note, mcp_list_tools, mcp_call, computer_shell, computer_files, export_backup, import_backup])
         .run(tauri::generate_context!())
         .expect("error while running AMDEX");
 }
