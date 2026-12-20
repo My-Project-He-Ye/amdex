@@ -1347,7 +1347,7 @@ async fn set_app_language(
     let (toggle, quit, tooltip) = if english {
       ("Show / Hide Window", "Quit 叠号", "叠号 · AI Account Manager")
     } else {
-      ("显示 / 隐藏窗口", "退出叠号", "叠号 · AI 助手账号切换器")
+      ("Show / Hide window", "Quit AMDEX", "叠号 · AI 助手账号切换器")
     };
     let items = app.state::<TrayItems>();
     items.toggle.set_text(toggle).map_err(|err| err.to_string())?;
@@ -2165,6 +2165,86 @@ async fn open_browser_extension_dir(
 struct ImChannelSaveResponse {
   snapshot: ManagerSnapshot,
   statuses: Vec<ImChannelRuntimeStatus>,
+}
+
+
+#[tauri::command]
+async fn save_connection_helper(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  proxy_url: String,
+  scope: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can change connection settings".to_string());
+  }
+  mgr.save_connection_helper(&app, proxy_url, scope).await
+}
+
+#[tauri::command]
+async fn test_connection(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  proxy_url: String,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can test the connection".to_string());
+  }
+  mgr.test_connection(proxy_url).await
+}
+
+#[tauri::command]
+async fn save_telegram_settings(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  token: String,
+  group_id: Option<String>,
+  enabled: bool,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can change Telegram settings".to_string());
+  }
+  mgr.save_telegram_settings(&app, token, group_id, enabled).await
+}
+
+#[tauri::command]
+async fn get_telegram_status(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<session_manager::TelegramStatus, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can view Telegram status".to_string());
+  }
+  Ok(mgr.telegram_status().await)
+}
+
+#[tauri::command]
+async fn save_whatsapp_settings(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  phone_number_id: String,
+  access_token: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can change WhatsApp settings".to_string());
+  }
+  mgr.save_whatsapp_settings(&app, phone_number_id, access_token).await
+}
+
+#[tauri::command]
+async fn whatsapp_send_text(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  to_number: String,
+  text: String,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can send WhatsApp messages".to_string());
+  }
+  mgr.whatsapp_send_text(to_number, text).await
 }
 
 #[tauri::command]
@@ -3530,15 +3610,30 @@ pub fn run() {
       let app_data_dir = app.path().app_data_dir()?;
       let session_mgr = Arc::new(SessionManager::new(app_data_dir));
       app.manage(Arc::clone(&session_mgr));
+      // AMDEX: resume the Telegram bot bridge on startup when enabled.
+      {
+        let mgr = Arc::clone(&session_mgr);
+        let handle = app.handle().clone();
+        tauri::async_runtime::spawn(async move {
+          let enabled = {
+            let locked = mgr.inner.lock().await;
+            locked.store.settings.telegram_enabled
+              && !locked.store.settings.telegram_bot_token.trim().is_empty()
+          };
+          if enabled {
+            mgr.start_telegram_loop(handle);
+          }
+        });
+      }
 
       #[cfg(desktop)]
       {
         use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
         use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-        let toggle_item = MenuItem::with_id(app, "tray_toggle", "显示 / 隐藏窗口", true, None::<&str>)?;
+        let toggle_item = MenuItem::with_id(app, "tray_toggle", "Show / Hide window", true, None::<&str>)?;
         let sep_item = PredefinedMenuItem::separator(app)?;
-        let quit_item = MenuItem::with_id(app, "tray_quit", "退出叠号", true, None::<&str>)?;
+        let quit_item = MenuItem::with_id(app, "tray_quit", "Quit AMDEX", true, None::<&str>)?;
         let tray_menu = Menu::with_items(app, &[&toggle_item, &sep_item, &quit_item])?;
         let tray_icon = match app.default_window_icon().cloned() {
           Some(icon) => icon,
@@ -3547,7 +3642,7 @@ pub fn run() {
         let _tray = TrayIconBuilder::with_id("main-tray")
           .icon(tray_icon)
           .menu(&tray_menu)
-          .tooltip("叠号 · AI 助手账号切换器")
+          .tooltip("AMDEX · All your AI accounts in one workspace")
           .show_menu_on_left_click(false)
           .on_menu_event(|app_handle, event| match event.id().as_ref() {
             "tray_toggle" => SessionManager::toggle_main_window(app_handle),
@@ -4011,6 +4106,12 @@ pub fn run() {
       get_browser_bridge_status,
       update_browser_bridge_config,
       open_browser_extension_dir,
+      save_connection_helper,
+      test_connection,
+      save_telegram_settings,
+      get_telegram_status,
+      save_whatsapp_settings,
+      whatsapp_send_text,
       get_im_channel_statuses,
       save_im_channel,
       delete_im_channel,

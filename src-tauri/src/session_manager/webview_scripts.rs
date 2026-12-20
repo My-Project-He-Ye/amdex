@@ -2210,7 +2210,10 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
       host === 'gemini.google.com' ||
       host === 'chat.deepseek.com' || host.endsWith('.deepseek.com') ||
       host === 'kimi.com' || host.endsWith('.kimi.com') ||
-      host === 'perplexity.ai' || host.endsWith('.perplexity.ai');
+      host === 'perplexity.ai' || host.endsWith('.perplexity.ai') ||
+      host === 'web.whatsapp.com' ||
+      host === 'web.telegram.org' ||
+      host === 'instagram.com' || host.endsWith('.instagram.com');
     if (isAmdexWeb) {
       const onLoginPath = /\/(login|signin|sign-in|auth|oauth)/.test(path) || host === 'auth.openai.com' || host === 'accounts.google.com';
       const hasPassword = Boolean(document.querySelector('input[type="password"]'));

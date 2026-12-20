@@ -62,6 +62,8 @@ const MAX_CONCURRENT_PREWARMS: usize = 3;
 mod webview_scripts;
 use webview_scripts::*;
 
+mod amdex_channels;
+pub use amdex_channels::TelegramStatus;
 mod accounts_proxy;
 mod auth_providers;
 mod bridges_im;

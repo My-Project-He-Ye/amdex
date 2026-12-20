@@ -1,0 +1,348 @@
+// AMDEX Channels: Telegram Bot API bridge, WhatsApp Business test send,
+// and the Connection Helper (proxy jugaar for regions where Telegram is blocked).
+use super::*;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static TELEGRAM_RUNNING: AtomicBool = AtomicBool::new(false);
+static TELEGRAM_STOP: AtomicBool = AtomicBool::new(false);
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TelegramStatus {
+  pub connected: bool,
+  pub bot_username: String,
+  pub last_error: String,
+}
+
+fn tg_client(proxy_url: &str) -> Result<reqwest::Client, String> {
+  let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(40));
+  let clean = proxy_url.trim();
+  if !clean.is_empty() {
+    let proxy = reqwest::Proxy::all(clean).map_err(|e| format!("Invalid proxy URL: {e}"))?;
+    builder = builder.proxy(proxy);
+  }
+  builder.build().map_err(|e| e.to_string())
+}
+
+impl SessionManager {
+  fn helper_proxy_for_scope(settings: &AppSettings) -> String {
+    settings.helper_proxy_url.clone()
+  }
+
+  /// Apply the Connection Helper proxy to accounts in the chosen scope.
+  pub async fn save_connection_helper(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    proxy_url: String,
+    scope: String,
+  ) -> Result<ManagerSnapshot, String> {
+    let clean = proxy_url.trim().to_string();
+    if !clean.is_empty() {
+      // Validate early so the user gets a clear error.
+      let _ = tg_client(&clean)?;
+    }
+    let snap = {
+      let mut locked = self.inner.lock().await;
+      let old_url = locked.store.settings.helper_proxy_url.clone();
+      locked.store.settings.helper_proxy_url = clean.clone();
+      locked.store.settings.helper_proxy_scope = scope.clone();
+      let in_scope = |pid: &str| -> bool {
+        match scope.as_str() {
+          "all" => true,
+          "messaging" => matches!(pid, "whatsapp" | "telegramweb" | "instagram"),
+          "telegram" => pid == "telegramweb",
+          _ => false,
+        }
+      };
+      for acc in locked.store.accounts.iter_mut() {
+        let pid = acc.provider_id.as_str().to_string();
+        if in_scope(&pid) {
+          acc.proxy_url = if clean.is_empty() { None } else { Some(clean.clone()) };
+          acc.proxy_pool_id = None;
+          acc.proxy_pool_node_id = None;
+        } else if !old_url.is_empty()
+          && acc.proxy_url.as_deref() == Some(old_url.as_str())
+        {
+          acc.proxy_url = None;
+        }
+      }
+      locked.persist_metadata()?;
+      Self::snapshot_from_locked(&locked)
+    };
+    self.emit_snapshot(app, &snap);
+    Ok(snap)
+  }
+
+  /// Test whether Telegram is reachable (optionally through a proxy).
+  pub async fn test_connection(&self, proxy_url: String) -> Result<String, String> {
+    let client = tg_client(proxy_url.trim())?;
+    let started = std::time::Instant::now();
+    let resp = client
+      .get("https://api.telegram.org")
+      .send()
+      .await
+      .map_err(|e| format!("Telegram unreachable: {e}"))?;
+    let ms = started.elapsed().as_millis();
+    Ok(format!(
+      "Telegram reachable (HTTP {}, {} ms){}",
+      resp.status().as_u16(),
+      ms,
+      if proxy_url.trim().is_empty() { " — direct" } else { " — via proxy" }
+    ))
+  }
+
+  pub async fn telegram_status(&self) -> TelegramStatus {
+    let (token, proxy) = {
+      let locked = self.inner.lock().await;
+      (
+        locked.store.settings.telegram_bot_token.clone(),
+        Self::helper_proxy_for_scope(&locked.store.settings),
+      )
+    };
+    if token.trim().is_empty() {
+      return TelegramStatus { connected: false, bot_username: String::new(), last_error: String::new() };
+    }
+    match tg_client(&proxy) {
+      Ok(client) => {
+        let url = format!("https://api.telegram.org/bot{}/getMe", token.trim());
+        match client.get(url).send().await {
+          Ok(resp) => match resp.json::<serde_json::Value>().await {
+            Ok(v) => {
+              let name = v
+                .pointer("/result/username")
+                .and_then(|x| x.as_str())
+                .unwrap_or_default()
+                .to_string();
+              TelegramStatus { connected: !name.is_empty(), bot_username: name, last_error: String::new() }
+            }
+            Err(e) => TelegramStatus { connected: false, bot_username: String::new(), last_error: e.to_string() },
+          },
+          Err(e) => TelegramStatus { connected: false, bot_username: String::new(), last_error: e.to_string() },
+        }
+      }
+      Err(e) => TelegramStatus { connected: false, bot_username: String::new(), last_error: e },
+    }
+  }
+
+  pub async fn save_telegram_settings(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    token: String,
+    group_id: Option<String>,
+    enabled: bool,
+  ) -> Result<ManagerSnapshot, String> {
+    let snap = {
+      let mut locked = self.inner.lock().await;
+      locked.store.settings.telegram_bot_token = token.trim().to_string();
+      locked.store.settings.telegram_group_id = group_id.filter(|g| !g.trim().is_empty());
+      locked.store.settings.telegram_enabled = enabled;
+      locked.persist_metadata()?;
+      Self::snapshot_from_locked(&locked)
+    };
+    self.emit_snapshot(app, &snap);
+    if enabled && !token.trim().is_empty() {
+      self.start_telegram_loop(app.clone());
+    } else {
+      TELEGRAM_STOP.store(true, Ordering::SeqCst);
+    }
+    Ok(snap)
+  }
+
+  pub fn start_telegram_loop(self: &Arc<Self>, app: AppHandle) {
+    if TELEGRAM_RUNNING.swap(true, Ordering::SeqCst) {
+      TELEGRAM_STOP.store(false, Ordering::SeqCst);
+      return;
+    }
+    TELEGRAM_STOP.store(false, Ordering::SeqCst);
+    let manager = self.clone();
+    tauri::async_runtime::spawn(async move {
+      loop {
+        if TELEGRAM_STOP.load(Ordering::SeqCst) {
+          break;
+        }
+        let (token, group_id, proxy, offset) = {
+          let locked = manager.inner.lock().await;
+          (
+            locked.store.settings.telegram_bot_token.clone(),
+            locked.store.settings.telegram_group_id.clone(),
+            Self::helper_proxy_for_scope(&locked.store.settings),
+            locked.store.settings.telegram_update_offset,
+          )
+        };
+        if token.trim().is_empty() {
+          break;
+        }
+        let client = match tg_client(&proxy) {
+          Ok(c) => c,
+          Err(_) => {
+            tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+            continue;
+          }
+        };
+        let url = format!(
+          "https://api.telegram.org/bot{}/getUpdates?timeout=25&offset={}",
+          token.trim(),
+          offset
+        );
+        let resp = client.get(&url).send().await;
+        let body: serde_json::Value = match resp {
+          Ok(r) => r.json().await.unwrap_or(serde_json::Value::Null),
+          Err(_) => {
+            tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+            continue;
+          }
+        };
+        let updates = body
+          .get("result")
+          .and_then(|v| v.as_array())
+          .cloned()
+          .unwrap_or_default();
+        for upd in updates {
+          let update_id = upd.get("update_id").and_then(|v| v.as_i64()).unwrap_or(0);
+          {
+            let mut locked = manager.inner.lock().await;
+            if update_id + 1 > locked.store.settings.telegram_update_offset {
+              locked.store.settings.telegram_update_offset = update_id + 1;
+              let _ = locked.persist_metadata();
+            }
+          }
+          let Some(msg) = upd.get("message") else { continue };
+          let chat_id = msg.pointer("/chat/id").and_then(|v| v.as_i64()).unwrap_or(0);
+          let text = msg.get("text").and_then(|v| v.as_str()).unwrap_or_default().trim().to_string();
+          if chat_id == 0 || text.is_empty() {
+            continue;
+          }
+          let Some(gid) = group_id.clone() else { continue };
+          let from_name = msg
+            .pointer("/from/first_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Telegram user");
+          let content = format!("[Telegram · {from_name}] {text}");
+          let mgr2 = manager.clone();
+          let app2 = app.clone();
+          let token2 = token.clone();
+          let proxy2 = proxy.clone();
+          tauri::async_runtime::spawn(async move {
+            let before_ids: Vec<String> = {
+              let locked = mgr2.inner.lock().await;
+              locked
+                .store
+                .group_chats
+                .iter()
+                .find(|g| g.id == gid)
+                .map(|g| g.messages.iter().map(|m| m.id.clone()).collect())
+                .unwrap_or_default()
+            };
+            let sent = mgr2
+              .send_group_message_inner(
+                &app2,
+                gid.clone(),
+                content,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+              )
+              .await;
+            if sent.is_err() {
+              return;
+            }
+            // Wait for the first finished AI reply, then send it back to Telegram.
+            for _ in 0..90 {
+              tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+              let reply = {
+                let locked = mgr2.inner.lock().await;
+                locked
+                  .store
+                  .group_chats
+                  .iter()
+                  .find(|g| g.id == gid)
+                  .and_then(|g| {
+                    g.messages.iter().find(|m| {
+                      !before_ids.contains(&m.id)
+                        && m.role != "user"
+                        && !m.content.trim().is_empty()
+                        && matches!(m.status, crate::storage::GroupReplyStatus::Done)
+                    })
+                  })
+                  .map(|m| m.content.trim().to_string())
+              };
+              if let Some(text) = reply {
+                if let Ok(client) = tg_client(&proxy2) {
+                  let url = format!("https://api.telegram.org/bot{}/sendMessage", token2.trim());
+                  let _ = client
+                    .post(url)
+                    .json(&serde_json::json!({ "chat_id": chat_id, "text": text.chars().take(4000).collect::<String>() }))
+                    .send()
+                    .await;
+                }
+                break;
+              }
+            }
+          });
+        }
+      }
+      TELEGRAM_RUNNING.store(false, Ordering::SeqCst);
+    });
+  }
+
+  /// WhatsApp Business Cloud API: send a text message (official Meta Graph API).
+  pub async fn whatsapp_send_text(
+    &self,
+    to_number: String,
+    text: String,
+  ) -> Result<String, String> {
+    let (phone_id, token, proxy) = {
+      let locked = self.inner.lock().await;
+      (
+        locked.store.settings.whatsapp_phone_number_id.clone(),
+        locked.store.settings.whatsapp_access_token.clone(),
+        Self::helper_proxy_for_scope(&locked.store.settings),
+      )
+    };
+    if phone_id.trim().is_empty() || token.trim().is_empty() {
+      return Err("Add your WhatsApp Phone Number ID and Access Token in Settings first.".to_string());
+    }
+    let client = tg_client(&proxy)?;
+    let url = format!("https://graph.facebook.com/v21.0/{}/messages", phone_id.trim());
+    let resp = client
+      .post(url)
+      .bearer_auth(token.trim())
+      .json(&serde_json::json!({
+        "messaging_product": "whatsapp",
+        "to": to_number.trim(),
+        "type": "text",
+        "text": { "body": text }
+      }))
+      .send()
+      .await
+      .map_err(|e| e.to_string())?;
+    let status = resp.status();
+    let body = resp.text().await.unwrap_or_default();
+    if status.is_success() {
+      Ok("WhatsApp message sent.".to_string())
+    } else {
+      Err(format!("WhatsApp API error (HTTP {}): {}", status.as_u16(), body.chars().take(300).collect::<String>()))
+    }
+  }
+
+  pub async fn save_whatsapp_settings(
+    self: &Arc<Self>,
+    app: &AppHandle,
+    phone_number_id: String,
+    access_token: String,
+  ) -> Result<ManagerSnapshot, String> {
+    let snap = {
+      let mut locked = self.inner.lock().await;
+      locked.store.settings.whatsapp_phone_number_id = phone_number_id.trim().to_string();
+      locked.store.settings.whatsapp_access_token = access_token.trim().to_string();
+      locked.persist_metadata()?;
+      Self::snapshot_from_locked(&locked)
+    };
+    self.emit_snapshot(app, &snap);
+    Ok(snap)
+  }
+}

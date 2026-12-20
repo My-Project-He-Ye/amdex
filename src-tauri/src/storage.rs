@@ -741,6 +741,22 @@ pub struct AppSettings {
   pub minimize_to_tray: bool,
   #[serde(default)]
   pub prevent_sleep: bool,
+  #[serde(default)]
+  pub telegram_bot_token: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub telegram_group_id: Option<String>,
+  #[serde(default)]
+  pub telegram_enabled: bool,
+  #[serde(default)]
+  pub telegram_update_offset: i64,
+  #[serde(default)]
+  pub whatsapp_phone_number_id: String,
+  #[serde(default)]
+  pub whatsapp_access_token: String,
+  #[serde(default)]
+  pub helper_proxy_url: String,
+  #[serde(default)]
+  pub helper_proxy_scope: String,
   #[serde(default = "default_true")]
   pub telemetry_enabled: bool,
   #[serde(default = "default_global_shortcut")]

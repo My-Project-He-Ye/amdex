@@ -172,6 +172,9 @@ impl SessionManager {
         "deepseek" => "DeepSeek",
         "kimi" => "Kimi",
         "perplexity" => "Perplexity",
+        "whatsapp" => "WhatsApp",
+        "telegramweb" => "Telegram",
+        "instagram" => "Instagram",
         _ => "AI",
       }
     }

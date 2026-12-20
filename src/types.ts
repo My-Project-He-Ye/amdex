@@ -318,6 +318,14 @@ export interface LocalGatewayPoolTestResult {
 export interface AppSettings {
   minimizeToTray: boolean;
   preventSleep?: boolean;
+  telegramBotToken?: string;
+  telegramGroupId?: string | null;
+  telegramEnabled?: boolean;
+  telegramUpdateOffset?: number;
+  whatsappPhoneNumberId?: string;
+  whatsappAccessToken?: string;
+  helperProxyUrl?: string;
+  helperProxyScope?: string;
   telemetryEnabled?: boolean;
   globalShortcut: string;
   autoApprove: boolean;

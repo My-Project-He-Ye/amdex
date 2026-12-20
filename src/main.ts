@@ -1923,6 +1923,9 @@ const PROVIDER_LOGOS: Record<string, ProviderLogoSpec> = {
   deepseek: { src: "/logos/deepseek.svg", fullBleed: true },
   kimi: { src: "/logos/kimi.svg", fullBleed: true },
   perplexity: { src: "/logos/perplexity.svg", fullBleed: true },
+  whatsapp: { src: "/logos/whatsapp.svg", fullBleed: true },
+  telegramweb: { src: "/logos/telegram.svg", fullBleed: true },
+  instagram: { src: "/logos/instagram.svg", fullBleed: true },
 };
 
 const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set(["grok", "instinct", "hark", "cue", "xiaodou", "dot"]);
@@ -6313,6 +6316,9 @@ function getBrainProviderShortLabel(providerId: ProviderId, state?: ManagerSnaps
   if (providerId === "deepseek") return "DeepSeek";
   if (providerId === "kimi") return "Kimi";
   if (providerId === "perplexity") return "Perplexity";
+  if (providerId === "whatsapp") return "WhatsApp";
+  if (providerId === "telegramweb") return "Telegram";
+  if (providerId === "instagram") return "Instagram";
   const prov = state?.providers.find((p) => p.id === providerId);
   return prov ? localizeProviderShortName(prov) : providerId;
 }
@@ -7641,6 +7647,80 @@ function formatProgressSummary(evt: UpdateProgressEvent): string {
   return pct || transferred;
 }
 
+
+// AMDEX Delight: synthesized sound effects + confetti (no assets needed).
+let amdexAudioCtx: AudioContext | null = null;
+function amdexSound(kind: "send" | "ding" | "fanfare" | "pop"): void {
+  try {
+    if (localStorage.getItem("amdex-sounds") === "off") return;
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    amdexAudioCtx ??= new Ctx();
+    const ctx = amdexAudioCtx;
+    if (ctx.state === "suspended") void ctx.resume();
+    const t0 = ctx.currentTime + 0.02;
+    const notes: Record<string, Array<[number, number, number]>> = {
+      send: [[520, 0, 0.09], [780, 0.06, 0.12]],
+      ding: [[880, 0, 0.25], [1174.7, 0.08, 0.3]],
+      pop: [[660, 0, 0.08]],
+      fanfare: [[523.25, 0, 0.16], [659.25, 0.12, 0.16], [783.99, 0.24, 0.16], [1046.5, 0.36, 0.4]],
+    };
+    for (const [freq, delay, dur] of notes[kind]) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0, t0 + delay);
+      g.gain.linearRampToValueAtTime(0.1, t0 + delay + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + delay + dur);
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start(t0 + delay);
+      o.stop(t0 + delay + dur + 0.05);
+    }
+  } catch (_) {}
+}
+
+function amdexConfetti(): void {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:99999";
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) { canvas.remove(); return; }
+    const colors = ["#6366f1", "#a855f7", "#ec4899", "#f59e0b", "#22c55e", "#38bdf8"];
+    const parts = Array.from({ length: 140 }, () => ({
+      x: Math.random() * canvas.width,
+      y: -20 - Math.random() * canvas.height * 0.3,
+      w: 6 + Math.random() * 7,
+      h: 8 + Math.random() * 8,
+      vy: 2 + Math.random() * 3.5,
+      vx: -1.5 + Math.random() * 3,
+      rot: Math.random() * Math.PI,
+      vr: -0.1 + Math.random() * 0.2,
+      c: colors[Math.floor(Math.random() * colors.length)],
+    }));
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const p of parts) {
+        p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.c;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+      if (now - t0 < 2600) requestAnimationFrame(tick);
+      else canvas.remove();
+    };
+    requestAnimationFrame(tick);
+  } catch (_) {}
+}
+
 async function runCheckForUpdates(silent: boolean): Promise<void> {
   if (updateState.checking || updateState.installing) return;
   updateState.checking = true;
@@ -7667,6 +7747,15 @@ async function runCheckForUpdates(silent: boolean): Promise<void> {
     updateState.checking = false;
     if (!silent || updateState.result?.hasUpdate || modal.kind === "update") {
       rerenderPreservingScroll();
+    }
+    // AMDEX: surface new versions in-app — one click updates and restarts, no manual download.
+    if (silent && updateState.result?.hasUpdate) {
+      const v = updateState.result.latestVersion;
+      if (localStorage.getItem("amdex-update-shown") !== v && modal.kind === "none") {
+        localStorage.setItem("amdex-update-shown", v);
+        amdexSound("ding");
+        void setModal({ kind: "update" });
+      }
     }
   }
 }
@@ -8927,6 +9016,73 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <div class="appearance-sub">${tHtml("社交指纹容器右键翻译时使用的引擎与目标语言；选协议翻译可指定 Muse（独立旁聊）、Hark、Cue、小豆、Dot 及 API/CLI 成员多号轮询。")}</div>
           </div>
         </div>
+
+        <div class="settings-section-title">${tHtml("Connection Helper (proxy for blocked services)")}</div>
+        <div class="modal-hint">${tHtml("If Telegram or another service is blocked on your network, route it through a proxy. Free option: install the Cloudflare WARP app (1.1.1.1), turn on Proxy mode (port 40000), then use the WARP preset below.")}</div>
+        <label class="setting-row" for="modal-helper-proxy">
+          <span class="setting-label">${tHtml("Proxy URL")}</span>
+          <input id="modal-helper-proxy" class="modal-input setting-select" type="text" placeholder="socks5://127.0.0.1:40000" value="${escapeHtml(state.settings.helperProxyUrl ?? "")}" />
+        </label>
+        <label class="setting-row" for="modal-helper-scope">
+          <span class="setting-label">${tHtml("Apply to")}</span>
+          <select id="modal-helper-scope" class="modal-input setting-select">
+            <option value="off" ${(state.settings.helperProxyScope ?? "off") === "off" ? "selected" : ""}>${tHtml("Off")}</option>
+            <option value="telegram" ${state.settings.helperProxyScope === "telegram" ? "selected" : ""}>${tHtml("Telegram only")}</option>
+            <option value="messaging" ${state.settings.helperProxyScope === "messaging" ? "selected" : ""}>${tHtml("WhatsApp + Telegram + Instagram")}</option>
+            <option value="all" ${state.settings.helperProxyScope === "all" ? "selected" : ""}>${tHtml("All accounts")}</option>
+          </select>
+        </label>
+        <div class="setting-row">
+          <button id="modal-helper-warp" class="btn" type="button">${tHtml("Use WARP preset")}</button>
+          <button id="modal-helper-test" class="btn" type="button">${tHtml("Test Telegram")}</button>
+          <button id="modal-helper-save" class="btn primary" type="button">${tHtml("Save connection")}</button>
+        </div>
+        <div id="modal-helper-status" class="modal-hint"></div>
+        <div class="settings-section-title">${tHtml("Telegram Bot (official Bot API)")}</div>
+        <div class="modal-hint">${tHtml("Create a bot with @BotFather on Telegram, paste its token here, pick a group — Telegram messages will be answered by your AIs and replies sent back automatically.")}</div>
+        <label class="setting-row" for="modal-tg-token">
+          <span class="setting-label">${tHtml("Bot token")}</span>
+          <input id="modal-tg-token" class="modal-input setting-select" type="password" placeholder="123456:ABC-DEF..." value="${escapeHtml(state.settings.telegramBotToken ?? "")}" />
+        </label>
+        <label class="setting-row" for="modal-tg-group">
+          <span class="setting-label">${tHtml("Answer with group")}</span>
+          <select id="modal-tg-group" class="modal-input setting-select">
+            <option value="">${tHtml("Choose a group")}</option>
+            ${state.groupChats.map((g) => `<option value="${escapeHtml(g.id)}" ${state.settings.telegramGroupId === g.id ? "selected" : ""}>${escapeHtml(g.name)}</option>`).join("")}
+          </select>
+        </label>
+        <label class="setting-row" for="modal-tg-enabled">
+          <span class="setting-label">${tHtml("Bot enabled")}</span>
+          <input id="modal-tg-enabled" type="checkbox" ${state.settings.telegramEnabled ? "checked" : ""} />
+        </label>
+        <div class="setting-row">
+          <button id="modal-tg-save" class="btn primary" type="button">${tHtml("Save Telegram bot")}</button>
+          <button id="modal-tg-status-btn" class="btn" type="button">${tHtml("Check bot")}</button>
+        </div>
+        <div id="modal-tg-status" class="modal-hint"></div>
+        <div class="settings-section-title">${tHtml("WhatsApp Business (official Cloud API)")}</div>
+        <div class="modal-hint">${tHtml("For business numbers: add your Meta Phone Number ID and Access Token, then send test messages. For personal WhatsApp, add a WhatsApp account from the + menu and scan the QR code.")}</div>
+        <label class="setting-row" for="modal-wa-phone">
+          <span class="setting-label">${tHtml("Phone Number ID")}</span>
+          <input id="modal-wa-phone" class="modal-input setting-select" type="text" value="${escapeHtml(state.settings.whatsappPhoneNumberId ?? "")}" />
+        </label>
+        <label class="setting-row" for="modal-wa-token">
+          <span class="setting-label">${tHtml("Access token")}</span>
+          <input id="modal-wa-token" class="modal-input setting-select" type="password" value="${escapeHtml(state.settings.whatsappAccessToken ?? "")}" />
+        </label>
+        <label class="setting-row" for="modal-wa-to">
+          <span class="setting-label">${tHtml("Test to (number)")}</span>
+          <input id="modal-wa-to" class="modal-input setting-select" type="text" placeholder="923001234567" />
+        </label>
+        <div class="setting-row">
+          <button id="modal-wa-save" class="btn primary" type="button">${tHtml("Save WhatsApp")}</button>
+          <button id="modal-wa-test" class="btn" type="button">${tHtml("Send test message")}</button>
+        </div>
+        <div id="modal-wa-status" class="modal-hint"></div>
+        <label class="setting-row" for="modal-amdex-sounds">
+          <span class="setting-label">${tHtml("Delight sounds & confetti")}</span>
+          <input id="modal-amdex-sounds" type="checkbox" ${localStorage.getItem("amdex-sounds") !== "off" ? "checked" : ""} />
+        </label>
         <label class="setting-row" for="modal-translation-engine">
           <span class="setting-label">${tHtml("翻译引擎")}</span>
           <select id="modal-translation-engine" class="modal-input setting-select" ${saving ? "disabled" : ""}>
@@ -14698,6 +14854,9 @@ function memberProviderTag(providerId: string): string {
   if (providerId === "deepseek") return "DeepSeek";
   if (providerId === "kimi") return "Kimi";
   if (providerId === "perplexity") return "Perplexity";
+  if (providerId === "whatsapp") return "WhatsApp";
+  if (providerId === "telegramweb") return "Telegram";
+  if (providerId === "instagram") return "Instagram";
   if (providerId === "api") return "API";
   if (providerId === "cli") return "CLI";
   return providerId;
@@ -19097,6 +19256,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         pinned: false,
         sourceLabel: round.group.name,
       });
+      amdexConfetti();
+      amdexSound("fanfare");
       if (snapshot) { snapshot.notice = t("Champion crowned: {0} — saved to Notebook", champ.name); rerenderPreservingScroll(); }
     } finally { wowBusy = false; }
   });
@@ -19155,6 +19316,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         sourceLabel: group.name,
       });
       render();
+      amdexConfetti();
+      amdexSound("fanfare");
       if (snapshot) { snapshot.notice = t("Mission complete — final deliverable saved to Notebook"); rerenderPreservingScroll(); }
     } catch (err) {
       if (snapshot) { snapshot.notice = String(err); rerenderPreservingScroll(); }
@@ -19864,6 +20027,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       groupReplyToMsgId[gid] = null;
       render();
       restoreScrollPosition();
+      amdexSound("send");
       ok = await callCommand("send_group_message", {
         groupId: gid,
         content: combinedContent,
@@ -24366,6 +24530,90 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       modal.autoApprove = (ev.currentTarget as HTMLInputElement).checked;
     }
   });
+
+  document.querySelector("#modal-helper-warp")?.addEventListener("click", () => {
+    const input = document.querySelector<HTMLInputElement>("#modal-helper-proxy");
+    if (input) input.value = "socks5://127.0.0.1:40000";
+    const scope = document.querySelector<HTMLSelectElement>("#modal-helper-scope");
+    if (scope) scope.value = "messaging";
+  });
+  document.querySelector("#modal-helper-test")?.addEventListener("click", async () => {
+    const el = document.querySelector("#modal-helper-status");
+    const proxyUrl = document.querySelector<HTMLInputElement>("#modal-helper-proxy")?.value ?? "";
+    if (el) el.textContent = t("Testing…");
+    try {
+      const res = await invoke<string>("test_connection", { proxyUrl });
+      if (el) el.textContent = res;
+    } catch (err) {
+      if (el) el.textContent = String(err);
+    }
+  });
+  document.querySelector("#modal-helper-save")?.addEventListener("click", async () => {
+    const el = document.querySelector("#modal-helper-status");
+    const proxyUrl = document.querySelector<HTMLInputElement>("#modal-helper-proxy")?.value ?? "";
+    const scope = document.querySelector<HTMLSelectElement>("#modal-helper-scope")?.value ?? "off";
+    try {
+      await callCommand("save_connection_helper", { proxyUrl, scope });
+      if (el) el.textContent = t("Saved. Reopen the account pane to apply.");
+      amdexSound("ding");
+    } catch (err) {
+      if (el) el.textContent = String(err);
+    }
+  });
+  document.querySelector("#modal-tg-save")?.addEventListener("click", async () => {
+    const el = document.querySelector("#modal-tg-status");
+    const token = document.querySelector<HTMLInputElement>("#modal-tg-token")?.value ?? "";
+    const groupId = document.querySelector<HTMLSelectElement>("#modal-tg-group")?.value || null;
+    const enabled = Boolean(document.querySelector<HTMLInputElement>("#modal-tg-enabled")?.checked);
+    try {
+      await callCommand("save_telegram_settings", { token, groupId, enabled });
+      if (el) el.textContent = t("Saved.");
+      amdexSound("ding");
+    } catch (err) {
+      if (el) el.textContent = String(err);
+    }
+  });
+  document.querySelector("#modal-tg-status-btn")?.addEventListener("click", async () => {
+    const el = document.querySelector("#modal-tg-status");
+    if (el) el.textContent = t("Checking…");
+    try {
+      const st = await invoke<{ connected: boolean; botUsername: string; lastError: string }>("get_telegram_status");
+      if (el) el.textContent = st.connected ? t("Bot connected: @{0}", st.botUsername) : (st.lastError || t("Not connected"));
+    } catch (err) {
+      if (el) el.textContent = String(err);
+    }
+  });
+  document.querySelector("#modal-wa-save")?.addEventListener("click", async () => {
+    const el = document.querySelector("#modal-wa-status");
+    const phoneNumberId = document.querySelector<HTMLInputElement>("#modal-wa-phone")?.value ?? "";
+    const accessToken = document.querySelector<HTMLInputElement>("#modal-wa-token")?.value ?? "";
+    try {
+      await callCommand("save_whatsapp_settings", { phoneNumberId, accessToken });
+      if (el) el.textContent = t("Saved.");
+      amdexSound("ding");
+    } catch (err) {
+      if (el) el.textContent = String(err);
+    }
+  });
+  document.querySelector("#modal-wa-test")?.addEventListener("click", async () => {
+    const el = document.querySelector("#modal-wa-status");
+    const toNumber = document.querySelector<HTMLInputElement>("#modal-wa-to")?.value ?? "";
+    if (el) el.textContent = t("Sending…");
+    try {
+      const res = await invoke<string>("whatsapp_send_text", { toNumber, text: "Hello from AMDEX — your WhatsApp Business connection works." });
+      if (el) el.textContent = res;
+    } catch (err) {
+      if (el) el.textContent = String(err);
+    }
+  });
+
+  document.querySelector<HTMLInputElement>("#modal-amdex-sounds")?.addEventListener("change", (ev) => {
+    const on = (ev.target as HTMLInputElement).checked;
+    localStorage.setItem("amdex-sounds", on ? "on" : "off");
+    localStorage.setItem("amdex-startup-sound", on ? "on" : "off");
+    if (on) amdexSound("ding");
+  });
+
   document.querySelector<HTMLSelectElement>("#modal-translation-engine")?.addEventListener("change", (ev) => {
     if (modal.kind === "settings") {
       modal.translationEngine = (ev.currentTarget as HTMLSelectElement).value;
