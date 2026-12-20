@@ -2182,6 +2182,19 @@ async fn save_connection_helper(
   mgr.save_connection_helper(&app, proxy_url, scope).await
 }
 
+
+#[tauri::command]
+async fn get_ip_info(
+  webview: tauri::Webview,
+  manager: State<'_, SessionManager>,
+  via_proxy: bool,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the manager window can check IP info".to_string());
+  }
+  session_manager::ip_info(&manager, via_proxy).await
+}
+
 #[tauri::command]
 async fn test_connection(
   mgr: State<'_, Arc<SessionManager>>,
@@ -4108,6 +4121,7 @@ pub fn run() {
       open_browser_extension_dir,
       save_connection_helper,
       test_connection,
+      get_ip_info,
       save_telegram_settings,
       get_telegram_status,
       save_whatsapp_settings,
