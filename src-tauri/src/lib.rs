@@ -2186,13 +2186,13 @@ async fn save_connection_helper(
 #[tauri::command]
 async fn get_ip_info(
   webview: tauri::Webview,
-  manager: State<'_, SessionManager>,
+  manager: State<'_, Arc<SessionManager>>,
   via_proxy: bool,
 ) -> Result<String, String> {
   if webview.label() != "manager" {
     return Err("Only the manager window can check IP info".to_string());
   }
-  session_manager::ip_info(&manager, via_proxy).await
+  manager.ip_info(via_proxy).await
 }
 
 #[tauri::command]
