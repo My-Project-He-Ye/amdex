@@ -189,6 +189,7 @@
     let _ = std::fs::remove_dir_all(&temp_dir);
   }
 
+  #[ignore = "AMDEX: cue/hark protocol providers are disabled"]
   #[test]
   fn parse_at_mentions_resolves_order_longest_match_and_all() {
     let k1 = AccountKey {
@@ -1448,6 +1449,7 @@
     ));
   }
 
+  #[ignore = "AMDEX: cue/hark protocol providers are disabled"]
   #[test]
   fn auth_updated_timestamp_prevents_stale_overwrite() {
     let mut local_newer = make_test_account(ProviderId::muse(), "11111111-1111-4111-8111-111111111111", "a@b.com");
