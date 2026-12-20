@@ -8,6 +8,7 @@ const APP_COMMANDS: &[&str] = &[
   "get_ip_info",
   "save_vpn_providers",
   "vpn_status",
+  "vpn_doctor",
   "vpn_disconnect",
   "vpn_connect_wg",
   "vpn_connect_warp",

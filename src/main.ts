@@ -9225,6 +9225,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         <div class="setting-row"><span class="setting-label">Via AMDEX proxy</span><span id="modal-ip-proxy" style="font-weight:700">—</span></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
           <button id="modal-ip-refresh" type="button" class="btn">Refresh IP</button>
+          <button id="modal-vpn-doctor" type="button" class="btn">🩺 VPN Doctor</button>
           <button data-vpn-country="us" type="button" class="btn primary">🇺🇸 USA</button>
           <button data-vpn-country="gb" type="button" class="btn primary">🇬🇧 UK</button>
           <button data-vpn-country="nl" type="button" class="btn">🇳🇱 Netherlands</button>
@@ -24943,6 +24944,16 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     try { const r2 = await invoke<string>("get_ip_info", { viaProxy: true }); if (prx) prx.textContent = r2; } catch { if (prx) prx.textContent = "—"; }
   };
   document.querySelector("#modal-ip-refresh")?.addEventListener("click", () => { void refreshIp(); });
+  document.querySelector("#modal-vpn-doctor")?.addEventListener("click", async () => {
+    const status = document.querySelector<HTMLElement>("#modal-ip-status");
+    if (status) status.textContent = "🩺 Doctor check kar raha hai…";
+    try {
+      const report = await invoke<string>("vpn_doctor");
+      if (status) status.innerHTML = report.split("\n").map((l) => escapeHtml(l)).join("<br/>");
+    } catch (e) {
+      if (status) status.textContent = String(e);
+    }
+  });
   document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventListener("click", async () => {
     const cc = (btn as HTMLElement).dataset.vpnCountry || "";
     ipStatus("Connecting AMDEX VPN (Tor)… first connect can take ~15 seconds.");

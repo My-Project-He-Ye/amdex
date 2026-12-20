@@ -2259,6 +2259,18 @@ async fn vpn_disconnect(
 }
 
 #[tauri::command]
+async fn vpn_doctor(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can run the VPN doctor".to_string());
+  }
+  mgr.vpn_doctor(&app).await
+}
+
+#[tauri::command]
 async fn vpn_status(
   mgr: State<'_, Arc<SessionManager>>,
   webview: tauri::Webview,
@@ -4228,6 +4240,7 @@ pub fn run() {
       save_vpn_providers,
       vpn_disconnect,
       vpn_status,
+      vpn_doctor,
       test_connection,
       get_ip_info,
       save_telegram_settings,
