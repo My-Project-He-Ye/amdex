@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { listNotes, mirrorApply, mirrorList, planAudit, runTask } from "../lib/api";
 import type { Agent } from "../lib/types";
 
 /* ---------- Meeting Room Live ---------- */
@@ -77,24 +78,33 @@ export function Arena({ agents }: { agents: Agent[] }) {
   );
 }
 
-/* ---------- Dream Lab + Money Radar ---------- */
+/* ---------- Dream Lab + Money Radar (real data) ---------- */
 export function DreamLab() {
+  const [ideas, setIdeas] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
   const [kept, setKept] = useState<number[]>([]);
-  const dreams = [
-    { title: "Idea: bundle SEO audit + guest posts as one product", note: "Dreamed from your RankingCraft notes · est. margin $149/post" },
-    { title: "Pre-researched: 6 new vendors under $40", note: "Verified rates saved to Notebook · 2 flagged RED" },
-    { title: "Experiment: Writer with higher creativity trait", note: "Eval score +6 vs current · ready to apply" },
-  ];
+  async function dream() {
+    setBusy(true);
+    try {
+      const notes = await listNotes();
+      const context = notes.length ? notes.map((n) => `${n.title}: ${n.body.slice(0, 200)}`).join("\n") : "No notes yet.";
+      const r = await runTask(`From these notes, propose 3 concrete money/work ideas with next steps:\n${context}`, "review", 0.5);
+      setIdeas(r.result.split("\n").filter((l: string) => l.trim().length > 10).slice(0, 6));
+    } catch (e) {
+      setIdeas([`Idea nahi bana: ${String(e)} — pehle Accounts & Providers mein API key lagao.`]);
+    }
+    setBusy(false);
+  }
   return (
     <div className="canvas">
       <div className="section-title">Dream Lab</div>
-      <div className="muted">While idle, agents dream: ideas, pre-research, experiments — all inside your budget. Keep what you love.</div>
-      {dreams.map((d, i) => (
+      <div className="muted">Aap ke asal Notebook notes se naye ideas — koi demo data nahi. Pehle Notebook mein kuch notes hon to ideas behtar honge.</div>
+      <button className="btn grad" style={{ marginTop: 10 }} disabled={busy} onClick={dream}>{busy ? "Soch raha hai…" : "Notes se ideas banao"}</button>
+      {ideas.map((d, i) => (
         <div key={i} className="card" style={{ marginTop: 10, opacity: kept.includes(i) ? 0.65 : 1 }}>
-          <div className="row"><span className="name">{d.title}</span><span className="spacer" />
+          <div className="row"><span style={{ fontSize: 13.5 }}>{d}</span><span className="spacer" />
             <button className="btn" onClick={() => setKept((k) => (k.includes(i) ? k.filter((x) => x !== i) : [...k, i]))}>{kept.includes(i) ? "Kept ✓" : "Keep"}</button>
           </div>
-          <div className="muted" style={{ marginTop: 4 }}>{d.note}</div>
         </div>
       ))}
     </div>
@@ -102,48 +112,53 @@ export function DreamLab() {
 }
 
 export function MoneyRadar() {
-  const alerts = [
-    { text: "Vendor rate drop: ComputerTech $50 → your $40 counter pending", tag: "OPPORTUNITY" },
-    { text: "Token deal: OpenRouter credits +10% this week", tag: "SAVE" },
-    { text: "Budget pace: 21% used, 11 days left — on track", tag: "HEALTHY" },
-  ];
+  const [audit, setAudit] = useState<{ providers: { provider: string; model: string; monthCostUsd: number }[]; monthBudgetUsd: number; monthSpentUsd: number } | null>(null);
+  useEffect(() => { planAudit().then(setAudit); }, []);
+  const pct = audit && audit.monthBudgetUsd > 0 ? Math.round((audit.monthSpentUsd / audit.monthBudgetUsd) * 100) : 0;
   return (
     <div className="canvas">
       <div className="section-title">Money Radar</div>
-      <div className="muted">Agents watch costs and opportunities so money never leaks quietly.</div>
-      {alerts.map((a, i) => (
-        <div key={i} className="row" style={{ marginTop: 10 }}>
-          <span className="tag">{a.tag}</span>
-          <span style={{ fontSize: 13 }}>{a.text}</span>
-        </div>
-      ))}
+      <div className="muted">Asal kharcha, asal budget — koi demo numbers nahi.</div>
+      {audit ? (
+        <>
+          <div className="row" style={{ marginTop: 10 }}>
+            <span className="tag">{pct >= 90 ? "ALERT" : pct >= 60 ? "WATCH" : "HEALTHY"}</span>
+            <span style={{ fontSize: 13 }}>Is mahine ${audit.monthSpentUsd.toFixed(2)} / ${audit.monthBudgetUsd.toFixed(2)} budget ({pct}%)</span>
+          </div>
+          {audit.providers.filter((p) => p.monthCostUsd > 0).map((p) => (
+            <div key={p.provider} className="row" style={{ marginTop: 8 }}>
+              <span className="tag">SPEND</span>
+              <span style={{ fontSize: 13 }}>{p.provider}: ${p.monthCostUsd.toFixed(2)} is mahine</span>
+            </div>
+          ))}
+          {audit.monthSpentUsd === 0 && <div className="muted" style={{ marginTop: 8 }}>Abhi tak koi kharcha nahi hua — pehla run chalao, yahan asal numbers aayenge.</div>}
+        </>
+      ) : <div className="muted" style={{ marginTop: 8 }}>Loading…</div>}
     </div>
   );
 }
 
-/* ---------- Reality Mirror ---------- */
+/* ---------- Reality Mirror (real changes) ---------- */
 export function RealityMirror() {
-  const [applied, setApplied] = useState(false);
-  const changes = [
-    { file: "launch-brief.md", change: "Create draft (Writer v3)", risk: "Safe" },
-    { file: "vendors.csv", change: "Update 6 rates from research", risk: "Safe" },
-    { file: "outreach/", change: "Add 3 draft emails (unsent)", risk: "Needs approval" },
-  ];
+  const [changes, setChanges] = useState<{ id: string; path: string; applied: boolean }[]>([]);
+  async function refresh() {
+    const list = await mirrorList();
+    setChanges(list.map((c) => ({ id: c.id, path: c.path, applied: c.applied })));
+  }
+  useEffect(() => { refresh(); }, []);
   return (
     <div className="canvas">
       <div className="section-title">Reality Mirror</div>
-      <div className="muted">Agents work in a twin of your PC first. You see the exact diff — nothing touches real files until you approve.</div>
-      {changes.map((c, i) => (
-        <div key={i} className="row" style={{ marginTop: 9 }}>
-          <code style={{ fontSize: 12 }}>{c.file}</code>
-          <span style={{ fontSize: 13 }}>{c.change}</span>
+      <div className="muted">Agents pehle twin mein kaam karte hain. Asal file tabhi badalti hai jab aap Apply dabao — ye asal pending changes hain, demo nahi.</div>
+      {changes.length === 0 && <div className="muted" style={{ marginTop: 8 }}>Abhi koi pending change nahi. Dashboard ke Mirror panel se pehla change propose karo.</div>}
+      {changes.map((c) => (
+        <div key={c.id} className="row" style={{ marginTop: 9 }}>
+          <code style={{ fontSize: 12 }}>{c.path}</code>
           <span className="spacer" />
-          <span className="tag">{applied ? "APPLIED" : c.risk.toUpperCase()}</span>
+          <span className="tag">{c.applied ? "APPLIED" : "PENDING"}</span>
+          {!c.applied && <button className="btn grad" onClick={async () => { await mirrorApply(c.id); refresh(); }}>Apply</button>}
         </div>
       ))}
-      <button className="btn grad" style={{ marginTop: 12 }} onClick={() => setApplied(true)} disabled={applied}>
-        {applied ? "Applied to real PC ✓" : "Apply to real PC"}
-      </button>
     </div>
   );
 }

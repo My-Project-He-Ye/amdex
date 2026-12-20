@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getDashboard, listNotes, sendChat } from "./lib/api";
+import { getDashboard, listNotes, saveProviderKey, sendChat } from "./lib/api";
 import { AgentDna, Constellation, NightShift, TimeTravel } from "./components/Signature";
 import { AmbientOrb, Arena, DreamLab, MeetingRoom, MoneyRadar, RealityMirror } from "./components/Wave2";
 import { AccountsPanel, AuditorPanel, AutopilotPanel, BusinessPanel, DeckPanel, DiehaoPanel, GroupChatPanel, KnowledgePanel, MirrorPanel, NightShiftPanel, QualityPanel, RelayPanel, SeoToolsPanel, SkillPanel } from "./components/Work";
@@ -32,6 +32,19 @@ function useTilt<T extends HTMLElement>() {
   return ref;
 }
 
+function ProviderKeyForm({ providerId, onSaved }: { providerId: string; onSaved: () => void }) {
+  const [key, setKey] = useState("");
+  const [msg, setMsg] = useState("");
+  return (
+    <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap", alignItems: "center" }}>
+      <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="API key paste karo (sirf app mein save hogi)"
+        style={{ flex: 1, minWidth: 220, border: "1px solid var(--border)", borderRadius: 10, padding: "8px 10px", background: "var(--card)", color: "var(--text)" }} />
+      <button className="btn grad" onClick={async () => { if (!key.trim()) return; await saveProviderKey(providerId, key.trim()); setKey(""); setMsg("Save ho gaya ✓"); onSaved(); }}>Key save karo</button>
+      {msg && <span className="muted">{msg}</span>}
+    </div>
+  );
+}
+
 function StatCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
   const ref = useTilt<HTMLDivElement>();
   return (
@@ -59,17 +72,23 @@ function AgentCard({ agent, selected, onSelect, index }: { agent: Agent; selecte
   );
 }
 
-function WorkflowCanvas() {
+function WorkflowCanvas({ tasks }: { tasks: { id: string; title: string; mode: string; status: string; progress: number }[] }) {
+  const latest = tasks[0];
   return (
     <div className="canvas">
-      <div className="section-title">Live Workflow · Content Pipeline</div>
-      <div className="nodes">
-        <span className="node">Commander<small>plan · done</small></span><span className="arrow">→</span>
-        <span className="node">Researcher<small>running · 62%</small></span><span className="arrow">→</span>
-        <span className="node">Writer<small>draft · 88%</small></span><span className="arrow">→</span>
-        <span className="node">Reviewer<small>approval gate</small></span>
-      </div>
-      <div className="muted" style={{ marginTop: 10 }}>Commander mode · round 2 of 3 · every step audited, sensitive actions wait for your approval.</div>
+      <div className="section-title">Live Workflow</div>
+      {latest ? (
+        <>
+          <div className="nodes">
+            <span className="node">Commander<small>plan</small></span><span className="arrow">→</span>
+            <span className="node">Agents<small>{latest.mode}</small></span><span className="arrow">→</span>
+            <span className="node">Result<small>{latest.status} · {latest.progress}%</small></span>
+          </div>
+          <div className="muted" style={{ marginTop: 10 }}>Latest run: {latest.title}</div>
+        </>
+      ) : (
+        <div className="muted">Abhi koi run nahi hua. Goal Autopilot mein pehla goal chalao — yahan live workflow dikhega.</div>
+      )}
     </div>
   );
 }
@@ -88,7 +107,8 @@ export default function App() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
 
-  useEffect(() => { getDashboard().then(setData); listNotes().then(setNotes); }, []);
+  const reload = () => { getDashboard().then(setData); listNotes().then(setNotes); };
+  useEffect(() => { reload(); }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); }
@@ -196,6 +216,7 @@ export default function App() {
                     <span className="muted">{p.model}{p.latencyMs ? ` · ${p.latencyMs}ms` : ""}</span>
                   </div>
                   <div className="muted" style={{ marginTop: 6 }}>{p.hasKey ? "API key saved securely" : "No key yet — add one to activate"} · {p.baseUrl}</div>
+                  <ProviderKeyForm providerId={p.id} onSaved={reload} />
                 </div>
               ))}
             </>
@@ -207,7 +228,7 @@ export default function App() {
                 <StatCard label="Cost today" value={`$${data?.usage.todayCostUsd.toFixed(2) ?? "0.00"}`} />
                 <StatCard label="This month" value={`$${data?.usage.monthCostUsd.toFixed(2) ?? "0.00"}`} hint={`of $${data?.usage.monthBudgetUsd} budget`} />
                 <StatCard label="Tokens today" value={((data?.usage.tokensToday ?? 0) / 1000).toFixed(0) + "k"} />
-                <StatCard label="Tasks done" value="128" hint="98% success" />
+                <StatCard label="Tasks done" value={String((data?.usage as unknown as { tasksDone?: number })?.tasksDone ?? 0)} hint="real runs" />
               </div>
               <div className="canvas">
                 <div className="section-title">Daily cost — last 7 days</div>
@@ -237,7 +258,7 @@ export default function App() {
               <div className="agents">
                 {data?.agents.map((a, i) => <AgentCard key={a.id} agent={a} index={i} selected={sel === i} onSelect={() => setSel(i)} />)}
               </div>
-              <WorkflowCanvas />
+              <WorkflowCanvas tasks={data?.tasks ?? []} />
               <div className="section-title">Tasks</div>
               {data?.tasks.map((t) => (
                 <div key={t.id} className="card" style={{ marginBottom: 10 }}>

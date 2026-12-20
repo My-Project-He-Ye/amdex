@@ -47,7 +47,7 @@ h1{font-size:22px;margin:4px 0 2px}
 .card:hover::before{opacity:1}
 .card:hover{box-shadow:var(--shadow-lift)}
 .lab{font-size:10.5px;color:var(--muted);font-weight:700;letter-spacing:.07em;text-transform:uppercase}
-.val{font-size:24px;font-weight:800;margin-top:3px}
+.val{font-size:24px;font-weight:800;margin-top:3px;color:var(--text)}
 .agents{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px;perspective:1000px}
 @media(max-width:1200px){.agents{grid-template-columns:repeat(2,1fr)}}
 .agent{cursor:pointer;animation:rise .5s var(--ease) both}

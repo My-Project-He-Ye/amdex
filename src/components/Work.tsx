@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   askKnowledge, createSkill, exportRun, hookMatrix, injectSchema, listSchedules, listSkills,
-  accountHealth, addAccount, answerMatrix, batonPass, commandDeck, computerFiles, computerShell, createFlow, crossExamine, deleteAccount, exportBackup, exportState, groupChat, groupDebate, importBackup, importState, intentMirror, listAccounts, listFlows, listNotes, listTemplates, marginCalc, mcpCall, mcpListTools, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, openGroup, planAudit, prospectAutopsy, runFlow, runSkill, runTask, saveNote, scheduleTask, searchAll, secondOpinion, setAccountGroup, shipGate, smartRoute, teleport, threadDna, usageBoard, verifyPlacement,
+  accountHealth, addAccount, answerMatrix, batonPass, commandDeck, computerFiles, computerShell, createFlow, crossExamine, deleteAccount, exportBackup, exportState, groupChat, groupDebate, importBackup, importState, intentMirror, listAccounts, listFlows, listNotes, listTemplates, marginCalc, mcpCall, mcpListTools, mirrorApply, mirrorList, mirrorPropose, nightBriefing, openAccount, openExternal, openGroup, planAudit, prospectAutopsy, runFlow, runSkill, runTask, saveNote, scheduleTask, searchAll, secondOpinion, setAccountGroup, shipGate, smartRoute, teleport, threadDna, usageBoard, verifyPlacement,
   type Account, type BatonStep, type CrossVote, type DebateTurn, type Flow, type GroupAnswer, type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type ShipCheck, type Skill, type Template, type BriefingRun,
 } from "../lib/api";
 
@@ -410,9 +410,10 @@ export function AccountsPanel() {
     const p = SERVICE_PRESETS[preset];
     const url = p.service === "Custom site" ? customUrl.trim() : p.url;
     if (!url) return;
-    await addAccount(name.trim() || p.service, p.service, url);
+    const id = await addAccount(name.trim() || p.service, p.service, url);
     setName(""); setCustomUrl("");
-    refresh();
+    await refresh();
+    await openAccount(id);
   }
   return (
     <div className="canvas">
@@ -461,6 +462,7 @@ export function AccountsPanel() {
             <div className="muted" style={{ marginTop: 4 }}>{a.url}</div>
             <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
               <button className="btn grad" onClick={() => openAccount(a.id)}>Open — login / chat</button>
+              <button className="btn" onClick={() => openExternal(a.id)}>Browser mein kholo</button>
               <button className="btn" onClick={async () => { await deleteAccount(a.id); refresh(); }}>Remove</button>
             </div>
             <div style={{ display: "flex", gap: 6, marginTop: 8 }}>

@@ -528,6 +528,23 @@ impl Store {
         Ok(())
     }
 
+    pub fn usage_stats(&self) -> serde_json::Value {
+        let Ok(conn) = self.conn.lock() else { return serde_json::json!({"todayCostUsd":0.0,"tokensToday":0,"byDay":[0,0,0,0,0,0,0],"tasksDone":0}) };
+        let now = now_secs();
+        let day_start = now - 24 * 3600;
+        let today_cost: f64 = conn.query_row("SELECT COALESCE(SUM(cost_usd),0) FROM usage WHERE created_at>=?1", params![day_start], |r| r.get(0)).unwrap_or(0.0);
+        let tokens_today: i64 = conn.query_row("SELECT COALESCE(SUM(prompt_tokens+completion_tokens),0) FROM usage WHERE created_at>=?1", params![day_start], |r| r.get(0)).unwrap_or(0);
+        let mut by_day: Vec<f64> = Vec::new();
+        for d in (0..7).rev() {
+            let from = now - (d + 1) * 24 * 3600;
+            let to = now - d * 24 * 3600;
+            let c: f64 = conn.query_row("SELECT COALESCE(SUM(cost_usd),0) FROM usage WHERE created_at>=?1 AND created_at<?2", params![from, to], |r| r.get(0)).unwrap_or(0.0);
+            by_day.push(c);
+        }
+        let tasks_done: i64 = conn.query_row("SELECT COUNT(*) FROM runs WHERE status='completed'", [], |r| r.get(0)).unwrap_or(0);
+        serde_json::json!({"todayCostUsd": today_cost, "tokensToday": tokens_today, "byDay": by_day, "tasksDone": tasks_done})
+    }
+
     pub fn list_notes(&self) -> Result<Vec<Note>, String> {
         let conn = self.conn.lock().map_err(|_| "store locked")?;
         let mut stmt = conn

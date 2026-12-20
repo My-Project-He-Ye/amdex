@@ -107,16 +107,25 @@ async fn get_dashboard(state: State<'_, Arc<AppState>>) -> Result<DashboardState
         p.latency_ms = latency;
     }
     let month_cost = state.store.month_cost_usd();
+    let stats = state.store.usage_stats();
+    let runs = state.store.recent_runs(10).unwrap_or_default();
+    let tasks: Vec<_> = runs.iter().map(|r| serde_json::json!({
+        "id": r["id"], "title": r["goal"], "mode": r["mode"],
+        "status": if r["status"].as_str() == Some("completed") { "done" } else { r["status"].as_str().unwrap_or("running") },
+        "progress": if r["status"].as_str() == Some("completed") { 100 } else { 50 },
+        "costUsd": 0.0, "startedAt": ""
+    })).collect();
     Ok(DashboardState {
         providers: profiles,
         agents: seed_agents(),
-        tasks: vec![],
+        tasks,
         usage: serde_json::json!({
-            "todayCostUsd": 0.0,
+            "todayCostUsd": stats["todayCostUsd"],
             "monthCostUsd": month_cost,
             "monthBudgetUsd": state.store.month_budget_usd(),
-            "tokensToday": 0,
-            "byDay": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            "tokensToday": stats["tokensToday"],
+            "byDay": stats["byDay"],
+            "tasksDone": stats["tasksDone"]
         }),
         activity: vec![],
     })
@@ -699,6 +708,7 @@ fn open_account(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, id: Stri
     tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(url))
         .title(format!("AMDEX — {}", account["name"].as_str().unwrap_or("Account")))
         .inner_size(1100.0, 800.0)
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
         .data_directory(data_dir)
         .build()
         .map_err(|e| e.to_string())?;
@@ -1084,6 +1094,19 @@ fn import_backup(state: State<'_, Arc<AppState>>, data: String, password: String
     import_state(state, json)
 }
 
+/// Fallback: open an account site in the system browser if the in-app window struggles.
+#[tauri::command]
+fn open_external(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
+    let account = state.store.get_account(&id)?;
+    let url = account["url"].as_str().unwrap_or_default().to_string();
+    if cfg!(target_os = "windows") {
+        std::process::Command::new("cmd").args(["/C", "start", "", &url]).spawn().map_err(|e| e.to_string())?;
+    } else {
+        std::process::Command::new("xdg-open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1126,7 +1149,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all, smart_route, answer_matrix, plan_audit, command_deck, create_flow, list_flows, run_flow, account_health, usage_board, save_note, mcp_list_tools, mcp_call, computer_shell, computer_files, export_backup, import_backup])
+        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all, smart_route, answer_matrix, plan_audit, command_deck, create_flow, list_flows, run_flow, account_health, usage_board, save_note, mcp_list_tools, mcp_call, computer_shell, computer_files, export_backup, import_backup, open_external])
         .run(tauri::generate_context!())
         .expect("error while running AMDEX");
 }
