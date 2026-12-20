@@ -5444,7 +5444,30 @@ function renderDesktopContactsTab(
   `;
 
   const alertCount = collectDashboardAlertItems(state).length;
+  const onlineCount = state.accounts.filter((a: any) => a.authState === "authenticated" || a.auth_state === "authenticated").length;
+  const hour = new Date().getHours();
+  const greet = hour < 5 ? "Shab bakhair" : hour < 12 ? "Subah bakhair" : hour < 17 ? "Dopahar bakhair" : hour < 21 ? "Sham bakhair" : "Shab bakhair";
+  const dilLines = [
+    "Aaj ka din aapka hai, Boss — ek qadam aur aage. 🚀",
+    "Mehnat kabhi zaya nahi jati, bas waqt lagta hai. 💪",
+    "Chhoti jeet bhi jeet hoti hai — celebrate karo! 🎉",
+    "Aap kar sakte hain, aur aap kar ke dikhayenge. ✨",
+    "Har mushkil ke baad asani hai. 🌈",
+    "Apne khwab ko chhota mat samjho, Boss. 🌟",
+    "Aaj kuch aisa karo ke kal fakhr ho. 🏆",
+  ];
+  const dilLine = dilLines[Math.floor(Date.now() / 86400000) % dilLines.length];
+  const dateStr = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   return `
+    <div class="amdex-greet">
+      <div class="amdex-greet-title">${greet}, Boss! 👋</div>
+      <div class="amdex-greet-line">${dilLine}</div>
+      <div class="amdex-greet-chips">
+        <span class="amdex-chip">📅 ${dateStr}</span>
+        <span class="amdex-chip">🟢 ${onlineCount} accounts online</span>
+        <span class="amdex-chip" id="amdex-greet-vpn">🛡️ VPN …</span>
+      </div>
+    </div>
     <div class="wx-contacts-toolbar">
       
       <button id="sort-quota-btn" class="wx-tool-chip" title="${tHtml("按剩余额度降序排列 {0}", escapeHtml(localizeProviderShortName(provider)))}" type="button">${ICON_SORT}<span>${tHtml("额度排序")}</span></button>
@@ -16077,6 +16100,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
         <button id="group-alchemist-btn" class="wx-hdr-btn" type="button" title="Prompt Alchemist: turn your rough draft into a pro prompt">Alchemist</button>
         <button id="group-clip-btn" class="wx-hdr-btn" type="button" title="Clipboard Ask: send copied text to all AIs">Clipboard</button>
         <button id="group-briefing-btn" class="wx-hdr-btn" type="button" title="Daily Briefing: summarize this group into a Notebook note">Briefing</button>
+          <button id="group-surprise-btn" class="wx-hdr-btn" type="button" title="Dil khush surprise">🎲 Surprise</button>
       </div>
     </div>
   `;
@@ -19244,6 +19268,24 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         wowNotice("Daily Briefing saved to Notebook");
       }
     } catch (e) { wowNotice(String(e)); } finally { wowBusy = false; render(); restoreScrollPosition(); }
+  });
+  document.querySelector("#group-surprise-btn")?.addEventListener("click", async () => {
+    const gid = state.activeGroupId;
+    if (!gid || wowBusy) return;
+    const g = state.groupChats.find((x: any) => x.id === gid);
+    const members = g?.members ?? [];
+    if (!members.length) { wowNotice("Pehle group mein koi AI add karein."); return; }
+    const pick = members[Math.floor(Math.random() * members.length)];
+    wowBusy = true;
+    try {
+      const before = latestRound()?.lastId ?? "";
+      await sendWow(gid, "🎲 SURPRISE: Ek chhoti si dil khush kar dene wali baat sunao — ek mazaydar joke, khoobsurat shayari, ya dil ko chhoo lene wali motivation. Roman Urdu mein, sirf 3-4 lines.", [(pick as any).uuid ?? (pick as any).accountUuid ?? (pick as any).id].filter(Boolean));
+      await waitForNewReplies(gid, before, 1, 120000);
+      amdexConfetti();
+      amdexSound("fanfare");
+    } catch (e) { wowNotice(String(e)); }
+    wowBusy = false;
+    rerenderPreservingScroll();
   });
   document.querySelector("#group-report-btn")?.addEventListener("click", async () => {
     const activeGroup = state.activeGroupId
@@ -29916,6 +29958,28 @@ async function refreshVpnChip(): Promise<void> {
   } catch { /* chip stays */ }
 }
 function initAmdexZoomAndVpnChip(): void {
+  // Dil Khush: celebrate fresh logins
+  const prevAuth = new Map<string, string>();
+  setInterval(() => {
+    try {
+      const accs: any[] = (snapshot as any)?.accounts ?? [];
+      for (const a of accs) {
+        const key = `${a.providerId}:${a.uuid}`;
+        const st = a.authState ?? a.auth_state ?? "";
+        const prev = prevAuth.get(key);
+        if (prev && prev !== "authenticated" && st === "authenticated") {
+          amdexConfetti();
+          amdexSound("ding");
+          if (snapshot) { snapshot.notice = `🎉 ${a.displayName || a.name || "Account"} login ho gaya!`; rerenderPreservingScroll(); }
+        }
+        prevAuth.set(key, st);
+      }
+      const gv = document.querySelector("#amdex-greet-vpn");
+      if (gv) {
+        void invoke<string>("vpn_status").then((st) => { gv.textContent = st === "off" ? "🛡️ VPN Off" : "🛡️ VPN On"; }).catch(() => {});
+      }
+    } catch { /* ignore */ }
+  }, 4000);
   if (localStorage.getItem("amdex-perf") === "on" || (localStorage.getItem("amdex-perf") === null && (navigator.hardwareConcurrency || 8) <= 4)) {
     document.documentElement.classList.add("amdex-perf");
     localStorage.setItem("amdex-perf", "on");

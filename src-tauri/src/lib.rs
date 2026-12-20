@@ -3720,13 +3720,17 @@ pub fn run() {
               tokio::time::sleep(std::time::Duration::from_secs(3)).await;
               let targets: Vec<(String, String)> = {
                 let locked = mgr_pw.inner.lock().await;
-                locked
+                let mut all: Vec<(String, String)> = locked
                   .store
                   .accounts
                   .iter()
-                  .filter(|a| a.auth_state == crate::storage::AuthState::Authenticated)
                   .map(|a| (a.provider_id.as_str().to_string(), a.uuid.clone()))
-                  .collect()
+                  .collect();
+                all.sort_by_key(|(pid, _)| match pid.as_str() {
+                  "whatsapp" | "telegramweb" | "instagram" => 0,
+                  _ => 1,
+                });
+                all
               };
               for (pid, uuid) in targets {
                 let _ = mgr_pw.prewarm_account(&handle_pw, &pid, &uuid).await;
