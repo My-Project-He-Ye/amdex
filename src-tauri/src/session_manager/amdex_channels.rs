@@ -100,7 +100,7 @@ impl SessionManager {
     } else {
       None
     };
-    let client = tg_client(proxy.as_deref())?;
+    let client = tg_client(proxy.as_deref().unwrap_or(""))?;
     let resp = client
       .get("https://ipapi.co/json/")
       .send()
@@ -118,8 +118,6 @@ impl SessionManager {
     let route = if via_proxy && proxy.is_some() { "via proxy" } else { "direct" };
     Ok(format!("{ip} · {city}, {country} ({code}) · {org} · {route}"))
   }
-
-}
 
   pub async fn telegram_status(&self) -> TelegramStatus {
     let (token, proxy) = {
@@ -375,3 +373,4 @@ impl SessionManager {
     self.emit_snapshot(app, &snap);
     Ok(snap)
   }
+}
