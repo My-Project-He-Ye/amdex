@@ -1856,7 +1856,7 @@ const PROVIDER_LOGOS: Record<string, ProviderLogoSpec> = {
   gemini: { src: "/logos/gemini.svg", fullBleed: true },
 };
 
-const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set(["grok", "instinct", "gemini"]);
+const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set(["grok", "instinct", "hark", "cue", "xiaodou", "dot"]);
 
 function isUnsupportedProvider(provider?: ProviderInfo | null): boolean {
   if (!provider) return false;
@@ -2073,6 +2073,7 @@ const ICON_PANEL_RIGHT_CLOSE = `<svg width="16" height="16" viewBox="0 0 24 24" 
 const ICON_CHEVRON_DOWN = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
 const ICON_CHEVRON_RIGHT = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
 const ICON_COMMUNITY = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M20 14v7h-6"/></svg>`;
+void ICON_COMMUNITY;
 const ICON_SPONSOR = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-9.2-8.5C1 9.1 2.7 5 6.5 5c2.2 0 4 1.2 5.5 3 1.5-1.8 3.3-3 5.5-3C21.3 5 23 9.1 21.2 12.5 19 16.5 12 21 12 21z"/></svg>`;
 const ICON_WIN_MIN = `<svg width="10" height="10" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.4"><line x1="2" y1="6" x2="10" y2="6"/></svg>`;
 const ICON_WIN_MAX = `<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2.5" y="2.5" width="7" height="7" rx="0.8"/></svg>`;
@@ -2300,7 +2301,7 @@ let nativeLanguageUpdate = Promise.resolve();
 
 function syncNativeLanguage(): Promise<void> {
   const language = getLanguage();
-  document.title = t("叠号");
+  document.title = "AMDEX";
   nativeLanguageUpdate = nativeLanguageUpdate
     .then(() => invoke<void>("set_app_language", { language }))
     .catch(() => {});
@@ -4497,9 +4498,7 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
                </button>`
             : ""
         }
-        <button id="community-btn" class="wx-rail-util-btn" title="${tHtml("加入 AI 交流群 · QQ 1138663613")}" type="button">
-          ${ICON_COMMUNITY}
-        </button>
+        
         <button id="sponsor-btn" class="wx-rail-util-btn" title="${tHtml("Token 赞助 · 支持项目持续维护")}" type="button">
           ${ICON_SPONSOR}
         </button>
@@ -4650,13 +4649,13 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
     <header class="glass-topbar" data-wx-drag="1">
       <div class="glass-topbar-left" data-wx-drag="1">
         ${renderAppLogoSvg("glass-topbar-brand-img")}
-        <span class="glass-topbar-title">${tHtml("叠号")}</span>
+        <span class="glass-topbar-title">AMDEX</span>
         <div class="lg-topbar-nav-chips">
           <button class="lg-topbar-chip ${desktopTab === "contacts" ? "active" : ""}" data-desktop-tab="contacts" type="button">${tHtml("通讯录")}</button>
-          <button class="lg-topbar-chip ${desktopTab === "pools" ? "active" : ""}" data-desktop-tab="pools" type="button">${tHtml("代理池")}</button>
+          
           <button class="lg-topbar-chip ${desktopTab === "notes" ? "active" : ""}" data-desktop-tab="notes" type="button">${tHtml("笔记本")}</button>
           ${extTabsHtml}
-          <button id="topbar-thanks-btn" class="lg-topbar-chip thanks-chip ${modal.kind === "thanks" ? "active" : ""}" title="${tHtml("特别感谢 · 赞赏支持名单")}" type="button">♥ ${tHtml("特别感谢")}</button>
+          
           ${splitModeControlHtml}
         </div>
         ${remoteCount > 0 ? `<span class="wx-stage-route-pill">💻 ${remoteCount}</span>` : ""}
@@ -4676,11 +4675,13 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
           const loggedIn = Boolean(acct?.loggedIn);
           const acctName = acct?.username?.trim() || "";
           const initial = acctName ? acctName[0].toUpperCase() : "U";
+          void initial;
           const isPro = isEffectiveAccountPro(state);
+          void isPro;
           if (!loggedIn) {
-            return `<button id="open-account-btn" class="glass-account-pill" title="${tHtml("登录或注册叠号账号")}" type="button"><span class="glass-account-icon">${ICON_ME}</span><span>${tHtml("登录")}</span></button>`;
+            return ``;
           }
-          return `<button id="open-account-btn" class="glass-account-pill is-logged-in" title="${tHtml("管理叠号账号：{0}", acctName)}" type="button"><span class="glass-account-avatar">${escapeHtml(initial)}</span><span class="glass-account-name">${escapeHtml(acctName)}</span>${isPro ? `<span class="account-pro-badge">PRO</span>` : ""}</button>`;
+          return ``;
         })()}
         <button id="sync-btn" class="glass-icon-pill ${syncInd?.dotClass === "online" ? "active" : ""}" title="${escapeHtml(syncInd ? syncInd.tooltip : t("多端加密同步"))}" type="button">${ICON_SYNC}</button>
         ${updateState.result?.hasUpdate ? `<button id="check-update-btn" class="lg-topbar-chip active" title="${tHtml("发现新版本")}" type="button">${tHtml("更新")}</button>` : ""}
@@ -5372,7 +5373,7 @@ function renderDesktopContactsTab(
   const alertCount = collectDashboardAlertItems(state).length;
   return `
     <div class="wx-contacts-toolbar">
-      <button id="smart-switch-btn" class="wx-tool-chip" title="${tHtml("智能切到 {0} 最高额度账号", escapeHtml(localizeProviderShortName(provider)))}" type="button">${ICON_BOLT}<span>${tHtml("智能切号")}</span></button>
+      
       <button id="sort-quota-btn" class="wx-tool-chip" title="${tHtml("按剩余额度降序排列 {0}", escapeHtml(localizeProviderShortName(provider)))}" type="button">${ICON_SORT}<span>${tHtml("额度排序")}</span></button>
       <button id="sync-all-btn" class="wx-tool-chip" title="${tHtml("刷新全平台可用额度")}" type="button">${ICON_REFRESH}<span>${tHtml("刷额度")}</span></button>
       <button id="open-dashboard-btn" class="wx-tool-chip ${alertCount > 0 ? "has-alert" : ""}" title="${tHtml("额度与登录态总览看板")}" type="button"><span>${tHtml("总览")}</span>${alertCount > 0 ? `<span class="wx-tool-alert-dot">${alertCount > 99 ? "99+" : alertCount}</span>` : ""}</button>
@@ -5423,13 +5424,13 @@ function renderDesktopPoolsTab(state: ManagerSnapshot, query: string): string {
           <div class="wx-pools-title">${tHtml("全局代理池")}</div>
           <div class="wx-pools-sub">${tHtml("共 {0} 个代理池 · 自动健康检查与轮询隔离", pools.length)}</div>
         </div>
-        <button id="proxy-pool-btn" class="wx-pill-btn primary" type="button">${tHtml("管理代理池")}</button>
+        
       </div>
       ${
         filtered.length === 0
           ? `<div class="wx-empty-col">
                <div class="wx-empty-text">${q ? t("未找到匹配的代理池") : t("尚未创建代理池")}</div>
-               <button class="wx-pill-btn primary" data-desktop-quick-action="proxy-pool-create" type="button">${tHtml("+ 新建代理池")}</button>
+               
              </div>`
           : `<div class="wx-pool-list">
               ${filtered
@@ -5877,7 +5878,7 @@ function renderDesktopDetailDrawer(
         <div class="wx-drawer-section-title">${tHtml("快捷操作")}</div>
         <div class="wx-drawer-actions">
           <button class="wx-drawer-btn" data-desktop-pin-id="${escapeHtml(pinId)}" type="button">${desktopPinnedIds.has(pinId) ? t("取消置顶") : t("置顶该账号")}</button>
-          <button class="wx-drawer-btn" data-provider-id="${escapeHtml(acc.providerId)}" data-rename-uuid="${escapeHtml(acc.uuid)}" type="button">${tHtml("编辑名称 / 代理 / Cookie")}</button>
+          <button class="wx-drawer-btn" data-provider-id="${escapeHtml(acc.providerId)}" data-rename-uuid="${escapeHtml(acc.uuid)}" type="button">${tHtml("编辑名称")}</button>
           ${
             canToggleLightweight
               ? `<button class="wx-drawer-btn" data-provider-id="${escapeHtml(acc.providerId)}" data-toggle-lightweight-uuid="${escapeHtml(acc.uuid)}" data-lightweight-enabled="${lightweight ? "1" : "0"}" type="button">${lightweight ? t("切换网页隔离模式") : t("切换轻量原生对话")}</button>`
@@ -6016,7 +6017,7 @@ function renderDesktopStageArea(
             ${modeHtml}
             ${
               presence.state === "limited"
-                ? `<button class="wx-limit-switch-btn" data-smart-switch-provider="${escapeHtml(activeAcc.providerId)}" type="button" title="${tHtml("当前账号已达限额，点击智能切到有余量的账号")}">${tHtml("已限额{0} · 智能切号", presence.resetText ? ` · ${escapeHtml(presence.resetText)}` : "")}</button>`
+                ? ``
                 : activeAcc.quotaText
                   ? `<span class="wx-stage-quota-pill ${quotaState.status}">${escapeHtml(tBackend(activeAcc.quotaText))}</span>`
                   : ""
@@ -8020,7 +8021,7 @@ function renderUpdateModal(): string {
         ${bodyHtml}
         <div class="modal-footer">
           <button id="modal-cancel-btn" class="btn" type="button" ${updateState.installing ? "disabled" : ""}>${tHtml("关闭")}</button>
-          <button id="update-community-btn" class="btn" type="button">${tHtml("交流群")}</button>
+          
           ${pageBtn}
           ${primaryBtn}
         </div>
@@ -9192,7 +9193,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       <div class="setting-field">
         <div class="setting-field-head">
           <span class="modal-desc">${tHtml("多账号独立代理池（路由器模式）")}</span>
-          <button id="settings-open-proxy-pool-btn" class="btn mini-test-btn" type="button" ${saving ? "disabled" : ""}>${tHtml("管理代理池 ({0})", (state.proxyPools ?? []).length)}</button>
+          
         </div>
         <div class="modal-hint">${tHtml("也可在账号列表顶部工具栏直接点击「代理池」，支持 HTTP / SOCKS5（含账密）与故障自动切换。")}</div>
       </div>
@@ -9395,10 +9396,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   )
                   .join("")}
                 <div class="settings-nav-footer">
-                  <button id="settings-community-btn" class="settings-nav-link" type="button" title="${tHtml("QQ 群 1138663613 · 微信群 · Telegram 群")}">
-                    <span class="settings-nav-link-icon">${ICON_COMMUNITY}</span>
-                    <span>${tHtml("AI 交流群")}</span>
-                  </button>
+                  
                   <button id="settings-sponsor-btn" class="settings-nav-link" type="button" title="${tHtml("微信支付 · 支付宝 · 币安支付")}">
                     <span class="settings-nav-link-icon">${ICON_SPONSOR}</span>
                     <span>${tHtml("Token 赞助")}</span>
@@ -9609,41 +9607,9 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           ` : ""}
           ${cookieInfo ? `<div class="cookie-detail-box ${cookieInfo.tone}" title="${escapeHtml(cookieInfo.tooltip)}"><span class="cookie-expiry-dot"></span><span>${escapeHtml(cookieInfo.detailText)}</span></div>` : ""}
           ${isBatch ? `
-            <div class="cookie-import-section">
-              <div class="setting-field-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-                <label class="modal-desc" for="modal-batch-cookie-input" style="margin:0;">${tHtml("批量粘贴或导入多份 Cookie（每行 1 个账号，或用 --- 分隔 Netscape / JSON）")}</label>
-                <div style="display:flex;gap:6px;flex-shrink:0;">
-                  <input id="modal-batch-cookie-files" type="file" multiple accept=".json,.txt" style="display:none" />
-                  <button id="modal-batch-file-btn" class="btn mini-test-btn" type="button" ${saving ? "disabled" : ""}>${tHtml("选择多个文件")}</button>
-                  ${(accountModal.batchFiles?.length ?? 0) > 0 ? `<button id="modal-batch-file-clear" class="btn mini-test-btn" type="button" ${saving ? "disabled" : ""}>${tHtml("清空文件 ({0})", String(accountModal.batchFiles?.length ?? 0))}</button>` : ""}
-                </div>
-              </div>
-              <textarea id="modal-batch-cookie-input" class="modal-textarea compact-cookie-textarea" rows="5" placeholder="${tHtml("每行一条：a=1; b=2 或 备注----a=1; b=2\n多份 Netscape / JSON 可用独立行 --- 分隔，或直接点右上角批量选择多个 Cookie 文件")}" ${saving ? "disabled" : ""}>${escapeHtml(accountModal.batchTextDraft ?? "")}</textarea>
-              <div class="modal-hint" id="modal-batch-count-hint">${tHtml("已识别 {0} 个待导入账号（将统一应用上方代理与时区设置，备注留空自动提取登录邮箱）", String(batchItems.length))}</div>
-              ${accountModal.batchResult ? `
-                <div class="cookie-detail-box ${accountModal.batchResult.failed > 0 ? "warn" : "ok"}" style="margin-top:8px;flex-direction:column;align-items:flex-start;gap:4px;">
-                  <div><strong>${tHtml("导入结果：成功 {0} 个，失败 {1} 个", String(accountModal.batchResult.succeeded), String(accountModal.batchResult.failed))}</strong></div>
-                  ${accountModal.batchResult.results
-                    .filter((r) => !r.ok)
-                    .slice(0, 6)
-                    .map((r) => `<div style="font-size:11.5px;">#${r.index + 1} ${escapeHtml(r.alias)}：${escapeHtml(tBackend(r.error || "导入失败"))}</div>`)
-                    .join("")}
-                </div>
-              ` : ""}
-            </div>
+            
           ` : `
-          <div class="cookie-import-section">
-            <label class="modal-desc" for="modal-cookie-import-input">${creating ? t("导入 Cookie（可选，支持从 Chrome 等浏览器登录后粘贴）") : t("导入 Cookie（支持从 Chrome 等浏览器登录后粘贴）")}</label>
-            <textarea id="modal-cookie-import-input" class="modal-textarea compact-cookie-textarea" rows="3" placeholder="${tHtml("粘贴 Cookie 请求头（a=1; b=2）、Netscape cookies.txt 或浏览器导出的 JSON 数组...")}" ${saving ? "disabled" : ""}>${escapeHtml(modal.cookieDraft ?? "")}</textarea>
-            ${creating ? `
-              <div class="modal-hint">${tHtml("留空则创建后手动登录；粘贴 Cookie 后点击「创建并打开」将直接导入并登录。")}</div>
-            ` : `
-              <div class="cookie-import-actions">
-                <span class="modal-hint">${tHtml("适用于 Google OAuth 无法在内置窗口直接登录的场景；导入后自动刷新当前账号。")}</span>
-                <button id="modal-import-cookie-btn" class="btn mini-test-btn" type="button" ${saving || modal.cookieImporting ? "disabled" : ""}>${modal.cookieImporting ? t("导入中...") : t("导入 Cookie")}</button>
-              </div>
-            `}
-          </div>
+          
           `}
           ${modal.error ? `<div id="modal-error-box" class="update-error-box" role="alert">${escapeHtml(tBackend(modal.error))}</div>` : ""}
           <div class="modal-footer">
@@ -12826,6 +12792,7 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
   const hasUpdate = Boolean(updateState.result?.hasUpdate);
   const supportsPool = supportsAccountProxy(state.platform);
   const poolCount = (state.proxyPools ?? []).length;
+  void poolCount;
   const extCount = (state.externalAgents ?? []).length;
 
   return `
@@ -12839,42 +12806,21 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
           const loggedIn = Boolean(acct?.loggedIn);
           const acctName = acct?.username?.trim() || "";
           const initial = acctName ? acctName[0].toUpperCase() : "D";
+          void initial;
           const isPro = isEffectiveAccountPro(state);
+          void isPro;
           const showProUi = shouldShowProAccountUi(state);
+          void showProUi;
           const expMs = acct?.planExpiresAtMs || proLicenseStatus?.expiresAtMs || 0;
           const expLabel = formatAccountExpiryLabel(expMs);
+          void expLabel;
           if (!loggedIn) {
             return `
-              <button id="open-account-btn" class="me-profile-card is-clickable" type="button">
-                ${renderAppLogoSvg("me-profile-logo")}
-                <div class="me-profile-meta">
-                  <div class="me-profile-name">${tHtml("登录 / 注册叠号账号")}</div>
-                  <div class="me-profile-sub">${tHtml(showProUi ? "{0} 个账号 · {1} 个群聊 · 多端同步与会员权益" : "{0} 个账号 · {1} 个群聊 · 多端云同步与设备管理", state.accounts.length, state.groupChats.length)}</div>
-                </div>
-                <span class="me-login-cta">${tHtml("登录")}</span>
-              </button>
+              
             `;
           }
           return `
-            <button id="open-account-btn" class="me-profile-card is-clickable" type="button">
-              <div class="me-profile-avatar">${escapeHtml(initial)}</div>
-              <div class="me-profile-meta">
-                <div class="me-profile-title-row">
-                  <span class="me-profile-name">${escapeHtml(acctName)}</span>
-                  ${
-                    showProUi
-                      ? `<span class="account-pro-badge ${isPro ? "is-pro" : "is-free"}">${isPro ? "PRO" : tHtml("免费版")}</span>`
-                      : ""
-                  }
-                </div>
-                <div class="me-profile-sub">${
-                  showProUi && isPro && expLabel
-                    ? tHtml("Pro 到期：{0} · {1} 个 AI 账号", expLabel, state.accounts.length)
-                    : tHtml("{0} · {1} 个账号 · {2} 个群聊", acct?.isOfficial ? t("官方服务") : t("自建服务"), state.accounts.length, state.groupChats.length)
-                }</div>
-              </div>
-              <span class="me-cell-arrow">›</span>
-            </button>
+            
           `;
         })()}
 
@@ -12968,15 +12914,7 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
           ${
             supportsPool
               ? `
-                <button id="proxy-pool-btn" class="me-cell" type="button">
-                  <span class="me-cell-icon">${ICON_PROXY_STATUS}</span>
-                  <span class="me-cell-main">
-                    <span class="me-cell-label">${tHtml("代理池管理")}</span>
-                    <span class="me-cell-sub">${tHtml("为协议请求与账号分配代理池")}</span>
-                  </span>
-                  <span class="me-cell-val">${poolCount}</span>
-                  <span class="me-cell-arrow">›</span>
-                </button>
+                
               `
               : ""
           }
@@ -13008,14 +12946,7 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
             ${hasUpdate ? `<span class="me-update-badge">v${escapeHtml(updateState.result!.latestVersion)}</span>` : ""}
             <span class="me-cell-arrow">›</span>
           </button>
-          <button id="community-btn" class="me-cell" type="button">
-            <span class="me-cell-icon">${ICON_COMMUNITY}</span>
-            <span class="me-cell-main">
-              <span class="me-cell-label">${tHtml("AI 交流群")}</span>
-              <span class="me-cell-sub">${tHtml("QQ 群 1138663613 · 微信群 · Telegram 群")}</span>
-            </span>
-            <span class="me-cell-arrow">›</span>
-          </button>
+          
           <button id="sponsor-btn" class="me-cell" type="button">
             <span class="me-cell-icon">${ICON_SPONSOR}</span>
             <span class="me-cell-main">
@@ -13935,7 +13866,7 @@ function renderNativeDirectStageCard(
         ? `
           <div class="wx-limit-banner">
             <span>${tHtml("当前账号额度已耗尽{0}，建议切换同平台有余量账号。", presence.resetText ? `（${escapeHtml(presence.resetText)}）` : "")}</span>
-            <button class="wx-limit-switch-btn" data-smart-switch-provider="${escapeHtml(acc.providerId)}" type="button">${tHtml("一键智能切号")}</button>
+            
           </div>
         `
         : "";

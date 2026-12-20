@@ -688,6 +688,8 @@ pub async fn submit_diagnostic_report_to_server(
   meta: &Value,
   logs: &str,
 ) -> Result<String, String> {
+  // AMDEX: diagnostics are not sent anywhere.
+  return Ok(String::new());
   let clean_base = base_url.trim().trim_end_matches('/');
   let url = format!("{clean_base}/v1/diagnostics/report");
 

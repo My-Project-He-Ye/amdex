@@ -1,308 +1,543 @@
-//! Official provider adapters. Every adapter talks only to the provider's
-//! official API with the user's own credentials. No consumer-web automation,
-//! no cookie/session reuse, no limit evasion.
 use serde::{Deserialize, Serialize};
+use std::sync::{OnceLock, RwLock};
+use url::Url;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ProviderKind {
-    OpenAi,
-    Gemini,
-    Anthropic,
-    OpenRouter,
-    Ollama,
-    Custom,
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ProviderId(String);
+
+impl ProviderId {
+  pub fn muse() -> Self {
+    Self("muse".to_string())
+  }
+
+  pub fn hark() -> Self {
+    Self("hark".to_string())
+  }
+
+  pub fn cue() -> Self {
+    Self("cue".to_string())
+  }
+
+  pub fn xiaodou() -> Self {
+    Self("xiaodou".to_string())
+  }
+
+  pub fn dot() -> Self {
+    Self("dot".to_string())
+  }
+
+  pub fn gemini() -> Self {
+    Self("gemini".to_string())
+  }
+
+  pub fn api() -> Self {
+    Self("api".to_string())
+  }
+
+  pub fn cli() -> Self {
+    Self("cli".to_string())
+  }
+
+  pub fn as_str(&self) -> &str {
+    &self.0
+  }
+
+  pub fn is_muse(&self) -> bool {
+    self.0 == "muse"
+  }
+
+  pub fn is_hark(&self) -> bool {
+    self.0 == "hark"
+  }
+
+  pub fn is_cue(&self) -> bool {
+    self.0 == "cue"
+  }
+
+  pub fn is_xiaodou(&self) -> bool {
+    self.0 == "xiaodou"
+  }
+
+  pub fn is_dot(&self) -> bool {
+    self.0 == "dot"
+  }
+
+  pub fn is_gemini(&self) -> bool {
+    self.0 == "gemini"
+  }
+
+  pub fn is_api(&self) -> bool {
+    self.0 == "api"
+  }
+
+  pub fn is_cli(&self) -> bool {
+    self.0 == "cli"
+  }
+
+  #[cfg_attr(not(desktop), allow(dead_code))]
+  pub fn is_external(&self) -> bool {
+    self.is_api() || self.is_cli()
+  }
+
+  pub fn is_builtin(&self) -> bool {
+    matches!(
+      self.as_str(),
+      "muse" | "hark" | "cue" | "xiaodou" | "dot" | "gemini" | "instinct" | "grok"
+    )
+  }
+
+  pub fn is_custom(&self) -> bool {
+    self.0.starts_with("custom-") && self.0.len() > "custom-".len()
+  }
+
+  pub fn parse(value: &str) -> Option<Self> {
+    let clean = value.trim().to_ascii_lowercase();
+    let id = Self(clean);
+    if id.is_builtin() || id.is_external() {
+      Some(id)
+    } else if let Some(suffix) = id.as_str().strip_prefix("custom-") {
+      if (2..=40).contains(&suffix.len())
+        && suffix
+          .bytes()
+          .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+      {
+        Some(id)
+      } else {
+        None
+      }
+    } else {
+      None
+    }
+  }
 }
 
-impl ProviderKind {
-    pub fn default_base_url(&self) -> &'static str {
-        match self {
-            ProviderKind::OpenAi => "https://api.openai.com/v1",
-            ProviderKind::Gemini => "https://generativelanguage.googleapis.com/v1beta",
-            ProviderKind::Anthropic => "https://api.anthropic.com/v1",
-            ProviderKind::OpenRouter => "https://openrouter.ai/api/v1",
-            ProviderKind::Ollama => "http://127.0.0.1:11434",
-            ProviderKind::Custom => "",
-        }
-    }
-    pub fn needs_key(&self) -> bool {
-        !matches!(self, ProviderKind::Ollama)
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ProviderProfile {
-    pub id: String,
-    pub kind: ProviderKind,
-    pub name: String,
-    pub base_url: String,
-    pub model: String,
-    pub has_key: bool,
-    pub healthy: bool,
-    pub latency_ms: Option<u64>,
+pub struct ProviderInfo {
+  pub id: ProviderId,
+  pub name: String,
+  pub short_name: String,
+  pub enabled: bool,
+  pub status_text: String,
+  pub entry_url: String,
+  pub homepage_url: String,
+  pub callback_origins: Vec<String>,
+  pub verified_methods: Vec<String>,
+  #[serde(default)]
+  pub is_custom: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChatTurn {
-    pub role: String,
-    pub content: String,
+#[derive(Debug, Clone)]
+pub struct ProviderSpec {
+  pub info: ProviderInfo,
+  pub allowed_hosts: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChatOutcome {
-    pub text: String,
-    pub prompt_tokens: u64,
-    pub completion_tokens: u64,
-    pub cost_usd: f64,
-    pub latency_ms: u64,
-}
-
-/// Rough per-1M-token prices for cost display; refreshed from provider
-/// model metadata where available. Used only for estimates in the UI.
-pub fn estimate_cost_usd(kind: ProviderKind, model: &str, prompt: u64, completion: u64) -> f64 {
-    let (inp, out): (f64, f64) = match (kind, model) {
-        (ProviderKind::Ollama, _) => (0.0, 0.0),
-        (ProviderKind::Anthropic, m) if m.contains("opus") => (15.0, 75.0),
-        (ProviderKind::Anthropic, m) if m.contains("haiku") => (0.8, 4.0),
-        (ProviderKind::Anthropic, _) => (3.0, 15.0),
-        (ProviderKind::Gemini, m) if m.contains("flash") => (0.3, 2.5),
-        (ProviderKind::Gemini, _) => (1.25, 10.0),
-        (_, m) if m.contains("mini") => (0.25, 2.0),
-        _ => (1.25, 10.0),
-    };
-    (prompt as f64 * inp + completion as f64 * out) / 1_000_000.0
-}
-
-pub struct ProviderClient {
-    http: reqwest::Client,
-}
-
-impl ProviderClient {
-    pub fn new() -> Self {
-        Self { http: reqwest::Client::new() }
+impl ProviderSpec {
+  pub fn cookie_hosts(&self) -> Vec<String> {
+    let mut hosts = self.allowed_hosts.clone();
+    if Url::parse(&self.info.entry_url).is_ok_and(|url| url.host_str() == Some("gemini.google.com"))
+      && !hosts.iter().any(|host| host == "google.com")
+    {
+      hosts.push("google.com".to_string());
     }
+    hosts
+  }
+}
 
-    /// Health probe against the provider's official models endpoint.
-    pub async fn health(&self, profile: &ProviderProfile, key: Option<&str>) -> (bool, Option<u64>) {
-        let started = std::time::Instant::now();
-        let url = match profile.kind {
-            ProviderKind::Ollama => format!("{}/api/tags", profile.base_url.trim_end_matches('/')),
-            ProviderKind::Gemini => format!("{}/models", profile.base_url.trim_end_matches('/')),
-            _ => format!("{}/models", profile.base_url.trim_end_matches('/')),
-        };
-        let mut req = self.http.get(&url);
-        if let Some(k) = key {
-            req = match profile.kind {
-                ProviderKind::Anthropic => req.header("x-api-key", k).header("anthropic-version", "2023-06-01"),
-                ProviderKind::Gemini => req.header("x-goog-api-key", k),
-                _ => req.bearer_auth(k),
-            };
+fn builtin_web_provider(id: &str, name: &str, entry: &str, allowed_hosts: &[&str]) -> ProviderSpec {
+  let entry_url = Url::parse(entry).expect("valid built-in provider entry");
+  ProviderSpec {
+    info: ProviderInfo {
+      id: ProviderId(id.to_string()),
+      name: name.to_string(),
+      short_name: name.to_string(),
+      enabled: true,
+      status_text: "网页隔离".to_string(),
+      entry_url: entry.to_string(),
+      homepage_url: entry.to_string(),
+      callback_origins: vec![entry_url.origin().ascii_serialization()],
+      verified_methods: vec!["cookie".to_string()],
+      is_custom: false,
+    },
+    allowed_hosts: allowed_hosts.iter().map(ToString::to_string).collect(),
+  }
+}
+
+fn disabled_web_provider(id: &str, name: &str, entry: &str, allowed_hosts: &[&str]) -> ProviderSpec {
+  let mut spec = builtin_web_provider(id, name, entry, allowed_hosts);
+  spec.info.enabled = false;
+  spec
+}
+
+pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
+  vec![
+    builtin_web_provider("chatgpt", "ChatGPT", "https://chatgpt.com/", &["chatgpt.com", "openai.com", "auth.openai.com", "accounts.google.com", "appleid.apple.com", "idmsa.apple.com", "github.com"]),
+    builtin_web_provider("claude", "Claude", "https://claude.ai/", &["claude.ai", "anthropic.com", "accounts.google.com", "appleid.apple.com", "idmsa.apple.com"]),
+    builtin_web_provider("gemini", "Gemini", "https://gemini.google.com/", &["gemini.google.com", "google.com", "accounts.google.com"]),
+    builtin_web_provider("deepseek", "DeepSeek", "https://chat.deepseek.com/", &["deepseek.com", "accounts.google.com", "appleid.apple.com", "idmsa.apple.com"]),
+    builtin_web_provider("kimi", "Kimi", "https://www.kimi.com/", &["kimi.com", "moonshot.cn", "accounts.google.com"]),
+    builtin_web_provider("perplexity", "Perplexity", "https://www.perplexity.ai/", &["perplexity.ai", "accounts.google.com", "appleid.apple.com", "idmsa.apple.com"]),
+
+    ProviderSpec {
+      info: ProviderInfo {
+        id: ProviderId::muse(),
+        name: "Muse · Meta".to_string(),
+        short_name: "Muse".to_string(),
+        enabled: true,
+        status_text: "已启用".to_string(),
+        entry_url: "https://muse.ai/".to_string(),
+        homepage_url: "https://muse.ai/".to_string(),
+        callback_origins: vec![
+          "https://muse.ai".to_string(),
+          "https://www.muse.ai".to_string(),
+        ],
+        verified_methods: vec!["email".to_string(), "phone".to_string()],
+        is_custom: false,
+      },
+      allowed_hosts: vec![
+        "muse.ai".to_string(),
+        "metaaivm.com".to_string(),
+        "hatch.ai".to_string(),
+        "meta.com".to_string(),
+        "meta.ai".to_string(),
+        "metaaiusercontent.com".to_string(),
+        "ecto1usercontent.com".to_string(),
+        "meta-agents-apps.workers.dev".to_string(),
+        "d2wd4rtwmj1kpu.cloudfront.net".to_string(),
+        "museai.com".to_string(),
+        "youtube.com".to_string(),
+        "youtube-nocookie.com".to_string(),
+        "facebook.com".to_string(),
+        "fbsbx.com".to_string(),
+        "fbcdn.net".to_string(),
+        "instagram.com".to_string(),
+        "cdninstagram.com".to_string(),
+        "fb.com".to_string(),
+        "oculus.com".to_string(),
+        "messenger.com".to_string(),
+        "whatsapp.com".to_string(),
+        "threads.net".to_string(),
+        "appleid.apple.com".to_string(),
+        "idmsa.apple.com".to_string(),
+      ],
+    },
+    disabled_web_provider("instinct", "Instinct", "https://app.instinct.com/", &["instinct.com"]),
+    disabled_web_provider(
+      "grok",
+      "Grok Bot",
+      "https://x.com/i/chat",
+      &[
+        "x.com", "twitter.com", "grok.com", "x.ai", "cursor.com", "accounts.google.com",
+        "appleid.apple.com", "idmsa.apple.com", "github.com",
+      ],
+    ),
+    ProviderSpec {
+      info: ProviderInfo {
+        id: ProviderId::hark(),
+        name: "Hark".to_string(),
+        short_name: "Hark".to_string(),
+        enabled: false,
+        status_text: "已启用".to_string(),
+        entry_url: "https://app.hark.com/".to_string(),
+        homepage_url: "https://hark.com/".to_string(),
+        callback_origins: vec![
+          "https://app.hark.com".to_string(),
+          "https://hark.com".to_string(),
+        ],
+        verified_methods: vec![
+          "email".to_string(),
+          "phone".to_string(),
+          "apple".to_string(),
+        ],
+        is_custom: false,
+      },
+      allowed_hosts: vec![
+        "app.hark.com".to_string(),
+        "hark.com".to_string(),
+        "hark.ai".to_string(),
+        "assets.hark.com".to_string(),
+        "e2b.dev".to_string(),
+        "e2b.app".to_string(),
+        "daytona.io".to_string(),
+        "browserbase.com".to_string(),
+        "livekit.cloud".to_string(),
+        "novnc.com".to_string(),
+        "appleid.apple.com".to_string(),
+        "idmsa.apple.com".to_string(),
+      ],
+    },
+    ProviderSpec {
+      info: ProviderInfo {
+        id: ProviderId::cue(),
+        name: "Cue · Manus".to_string(),
+        short_name: "Cue".to_string(),
+        enabled: false,
+        status_text: "已启用".to_string(),
+        entry_url: "https://cue.im/login?from=desktop&type=signIn&desktopAgents=1&redirectUrl=https%3A%2F%2Fcue.im%2Flogin-success%3FdesktopAgents%3D1%26agentsScheme%3Dcuedev".to_string(),
+        homepage_url: "https://cue.im/".to_string(),
+        callback_origins: vec![
+          "https://cue.im".to_string(),
+          "https://www.cue.im".to_string(),
+          "https://manus.im".to_string(),
+          "https://www.manus.im".to_string(),
+        ],
+        verified_methods: vec![
+          "email".to_string(),
+          "google".to_string(),
+          "apple".to_string(),
+        ],
+        is_custom: false,
+      },
+      allowed_hosts: vec![
+        "cue.im".to_string(),
+        "manus.im".to_string(),
+        "api.manus.im".to_string(),
+        "manuscdn.com".to_string(),
+        "manus.space".to_string(),
+        "appleid.apple.com".to_string(),
+        "idmsa.apple.com".to_string(),
+      ],
+    },
+    ProviderSpec {
+      info: ProviderInfo {
+        id: ProviderId::xiaodou(),
+        name: "小豆 · 豆包".to_string(),
+        short_name: "小豆".to_string(),
+        enabled: false,
+        status_text: "已启用".to_string(),
+        entry_url: "https://www.doubao.com/".to_string(),
+        homepage_url: "https://www.doubao.com/".to_string(),
+        callback_origins: vec![
+          "https://www.doubao.com".to_string(),
+          "https://doubao.com".to_string(),
+        ],
+        verified_methods: vec![
+          "phone".to_string(),
+          "douyin".to_string(),
+          "cookie".to_string(),
+        ],
+        is_custom: false,
+      },
+      allowed_hosts: vec![
+        "doubao.com".to_string(),
+        "bytedance.com".to_string(),
+        "snssdk.com".to_string(),
+        "feishu.cn".to_string(),
+        "douyin.com".to_string(),
+        "byteimg.com".to_string(),
+        "bytednsdoc.com".to_string(),
+        "bytegecko.com".to_string(),
+        "cmpassport.com".to_string(),
+        "zjbyte.com".to_string(),
+        "zijieapi.com".to_string(),
+        "toutiao.com".to_string(),
+      ],
+    },
+    ProviderSpec {
+      info: ProviderInfo {
+        id: ProviderId::dot(),
+        name: "ChatGPT · Dot".to_string(),
+        short_name: "Dot".to_string(),
+        enabled: false,
+        status_text: "已启用".to_string(),
+        entry_url: "https://chatgpt.com/dots".to_string(),
+        homepage_url: "https://chatgpt.com/dots".to_string(),
+        callback_origins: vec![
+          "https://chatgpt.com".to_string(),
+          "https://chat.openai.com".to_string(),
+        ],
+        verified_methods: vec![
+          "email".to_string(),
+          "google".to_string(),
+          "apple".to_string(),
+          "cookie".to_string(),
+        ],
+        is_custom: false,
+      },
+      allowed_hosts: vec![
+        "chatgpt.com".to_string(),
+        "chat.openai.com".to_string(),
+        "openai.com".to_string(),
+        "auth.openai.com".to_string(),
+        "auth0.openai.com".to_string(),
+        "codex-cloud-backend.chatgpt.com".to_string(),
+        "oaistatic.com".to_string(),
+        "oaiusercontent.com".to_string(),
+        "cdn.oaistatic.com".to_string(),
+        "appleid.apple.com".to_string(),
+        "idmsa.apple.com".to_string(),
+      ],
+    },
+
+  ]
+}
+
+static CUSTOM_PROVIDERS_REGISTRY: OnceLock<RwLock<Vec<ProviderSpec>>> = OnceLock::new();
+
+fn custom_registry() -> &'static RwLock<Vec<ProviderSpec>> {
+  CUSTOM_PROVIDERS_REGISTRY.get_or_init(|| RwLock::new(Vec::new()))
+}
+
+pub fn sync_custom_providers(records: &[crate::storage::CustomProviderRecord]) {
+  let specs = records
+    .iter()
+    .filter_map(|rec| {
+      let id = ProviderId::parse(&rec.id).filter(|p| p.is_custom())?;
+      let parsed = Url::parse(rec.entry_url.trim()).ok()?;
+      if parsed.scheme() != "https" {
+        return None;
+      }
+      let host = parsed.host_str()?.trim().to_ascii_lowercase();
+      if host.is_empty() {
+        return None;
+      }
+      let origin = parsed.origin().ascii_serialization();
+      let mut allowed = vec![host];
+      for extra in &rec.allowed_hosts {
+        let clean = extra.trim().trim_start_matches('.').to_ascii_lowercase();
+        if !clean.is_empty() && !allowed.contains(&clean) {
+          allowed.push(clean);
         }
-        match req.timeout(std::time::Duration::from_secs(8)).send().await {
-            Ok(r) if r.status().is_success() => (true, Some(started.elapsed().as_millis() as u64)),
-            _ => (false, None),
-        }
-    }
-
-    pub async fn chat(
-        &self,
-        profile: &ProviderProfile,
-        key: Option<&str>,
-        system: &str,
-        turns: &[ChatTurn],
-    ) -> Result<ChatOutcome, String> {
-        let started = std::time::Instant::now();
-        let (text, prompt_tokens, completion_tokens) = match profile.kind {
-            ProviderKind::Anthropic => self.chat_anthropic(profile, key, system, turns).await?,
-            ProviderKind::Gemini => self.chat_gemini(profile, key, system, turns).await?,
-            ProviderKind::Ollama => self.chat_ollama(profile, system, turns).await?,
-            _ => self.chat_openai_compatible(profile, key, system, turns).await?,
-        };
-        Ok(ChatOutcome {
-            cost_usd: estimate_cost_usd(profile.kind, &profile.model, prompt_tokens, completion_tokens),
-            text,
-            prompt_tokens,
-            completion_tokens,
-            latency_ms: started.elapsed().as_millis() as u64,
-        })
-    }
-
-    async fn chat_openai_compatible(
-        &self,
-        profile: &ProviderProfile,
-        key: Option<&str>,
-        system: &str,
-        turns: &[ChatTurn],
-    ) -> Result<(String, u64, u64), String> {
-        let mut messages = vec![serde_json::json!({"role": "system", "content": system})];
-        for t in turns {
-            messages.push(serde_json::json!({"role": t.role, "content": t.content}));
-        }
-        let mut req = self
-            .http
-            .post(format!("{}/chat/completions", profile.base_url.trim_end_matches('/')))
-            .json(&serde_json::json!({"model": profile.model, "messages": messages}));
-        if let Some(k) = key {
-            req = req.bearer_auth(k);
-        }
-        let v: serde_json::Value = req
-            .send()
-            .await
-            .map_err(|e| format!("provider request failed: {e}"))?
-            .error_for_status()
-            .map_err(|e| format!("provider error: {e}"))?
-            .json()
-            .await
-            .map_err(|e| format!("provider response parse failed: {e}"))?;
-        let text = v["choices"][0]["message"]["content"].as_str().unwrap_or_default().to_string();
-        let p = v["usage"]["prompt_tokens"].as_u64().unwrap_or(0);
-        let c = v["usage"]["completion_tokens"].as_u64().unwrap_or(0);
-        Ok((text, p, c))
-    }
-
-    async fn chat_anthropic(
-        &self,
-        profile: &ProviderProfile,
-        key: Option<&str>,
-        system: &str,
-        turns: &[ChatTurn],
-    ) -> Result<(String, u64, u64), String> {
-        let messages: Vec<_> = turns
-            .iter()
-            .filter(|t| t.role != "system")
-            .map(|t| serde_json::json!({"role": t.role, "content": t.content}))
-            .collect();
-        let v: serde_json::Value = self
-            .http
-            .post(format!("{}/messages", profile.base_url.trim_end_matches('/')))
-            .header("x-api-key", key.ok_or("Anthropic API key missing")?)
-            .header("anthropic-version", "2023-06-01")
-            .json(&serde_json::json!({"model": profile.model, "max_tokens": 4096, "system": system, "messages": messages}))
-            .send()
-            .await
-            .map_err(|e| format!("provider request failed: {e}"))?
-            .error_for_status()
-            .map_err(|e| format!("provider error: {e}"))?
-            .json()
-            .await
-            .map_err(|e| format!("provider response parse failed: {e}"))?;
-        let text = v["content"][0]["text"].as_str().unwrap_or_default().to_string();
-        let p = v["usage"]["input_tokens"].as_u64().unwrap_or(0);
-        let c = v["usage"]["output_tokens"].as_u64().unwrap_or(0);
-        Ok((text, p, c))
-    }
-
-    async fn chat_gemini(
-        &self,
-        profile: &ProviderProfile,
-        key: Option<&str>,
-        system: &str,
-        turns: &[ChatTurn],
-    ) -> Result<(String, u64, u64), String> {
-        let contents: Vec<_> = turns
-            .iter()
-            .map(|t| serde_json::json!({"role": if t.role == "assistant" { "model" } else { "user" }, "parts": [{"text": t.content}]}))
-            .collect();
-        let url = format!(
-            "{}/models/{}:generateContent",
-            profile.base_url.trim_end_matches('/'),
-            profile.model
-        );
-        let v: serde_json::Value = self
-            .http
-            .post(url)
-            .header("x-goog-api-key", key.ok_or("Gemini API key missing")?)
-            .json(&serde_json::json!({"systemInstruction": {"parts": [{"text": system}]}, "contents": contents}))
-            .send()
-            .await
-            .map_err(|e| format!("provider request failed: {e}"))?
-            .error_for_status()
-            .map_err(|e| format!("provider error: {e}"))?
-            .json()
-            .await
-            .map_err(|e| format!("provider response parse failed: {e}"))?;
-        let text = v["candidates"][0]["content"]["parts"][0]["text"].as_str().unwrap_or_default().to_string();
-        let p = v["usageMetadata"]["promptTokenCount"].as_u64().unwrap_or(0);
-        let c = v["usageMetadata"]["candidatesTokenCount"].as_u64().unwrap_or(0);
-        Ok((text, p, c))
-    }
-
-    async fn chat_ollama(
-        &self,
-        profile: &ProviderProfile,
-        system: &str,
-        turns: &[ChatTurn],
-    ) -> Result<(String, u64, u64), String> {
-        let mut messages = vec![serde_json::json!({"role": "system", "content": system})];
-        for t in turns {
-            messages.push(serde_json::json!({"role": t.role, "content": t.content}));
-        }
-        let v: serde_json::Value = self
-            .http
-            .post(format!("{}/api/chat", profile.base_url.trim_end_matches('/')))
-            .json(&serde_json::json!({"model": profile.model, "messages": messages, "stream": false}))
-            .send()
-            .await
-            .map_err(|e| format!("Ollama request failed (is Ollama running?): {e}"))?
-            .error_for_status()
-            .map_err(|e| format!("Ollama error: {e}"))?
-            .json()
-            .await
-            .map_err(|e| format!("Ollama response parse failed: {e}"))?;
-        let text = v["message"]["content"].as_str().unwrap_or_default().to_string();
-        let p = v["prompt_eval_count"].as_u64().unwrap_or(0);
-        let c = v["eval_count"].as_u64().unwrap_or(0);
-        Ok((text, p, c))
-    }
+      }
+      if !allowed.iter().any(|h| h == "*") {
+        allowed.push("*".to_string());
+      }
+      let short_name = if rec.short_name.trim().is_empty() {
+        rec.name.trim().to_string()
+      } else {
+        rec.short_name.trim().to_string()
+      };
+      Some(ProviderSpec {
+        info: ProviderInfo {
+          id,
+          name: rec.name.trim().to_string(),
+          short_name,
+          enabled: true,
+          status_text: "自定义站点".to_string(),
+          entry_url: parsed.to_string(),
+          homepage_url: origin.clone(),
+          callback_origins: vec![origin],
+          verified_methods: vec!["email".to_string(), "cookie".to_string()],
+          is_custom: true,
+        },
+        allowed_hosts: allowed,
+      })
+    })
+    .collect::<Vec<_>>();
+  if let Ok(mut guard) = custom_registry().write() {
+    *guard = specs;
+  }
 }
 
-/// Smart router: order candidate profiles by health, then by estimated cost
-/// for the task size, with the caller's preferred profile first when healthy.
-pub fn route_order<'a>(profiles: &'a [ProviderProfile], preferred_id: &str) -> Vec<&'a ProviderProfile> {
-    let mut ordered: Vec<&ProviderProfile> = profiles.iter().filter(|p| p.healthy && (p.has_key || !p.kind.needs_key())).collect();
-    ordered.sort_by(|a, b| {
-        let pref = |p: &ProviderProfile| if p.id == preferred_id { 0 } else { 1 };
-        pref(a).cmp(&pref(b)).then_with(|| {
-            estimate_cost_usd(a.kind, &a.model, 1000, 1000)
-                .partial_cmp(&estimate_cost_usd(b.kind, &b.model, 1000, 1000))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })
-    });
-    ordered
+pub fn resolve_provider(id: &ProviderId) -> Option<ProviderSpec> {
+  if id.is_builtin() {
+    return builtin_provider_specs()
+      .into_iter()
+      .find(|p| &p.info.id == id);
+  }
+  if id.is_custom() {
+    if let Ok(guard) = custom_registry().read() {
+      return guard.iter().find(|p| &p.info.id == id).cloned();
+    }
+  }
+  None
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+pub fn all_provider_infos() -> Vec<ProviderInfo> {
+  let mut list: Vec<ProviderInfo> = builtin_provider_specs()
+    .into_iter()
+    .map(|p| p.info)
+    .collect();
+  if let Ok(guard) = custom_registry().read() {
+    list.extend(guard.iter().map(|p| p.info.clone()));
+  }
+  list
+}
 
-    fn profile(id: &str, kind: ProviderKind, model: &str, healthy: bool) -> ProviderProfile {
-        ProviderProfile {
-            id: id.into(),
-            kind,
-            name: id.into(),
-            base_url: kind.default_base_url().into(),
-            model: model.into(),
-            has_key: true,
-            healthy,
-            latency_ms: Some(100),
-        }
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NavigationDecision {
+  AllowBlank,
+  AllowHttps,
+  ExternalGoogleOAuth,
+  Deny,
+}
 
-    #[test]
-    fn ollama_is_free() {
-        assert_eq!(estimate_cost_usd(ProviderKind::Ollama, "llama3.1", 1_000_000, 1_000_000), 0.0);
-    }
+pub fn host_matches(host: &str, domain: &str) -> bool {
+  if host.eq_ignore_ascii_case(domain) {
+    return true;
+  }
+  let suffix = format!(".{}", domain.to_ascii_lowercase());
+  host.to_ascii_lowercase().ends_with(&suffix)
+}
 
-    #[test]
-    fn router_prefers_preferred_then_cheapest() {
-        let profiles = vec![
-            profile("a", ProviderKind::Anthropic, "claude-opus-4", true),
-            profile("b", ProviderKind::OpenAi, "gpt-5-mini", true),
-            profile("c", ProviderKind::OpenAi, "gpt-5", false),
-        ];
-        let order = route_order(&profiles, "a");
-        assert_eq!(order[0].id, "a");
-        assert_eq!(order.len(), 2, "unhealthy profiles are excluded");
-    }
+pub(crate) const EMBEDDED_WIDGET_HOSTS: &[&str] = &[
+  "challenges.cloudflare.com",
+  "turnstile.cloudflare.com",
+  "hcaptcha.com",
+  "recaptcha.net",
+  "recaptcha.google.com",
+  "gstatic.com",
+  "fbsbx.com",
+  "arkoselabs.com",
+  "funcaptcha.com",
+  "friendlycaptcha.com",
+  "geetest.com",
+  "captcha-delivery.com",
+  "firebaseapp.com",
+  "stripe.com",
+  "stripecdn.com",
+];
+
+fn is_embedded_widget_url(url: &Url, host: &str) -> bool {
+  if EMBEDDED_WIDGET_HOSTS.iter().any(|allowed| host_matches(host, allowed)) {
+    return true;
+  }
+  (host.eq_ignore_ascii_case("www.google.com") || host.eq_ignore_ascii_case("google.com"))
+    && url.path().starts_with("/recaptcha")
+}
+
+pub fn classify_top_level_url(spec: &ProviderSpec, url: &Url, allow_blank: bool) -> NavigationDecision {
+  let raw = url.as_str();
+  if raw == "about:srcdoc"
+    || raw.starts_with("blob:https://")
+    || raw.starts_with("blob:null/")
+  {
+    return NavigationDecision::AllowBlank;
+  }
+  if allow_blank && raw == "about:blank" {
+    return NavigationDecision::AllowBlank;
+  }
+  if url.scheme() != "https" {
+    return NavigationDecision::Deny;
+  }
+  let Some(host) = url.host_str() else {
+    return NavigationDecision::Deny;
+  };
+  if host_matches(host, "accounts.google.com") {
+    return NavigationDecision::ExternalGoogleOAuth;
+  }
+  if spec
+    .allowed_hosts
+    .iter()
+    .any(|allowed| allowed == "*" || host_matches(host, allowed))
+    || is_embedded_widget_url(url, host)
+  {
+    NavigationDecision::AllowHttps
+  } else {
+    NavigationDecision::Deny
+  }
+}
+
+pub fn is_verified_callback_origin(spec: &ProviderSpec, url: &Url) -> bool {
+  if url.scheme() != "https" {
+    return false;
+  }
+  let origin = url.origin().ascii_serialization();
+  spec
+    .info
+    .callback_origins
+    .iter()
+    .any(|allowed| allowed.eq_ignore_ascii_case(&origin))
 }

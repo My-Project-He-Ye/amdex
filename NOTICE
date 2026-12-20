@@ -1,12 +1,14 @@
-AMDEX — Multi-Agent Workspace
+AMDEX
+Copyright (c) 2026 Boss (My-Project-He-Ye)
 
-This product includes software adapted from the Diehao / Multi-Agent Account
-Manager project (https://github.com/ldjx7/multi-agent-account-manager),
-Copyright its respective authors, licensed under the Apache License 2.0.
-The upstream source is vendored under third-party/diehao for reference and
-attribution. AMDEX modules adapted from upstream concepts (MCP bridge,
-Computer Use tools, encrypted sync/backup, browser companion) are original
-implementations informed by that project and remain under Apache-2.0 terms
-where they derive from it.
+AMDEX is built directly on the open-source project "Multi-Agent Account Manager"
+(Diehao / 叠号) by ldjx7, used under the Apache License, Version 2.0.
+Original project: https://github.com/ldjx7/multi-agent-account-manager
+License text: see LICENSE in this repository.
 
-Licensed under the Apache License, Version 2.0. See third-party/diehao/LICENSE.
+Modifications made for AMDEX:
+- Rebranded to AMDEX (name, identifier, icon, update channel).
+- Added first-class web-session providers: ChatGPT, Claude, Gemini, DeepSeek, Kimi, Perplexity.
+- Disabled reverse-engineered consumer protocol providers (Hark, Cue, Xiaodou, Dot, Instinct, Grok Bot).
+- Disabled cookie import, proxy pools/rotation UI, quota smart-switch, and consumer quota polling.
+- Disabled upstream community/sponsor surfaces, diagnostics submission, and upstream update checks.

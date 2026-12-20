@@ -668,6 +668,14 @@ pub async fn fetch_account_status(
   proxy_url: Option<&url::Url>,
   cookie_header: &str,
 ) -> ProtocolOutcome<MuseAccountStatus> {
+  // AMDEX: consumer quota polling is disabled. Sessions are used directly in the embedded web view.
+  let _ = (proxy_url, cookie_header);
+  return ProtocolOutcome::Ok(MuseAccountStatus {
+    quota_text: None,
+    quota_percent: None,
+    quota_detail: None,
+  });
+  #[allow(unreachable_code)]
   match auth_check(proxy_url, cookie_header).await {
     ProtocolOutcome::NeedsAuth(msg) => return ProtocolOutcome::NeedsAuth(msg),
     ProtocolOutcome::FallbackWebView(msg) => return ProtocolOutcome::FallbackWebView(msg),

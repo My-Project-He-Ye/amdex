@@ -72,6 +72,13 @@ impl SessionManager {
     raw_proxy_pool_node_id: Option<&str>,
     proxy_via_relay: Option<bool>,
   ) -> Result<ManagerSnapshot, String> {
+    // AMDEX: protocol-bot providers are disabled; only web sessions and official API/CLI providers can be added.
+    if matches!(raw_provider, "hark" | "cue" | "xiaodou" | "dot" | "instinct" | "grok") {
+      return Err("This provider is not available in AMDEX. Add a web session (ChatGPT, Claude, Gemini, Muse) or an API provider instead.".to_string());
+    }
+    if raw_cookies.map(|c| !c.trim().is_empty()).unwrap_or(false) {
+      return Err("Cookie import is disabled in AMDEX. Log in on the official login page inside the app.".to_string());
+    }
     let (snap_opt, _, _, _) = self
       .add_account_inner(
         app,

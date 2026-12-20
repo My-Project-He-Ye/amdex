@@ -396,6 +396,21 @@ fn manifest_to_update_result(
 }
 
 pub async fn check_for_updates(app: &AppHandle) -> Result<UpdateCheckResult, String> {
+  // AMDEX updates are delivered through the AMDEX GitHub Releases page, not the upstream update channel.
+  let current_version = app.package_info().version.to_string();
+  return Ok(UpdateCheckResult {
+    latest_version: current_version.clone(),
+    current_version,
+    has_update: false,
+    release_notes: String::new(),
+    pub_date: None,
+    download_url: None,
+    sha256: None,
+    filename: None,
+    size: None,
+    release_page_url: "https://github.com/My-Project-He-Ye/amdex/releases".to_string(),
+  });
+  #[allow(unreachable_code)]
   let current_version = app.package_info().version.to_string();
   let platform_key = crate::platform::current_platform_name();
   let user_agent = format!("multi-agent-account-manager/{current_version}");

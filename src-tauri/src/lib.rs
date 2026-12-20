@@ -1,1290 +1,4057 @@
-mod diehao_port;
+#[cfg(desktop)]
+mod browser_bridge;
+mod desktop_tools;
+mod doc_extract;
+mod extensions;
+mod group_orchestrator;
+mod group_transport;
+#[cfg(desktop)]
+mod im_channel;
+#[cfg(desktop)]
+mod mcp_bridge;
+mod note_agent;
+mod observability;
+mod platform;
+mod protocol_client;
+mod protocol_cue;
+mod protocol_dot;
+mod protocol_gemini;
+mod protocol_hark;
+mod protocol_muse;
+mod protocol_xiaodou;
 mod providers;
-mod store;
+mod proxy_bridge;
+mod self_hosted_sync;
+mod session_manager;
+mod singbox_sidecar;
+mod site_adapters;
+mod storage;
+mod sync_bundle;
+mod updater;
 
-use providers::{route_order, ChatTurn, ProviderClient, ProviderKind, ProviderProfile};
-use serde::{Deserialize, Serialize};
+use platform::ProxyTestResult;
+use session_manager::{
+  CachedMediaPayload, ImportSyncBundleResponse, ManagerSnapshot, ScanQrResult, SessionManager,
+  APP_TITLE,
+};
+use site_adapters::SiteAdaptersSnapshot;
+use storage::{
+  AccountKey, BrowserBridgeStatus, ComputerUseSettings, ExternalAgentKind,
+  GroupMemberRole, GroupSharedSkill, GroupWorkflowMode, ImChannelConfig, ImChannelRuntimeStatus,
+  ImWechatQrPollResult, ImWechatQrStartResult, LocalMcpStatus, McpServerConfig, McpToolTestResult,
+  SubscriptionNode,
+};
+use sync_bundle::{
+  CloudSyncConfigQrResult, CloudSyncPushResult, CloudSyncRequestConfig, CloudSyncTestResult,
+  ExportSyncBundleResponse, LanSyncShareInfo, WebDavPushResult, WebDavTestResult,
+};
+#[cfg(desktop)]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use store::Store;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Manager, State};
+use updater::{InstallUpdateOutcome, InstallUpdateRequest, UpdateCheckResult};
 
-pub struct AppState {
-    store: Store,
-    client: ProviderClient,
-    active_embed: std::sync::Mutex<Option<String>>,
+#[cfg(desktop)]
+static QUIT_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(desktop)]
+static MANAGER_UI_MOUNTED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(desktop)]
+struct TrayItems {
+  toggle: tauri::menu::MenuItem<tauri::Wry>,
+  quit: tauri::menu::MenuItem<tauri::Wry>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentDto {
-    pub id: String,
-    pub name: String,
-    pub role: String,
-    pub instructions: String,
-    pub provider_id: String,
-    pub model: String,
-    pub status: String,
-    pub hue: i64,
+#[tauri::command]
+async fn get_manager_state(mgr: State<'_, Arc<SessionManager>>) -> Result<ManagerSnapshot, String> {
+  #[cfg(desktop)]
+  MANAGER_UI_MOUNTED.store(true, Ordering::SeqCst);
+  if let Some(error) = mgr.storage_error().await {
+    return Err(error);
+  }
+  Ok(mgr.get_snapshot().await)
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DashboardState {
-    pub providers: Vec<ProviderProfile>,
-    pub agents: Vec<AgentDto>,
-    pub tasks: Vec<serde_json::Value>,
-    pub usage: serde_json::Value,
-    pub activity: Vec<serde_json::Value>,
+#[tauri::command]
+async fn select_provider(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  provider_id: String,
+) -> Result<ManagerSnapshot, String> {
+  mgr.select_provider(&app, &provider_id).await
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatMessageDto {
-    pub id: String,
-    pub role: String,
-    pub agent_name: Option<String>,
-    pub content: String,
-    pub cost_usd: Option<f64>,
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn add_account(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  provider_id: String,
+  alias: String,
+  proxy_url: Option<String>,
+  timezone: Option<String>,
+  raw_cookies: Option<String>,
+  proxy_pool_id: Option<String>,
+  proxy_pool_node_id: Option<String>,
+  proxy_via_relay: Option<bool>,
+) -> Result<ManagerSnapshot, String> {
+  mgr
+    .add_account(
+      &app,
+      &provider_id,
+      &alias,
+      proxy_url.as_deref(),
+      timezone.as_deref(),
+      raw_cookies.as_deref(),
+      proxy_pool_id.as_deref(),
+      proxy_pool_node_id.as_deref(),
+      proxy_via_relay,
+    )
+    .await
 }
 
-fn keyring_entry(provider_id: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new("AMDEX", provider_id).map_err(|e| e.to_string())
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn rename_account(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  provider_id: String,
+  uuid: String,
+  alias: String,
+  proxy_url: Option<String>,
+  timezone: Option<String>,
+  proxy_pool_id: Option<String>,
+  proxy_pool_node_id: Option<String>,
+  proxy_via_relay: Option<bool>,
+) -> Result<ManagerSnapshot, String> {
+  mgr
+    .update_account_settings(
+      &app,
+      &provider_id,
+      &uuid,
+      &alias,
+      proxy_url.as_deref(),
+      timezone.as_deref(),
+      proxy_pool_id.as_deref(),
+      proxy_pool_node_id.as_deref(),
+      proxy_via_relay,
+    )
+    .await
 }
 
-fn load_key(provider_id: &str) -> Option<String> {
-    keyring_entry(provider_id).ok()?.get_password().ok()
+#[tauri::command]
+async fn copy_account_cookie(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以复制 Cookie".to_string());
+  }
+  mgr.copy_account_cookie(&app, &provider_id, &uuid).await
 }
 
-/// Privacy Shield: redact common secret shapes before text leaves the machine.
-pub fn redact_secrets(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for token in input.split_inclusive(|c: char| c.is_whitespace()) {
-        let trimmed = token.trim();
-        let looks_secret = trimmed.starts_with("sk-")
-            || trimmed.starts_with("sk-ant-")
-            || trimmed.starts_with("AIza")
-            || trimmed.starts_with("ghp_")
-            || trimmed.starts_with("github_pat_")
-            || trimmed.starts_with("xoxb-")
-            || (trimmed.len() >= 32 && trimmed.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') && trimmed.chars().any(|c| c.is_ascii_digit()) && trimmed.chars().any(|c| c.is_ascii_alphabetic()) && trimmed.contains('-'));
-        if looks_secret && trimmed.len() >= 16 {
-            out.push_str("[REDACTED]");
-            if token.ends_with(|c: char| c.is_whitespace()) {
-                out.push(' ');
-            }
-        } else {
-            out.push_str(token);
-        }
+#[tauri::command]
+async fn import_account_cookies(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+  raw_cookies: String,
+) -> Result<ManagerSnapshot, String> {
+  let _ = (&app, &mgr, &webview, &provider_id, &uuid, &raw_cookies);
+  Err("Cookie import is disabled in AMDEX. Log in on the official login page inside the app.".to_string())
+}
+
+#[tauri::command]
+async fn start_cue_browser_login(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以发起 Cue 登录".to_string());
+  }
+  mgr.start_cue_browser_login(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn import_cue_token_or_cookies(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+  raw_input: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以导入 Cue 凭据".to_string());
+  }
+  mgr.import_cue_token_or_cookies(&app, &uuid, &raw_input).await
+}
+
+#[tauri::command]
+async fn refresh_cue_account_status(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  mgr.refresh_cue_account_status(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn sync_cue_agents(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  mgr.sync_cue_agents(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn select_cue_agent(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  uuid: String,
+  agent_uid: String,
+) -> Result<ManagerSnapshot, String> {
+  mgr.select_cue_agent(&app, &uuid, &agent_uid).await
+}
+
+#[tauri::command]
+async fn save_cue_custom_role(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  uuid: String,
+  role_id: Option<String>,
+  name: String,
+  session_uid: Option<String>,
+  role_prompt: Option<String>,
+) -> Result<ManagerSnapshot, String> {
+  mgr
+    .save_cue_custom_role(
+      &app,
+      &uuid,
+      role_id.as_deref(),
+      &name,
+      session_uid.as_deref(),
+      role_prompt.as_deref(),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn delete_cue_custom_role(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  uuid: String,
+  role_id: String,
+) -> Result<ManagerSnapshot, String> {
+  mgr.delete_cue_custom_role(&app, &uuid, &role_id).await
+}
+
+#[tauri::command]
+async fn logout_cue_account(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  mgr.logout_cue_account(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn start_xiaodou_qr_login(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<session_manager::XiaodouQrStartResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以发起小豆扫码登录".to_string());
+  }
+  mgr.start_xiaodou_qr_login(&uuid).await
+}
+
+#[tauri::command]
+async fn poll_xiaodou_qr_login(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+  token: String,
+) -> Result<session_manager::XiaodouQrPollResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以轮询小豆扫码状态".to_string());
+  }
+  mgr.poll_xiaodou_qr_login(&app, &uuid, &token).await
+}
+
+#[tauri::command]
+async fn logout_xiaodou_account(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以退出小豆账号".to_string());
+  }
+  mgr.logout_xiaodou_account(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn start_dot_browser_login(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以发起 ChatGPT Dot 授权登录".to_string());
+  }
+  mgr.start_dot_browser_login(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn cancel_dot_browser_login(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以取消 ChatGPT Dot 登录等待".to_string());
+  }
+  mgr.cancel_dot_browser_login(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn complete_dot_oauth_callback(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+  input: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以导入 ChatGPT Dot 授权凭据".to_string());
+  }
+  mgr.complete_dot_oauth_callback(&app, &uuid, &input).await
+}
+
+#[tauri::command]
+async fn logout_dot_account(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以退出 ChatGPT Dot 账号".to_string());
+  }
+  mgr.logout_dot_account(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn start_gemini_browser_login(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以发起 Gemini 外部浏览器登录".to_string());
+  }
+  mgr.start_gemini_browser_login(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn cancel_gemini_browser_login(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以取消 Gemini 登录等待".to_string());
+  }
+  mgr.cancel_gemini_browser_login(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn send_xiaodou_sms_code(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+  mobile: String,
+) -> Result<session_manager::XiaodouSmsSendResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以发送小豆短信验证码".to_string());
+  }
+  mgr.send_xiaodou_sms_code(&uuid, &mobile).await
+}
+
+#[tauri::command]
+async fn login_xiaodou_sms_code(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+  mobile: String,
+  code: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以登录小豆账号".to_string());
+  }
+  mgr.login_xiaodou_sms_code(&app, &uuid, &mobile, &code).await
+}
+
+#[tauri::command]
+async fn open_xiaodou_sso_login(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以打开小豆认证窗口".to_string());
+  }
+  mgr.open_xiaodou_sso_login(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn check_xiaodou_login_status(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以同步小豆登录态".to_string());
+  }
+  mgr.check_xiaodou_login_status(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn cancel_cue_browser_waiting(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以取消浏览器等待".to_string());
+  }
+  mgr.cancel_cue_browser_waiting(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn reopen_hark_browser_login(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以拉起 Hark 登录".to_string());
+  }
+  mgr.reopen_hark_browser_login(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn cancel_hark_browser_waiting(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以取消浏览器等待".to_string());
+  }
+  mgr.cancel_hark_browser_waiting(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn send_cue_direct_message(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+  content: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以发送 Cue 单聊消息".to_string());
+  }
+  mgr.send_cue_direct_message(&app, &uuid, &content).await
+}
+
+#[tauri::command]
+async fn clear_cue_direct_chat(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以开启 Cue 新对话".to_string());
+  }
+  mgr.clear_cue_direct_chat(&app, &uuid).await
+}
+
+#[tauri::command]
+async fn set_account_lightweight_chat(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+  enabled: bool,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以切换轻量单聊模式".to_string());
+  }
+  mgr
+    .set_account_lightweight_chat(&app, &provider_id, &uuid, enabled)
+    .await
+}
+
+#[tauri::command]
+async fn prewarm_account(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以预热账号".to_string());
+  }
+  mgr.prewarm_account(&app, &provider_id, &uuid).await
+}
+
+#[tauri::command]
+async fn batch_set_lightweight_chat(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  enabled: bool,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以批量切换轻量模式".to_string());
+  }
+  mgr.batch_set_lightweight_chat(&app, enabled).await
+}
+
+#[tauri::command]
+async fn send_direct_message(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+  content: String,
+  attachments: Option<Vec<crate::protocol_client::DirectUploadAttachment>>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以发送单聊消息".to_string());
+  }
+  mgr
+    .send_direct_message(&app, &provider_id, &uuid, &content, attachments)
+    .await
+}
+
+#[tauri::command]
+async fn resolve_direct_approval(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+  msg_id: String,
+  decision: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以处理单聊授权".to_string());
+  }
+  mgr
+    .resolve_direct_approval(&app, &provider_id, &uuid, &msg_id, &decision)
+    .await
+}
+
+#[tauri::command]
+async fn clear_direct_chat(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以开启新对话".to_string());
+  }
+  mgr.clear_direct_chat(&app, &provider_id, &uuid).await
+}
+
+#[tauri::command]
+async fn cancel_direct_message(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+  msg_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以停止单聊回复".to_string());
+  }
+  mgr
+    .cancel_direct_message(&app, &provider_id, &uuid, &msg_id)
+    .await
+}
+
+#[tauri::command]
+async fn retry_direct_message(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+  msg_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以重试单聊回复".to_string());
+  }
+  mgr
+    .retry_direct_message(&app, &provider_id, &uuid, &msg_id)
+    .await
+}
+
+#[tauri::command]
+async fn export_chat_markdown(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  filename: String,
+  content: String,
+) -> Result<session_manager::ExportChatMarkdownResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以导出对话记录".to_string());
+  }
+  mgr.export_chat_markdown(&app, &filename, &content).await
+}
+
+#[tauri::command]
+async fn set_protocol_capture_enabled(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  enabled: bool,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以切换协议抓包诊断".to_string());
+  }
+  mgr.set_protocol_capture_enabled(&app, enabled).await
+}
+
+#[tauri::command]
+async fn export_protocol_capture(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<session_manager::ExportProtocolCaptureResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以导出协议抓包日志".to_string());
+  }
+  mgr.export_protocol_capture(&app).await
+}
+
+#[tauri::command]
+async fn remove_account(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  provider_id: String,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  mgr.remove_account(&app, &provider_id, &uuid).await
+}
+
+#[tauri::command]
+async fn reorder_accounts(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  ordered_uuids: Vec<String>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以调整账号顺序".to_string());
+  }
+  mgr.reorder_accounts(&provider_id, ordered_uuids).await
+}
+
+#[tauri::command]
+async fn reorder_providers(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  ordered_provider_ids: Vec<String>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以调整服务顺序".to_string());
+  }
+  mgr.reorder_providers(ordered_provider_ids).await
+}
+
+#[tauri::command]
+async fn reorder_group_chats(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  ordered_group_ids: Vec<String>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以调整群聊顺序".to_string());
+  }
+  mgr.reorder_group_chats(ordered_group_ids).await
+}
+
+#[tauri::command]
+async fn reveal_downloaded_file(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  download_id: u64,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以打开下载文件夹".to_string());
+  }
+  mgr.reveal_downloaded_file(download_id).await
+}
+
+#[tauri::command]
+async fn pick_download_directory(
+  app: AppHandle,
+  webview: tauri::Webview,
+  current_directory: Option<std::path::PathBuf>,
+) -> Result<Option<String>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以选择下载目录".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    use tauri_plugin_dialog::DialogExt;
+
+    let mut dialog = app.dialog().file().set_parent(&webview.window());
+    if let Some(directory) = current_directory
+      .filter(|path| path.is_absolute() && path.is_dir())
+      .or_else(|| app.path().download_dir().ok())
+    {
+      dialog = dialog.set_directory(directory);
     }
-    out
-}
-
-fn seed_profiles() -> Vec<ProviderProfile> {
-    vec![
-        ProviderProfile { id: "p-openai".into(), kind: ProviderKind::OpenAi, name: "OpenAI".into(), base_url: ProviderKind::OpenAi.default_base_url().into(), model: "gpt-5".into(), has_key: load_key("p-openai").is_some(), healthy: false, latency_ms: None },
-        ProviderProfile { id: "p-gemini".into(), kind: ProviderKind::Gemini, name: "Gemini".into(), base_url: ProviderKind::Gemini.default_base_url().into(), model: "gemini-2.5-pro".into(), has_key: load_key("p-gemini").is_some(), healthy: false, latency_ms: None },
-        ProviderProfile { id: "p-anthropic".into(), kind: ProviderKind::Anthropic, name: "Claude".into(), base_url: ProviderKind::Anthropic.default_base_url().into(), model: "claude-sonnet-4-5".into(), has_key: load_key("p-anthropic").is_some(), healthy: false, latency_ms: None },
-        ProviderProfile { id: "p-openrouter".into(), kind: ProviderKind::OpenRouter, name: "OpenRouter".into(), base_url: ProviderKind::OpenRouter.default_base_url().into(), model: "auto".into(), has_key: load_key("p-openrouter").is_some(), healthy: false, latency_ms: None },
-        ProviderProfile { id: "p-ollama".into(), kind: ProviderKind::Ollama, name: "Ollama Local".into(), base_url: ProviderKind::Ollama.default_base_url().into(), model: "llama3.1".into(), has_key: true, healthy: false, latency_ms: None },
-    ]
-}
-
-fn seed_agents() -> Vec<AgentDto> {
-    vec![
-        AgentDto { id: "a-commander".into(), name: "Commander".into(), role: "Task delegation & synthesis".into(), instructions: "Break the user's goal into subtasks, dispatch them to specialist agents, and synthesize a final answer. Ask for approval before any sensitive action.".into(), provider_id: "p-openai".into(), model: "gpt-5".into(), status: "idle".into(), hue: 252 },
-        AgentDto { id: "a-researcher".into(), name: "Researcher".into(), role: "Web research & sources".into(), instructions: "Gather verified information with citations. Prefer primary sources.".into(), provider_id: "p-gemini".into(), model: "gemini-2.5-pro".into(), status: "idle".into(), hue: 330 },
-        AgentDto { id: "a-writer".into(), name: "Writer".into(), role: "Drafting & polish".into(), instructions: "Write clear, premium copy matched to the requested tone.".into(), provider_id: "p-anthropic".into(), model: "claude-sonnet-4-5".into(), status: "idle".into(), hue: 282 },
-        AgentDto { id: "a-reviewer".into(), name: "Reviewer".into(), role: "Quality & fact check".into(), instructions: "Verify claims, flag risks and inconsistencies, suggest fixes.".into(), provider_id: "p-openai".into(), model: "gpt-5-mini".into(), status: "idle".into(), hue: 200 },
-    ]
-}
-
-#[tauri::command]
-async fn get_dashboard(state: State<'_, Arc<AppState>>) -> Result<DashboardState, String> {
-    let mut profiles = seed_profiles();
-    for p in profiles.iter_mut() {
-        let key = load_key(&p.id);
-        let (healthy, latency) = state.client.health(p, key.as_deref()).await;
-        p.healthy = healthy;
-        p.latency_ms = latency;
-    }
-    let month_cost = state.store.month_cost_usd();
-    let stats = state.store.usage_stats();
-    let runs = state.store.recent_runs(10).unwrap_or_default();
-    let tasks: Vec<_> = runs.iter().map(|r| serde_json::json!({
-        "id": r["id"], "title": r["goal"], "mode": r["mode"],
-        "status": if r["status"].as_str() == Some("completed") { "done" } else { r["status"].as_str().unwrap_or("running") },
-        "progress": if r["status"].as_str() == Some("completed") { 100 } else { 50 },
-        "costUsd": 0.0, "startedAt": ""
-    })).collect();
-    Ok(DashboardState {
-        providers: profiles,
-        agents: seed_agents(),
-        tasks,
-        usage: serde_json::json!({
-            "todayCostUsd": stats["todayCostUsd"],
-            "monthCostUsd": month_cost,
-            "monthBudgetUsd": state.store.month_budget_usd(),
-            "tokensToday": stats["tokensToday"],
-            "byDay": stats["byDay"],
-            "tasksDone": stats["tasksDone"]
-        }),
-        activity: vec![],
-    })
-}
-
-#[tauri::command]
-async fn send_chat(state: State<'_, Arc<AppState>>, agent_id: String, content: String) -> Result<ChatMessageDto, String> {
-    // Cost Governor: hard stop at the monthly budget.
-    if state.store.month_cost_usd() >= state.store.month_budget_usd() {
-        return Err("Monthly budget reached. Raise the budget in Settings to continue.".into());
-    }
-    let agents = seed_agents();
-    let agent = agents.iter().find(|a| a.id == agent_id).cloned().unwrap_or_else(|| agents[0].clone());
-    let profiles = seed_profiles();
-    // Smart router with fallback chain across healthy providers.
-    let mut last_err = String::new();
-    for profile in route_order(&profiles, &agent.provider_id) {
-        let key = load_key(&profile.id);
-        let safe = redact_secrets(&content);
-        let turns = vec![ChatTurn { role: "user".into(), content: safe }];
-        match state.client.chat(profile, key.as_deref(), &agent.instructions, &turns).await {
-            Ok(outcome) => {
-                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
-                state.store.audit("chat", &format!("agent={} provider={} cost={:.4}", agent.name, profile.name, outcome.cost_usd));
-                return Ok(ChatMessageDto {
-                    id: uuid::Uuid::new_v4().to_string(),
-                    role: "assistant".into(),
-                    agent_name: Some(agent.name.clone()),
-                    content: outcome.text,
-                    cost_usd: Some(outcome.cost_usd),
-                });
-            }
-            Err(e) => last_err = e,
-        }
-    }
-    Err(format!("No provider could complete the request. Add an API key in Accounts & Providers, or start Ollama locally. Last error: {last_err}"))
-}
-
-#[tauri::command]
-fn list_notes(state: State<'_, Arc<AppState>>) -> Result<Vec<store::Note>, String> {
-    state.store.list_notes()
-}
-
-#[tauri::command]
-fn save_provider_key(provider_id: String, api_key: String) -> Result<(), String> {
-    keyring_entry(&provider_id)?.set_password(&api_key).map_err(|e| e.to_string())
-}
-
-async fn agent_call(state: &AppState, agent: &AgentDto, prompt: &str) -> Result<(String, f64), String> {
-    if state.store.month_cost_usd() >= state.store.month_budget_usd() {
-        return Err("Monthly budget reached.".into());
-    }
-    let profiles = seed_profiles();
-    // Data Airlock: sensitive content never leaves the machine — local Ollama only.
-    let sensitive = ["password", "api key", "api_key", "secret", "private key", "cnic", "iban", "card number"]
-        .iter()
-        .any(|k| prompt.to_lowercase().contains(k));
-    let route: Vec<_> = if sensitive {
-        state.store.audit("data_airlock", "sensitive content routed to local model only");
-        profiles.iter().filter(|p| p.kind == ProviderKind::Ollama).collect()
-    } else {
-        route_order(&profiles, &agent.provider_id)
-    };
-    let mut last_err = String::new();
-    for profile in route {
-        let key = load_key(&profile.id);
-        let turns = vec![ChatTurn { role: "user".into(), content: redact_secrets(prompt) }];
-        match state.client.chat(profile, key.as_deref(), &agent.instructions, &turns).await {
-            Ok(outcome) => {
-                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
-                return Ok((outcome.text, outcome.cost_usd));
-            }
-            Err(e) => last_err = e,
-        }
-    }
-    Err(format!("No provider available for {}: {last_err}", agent.name))
-}
-
-fn agent_by_name(name: &str) -> AgentDto {
-    seed_agents().into_iter().find(|a| a.name == name).unwrap_or_else(|| seed_agents()[0].clone())
-}
-
-/// Goal Autopilot: real multi-step work. Modes: parallel, review, commander.
-/// Every step is recorded (Time-Travel), costs are tracked, budget stops the run.
-#[tauri::command]
-async fn run_task(state: State<'_, Arc<AppState>>, goal: String, mode: String, budget_usd: f64, purpose: Option<String>) -> Result<serde_json::Value, String> {
-    let goal = match &purpose {
-        Some(p) if !p.trim().is_empty() && p != "General" => format!("[Purpose: {p} — tailor the work, examples and output format for this kind of user]\n\n{goal}"),
-        _ => goal,
-    };
-    let run_id = state.store.create_run(&goal, &mode, None, None)?;
-    let mut idx = 0i64;
-    let mut step = |state: &AppState, agent: &str, title: &str, output: &str, cost: f64, idx: &mut i64| -> Result<(), String> {
-        state.store.add_step(&run_id, *idx, agent, title, output, cost)?;
-        *idx += 1;
-        Ok(())
-    };
-    let result: Result<String, String> = async {
-        match mode.as_str() {
-            "review" => {
-                let writer = agent_by_name("Writer");
-                let (draft, c1) = agent_call(&state, &writer, &format!("Produce a complete, high-quality deliverable for this goal:\n\n{goal}")).await?;
-                step(&state, "Writer", "Draft", &draft, c1, &mut idx)?;
-                if state.store.run_cost(&run_id) > budget_usd { return Ok(draft); }
-                let reviewer = agent_by_name("Reviewer");
-                let (critique, c2) = agent_call(&state, &reviewer, &format!("Critique this deliverable for accuracy, gaps and risks. Be specific:\n\n{draft}")).await?;
-                step(&state, "Reviewer", "Critique", &critique, c2, &mut idx)?;
-                let (final_text, c3) = agent_call(&state, &writer, &format!("Revise the deliverable using this critique. Output only the improved deliverable:\n\nCRITIQUE:\n{critique}\n\nDRAFT:\n{draft}")).await?;
-                step(&state, "Writer", "Revision", &final_text, c3, &mut idx)?;
-                Ok(final_text)
-            }
-            "commander" => {
-                let commander = agent_by_name("Commander");
-                let (plan, c0) = agent_call(&state, &commander, &format!("Break this goal into 2-3 concrete subtasks with owners (Researcher, Writer). Reply with the plan only:\n\n{goal}")).await?;
-                step(&state, "Commander", "Plan", &plan, c0, &mut idx)?;
-                let researcher = agent_by_name("Researcher");
-                let (research, c1) = agent_call(&state, &researcher, &format!("Execute the research part of this plan. Provide verified findings with sources where possible:\n\nGOAL: {goal}\nPLAN:\n{plan}")).await?;
-                step(&state, "Researcher", "Research", &research, c1, &mut idx)?;
-                if state.store.run_cost(&run_id) > budget_usd { return Ok(research); }
-                let writer = agent_by_name("Writer");
-                let (draft, c2) = agent_call(&state, &writer, &format!("Produce the final deliverable for the goal using this research:\n\nGOAL: {goal}\nRESEARCH:\n{research}")).await?;
-                step(&state, "Writer", "Deliverable", &draft, c2, &mut idx)?;
-                let (final_text, c3) = agent_call(&state, &commander, &format!("Synthesize and polish this deliverable. Output only the final version:\n\n{draft}")).await?;
-                step(&state, "Commander", "Synthesis", &final_text, c3, &mut idx)?;
-                Ok(final_text)
-            }
-            "tribunal" => {
-                // Zero-Hallucination Fact-Checking Tribunal
-                let writer = agent_by_name("Writer");
-                let (draft, c1) = agent_call(&state, &writer, &format!("Write a complete, high-quality deliverable for this goal. Mark every statistic, quote and factual claim with [CLAIM] so it can be verified:\n\n{goal}")).await?;
-                step(&state, "Writer", "Draft with claims", &draft, c1, &mut idx)?;
-                let researcher = agent_by_name("Researcher");
-                let (audit, c2) = agent_call(&state, &researcher, &format!("You are a fact-checking tribunal. For every [CLAIM] in this text, verdict it VERIFIED, OUTDATED or UNSUPPORTED, explain briefly, and give a corrected replacement for anything not verified:\n\n{draft}")).await?;
-                step(&state, "Researcher", "Fact tribunal audit", &audit, c2, &mut idx)?;
-                let reviewer = agent_by_name("Reviewer");
-                let (challenge, c3) = agent_call(&state, &reviewer, &format!("Challenge this fact-check audit: which verdicts are too lenient or wrong? List the weakest points:\n\n{audit}")).await?;
-                step(&state, "Reviewer", "Tribunal challenge", &challenge, c3, &mut idx)?;
-                let (final_text, c4) = agent_call(&state, &writer, &format!("Produce the final deliverable: apply every correction from the audit and challenge, remove [CLAIM] markers, and append a short 'Verification notes' section listing what was corrected:\n\nDRAFT:\n{draft}\n\nAUDIT:\n{audit}\n\nCHALLENGE:\n{challenge}")).await?;
-                step(&state, "Writer", "Verified final", &final_text, c4, &mut idx)?;
-                Ok(final_text)
-            }
-            "polyglot" => {
-                // Polyglot Syndicate: one outline -> English + Roman Urdu editions
-                let researcher = agent_by_name("Researcher");
-                let (outline, c1) = agent_call(&state, &researcher, &format!("Create a detailed SEO outline (H1, H2s, key points, target keywords) for this topic:\n\n{goal}")).await?;
-                step(&state, "Researcher", "SEO outline", &outline, c1, &mut idx)?;
-                let writer = agent_by_name("Writer");
-                let (en, c2) = agent_call(&state, &writer, &format!("Write the full English article from this outline, optimized for US/global Google search intent:\n\n{outline}")).await?;
-                step(&state, "Writer", "English edition", &en, c2, &mut idx)?;
-                let (ur, c3) = agent_call(&state, &writer, &format!("Now write the Roman Urdu edition of the same article: natural Roman Urdu (Latin script), same structure and SEO intent, culturally localized examples and idioms — not a literal translation:\n\n{en}")).await?;
-                step(&state, "Writer", "Roman Urdu edition", &ur, c3, &mut idx)?;
-                let reviewer = agent_by_name("Reviewer");
-                let (diff, c4) = agent_call(&state, &reviewer, &format!("Compare the English and Roman Urdu editions: list localization choices, any meaning drift, and fixes needed:\n\nENGLISH:\n{en}\n\nROMAN URDU:\n{ur}")).await?;
-                step(&state, "Reviewer", "Localization diff", &diff, c4, &mut idx)?;
-                Ok(format!("# English Edition\n\n{en}\n\n---\n\n# Roman Urdu Edition\n\n{ur}\n\n---\n\n# Localization Notes\n\n{diff}"))
-            }
-            "cluster" => {
-                // Pillar-Cluster Grapher: topical authority pack with internal links + schema
-                let researcher = agent_by_name("Researcher");
-                let (graph, c1) = agent_call(&state, &researcher, &format!("Design a topical authority cluster for this niche/keyword: one pillar article and 5 cluster articles. For each give title, target keyword, search intent, and which other articles it must link to (internal linking map):\n\n{goal}")).await?;
-                step(&state, "Researcher", "Cluster graph", &graph, c1, &mut idx)?;
-                let writer = agent_by_name("Writer");
-                let (pillar, c2) = agent_call(&state, &writer, &format!("Write the full pillar article from this cluster plan. Insert internal links as [LINK: article title] placeholders where the map requires them:\n\n{graph}")).await?;
-                step(&state, "Writer", "Pillar article", &pillar, c2, &mut idx)?;
-                let (clusters, c3) = agent_call(&state, &writer, &format!("Write concise but complete drafts of the 5 cluster articles from this plan, each with [LINK: ...] placeholders back to the pillar and siblings:\n\n{graph}")).await?;
-                step(&state, "Writer", "Cluster articles", &clusters, c3, &mut idx)?;
-                let (schema, c4) = agent_call(&state, &writer, &format!("Generate valid JSON-LD schema (Article + FAQPage where suitable) for the pillar article. Output only the JSON-LD script block:\n\n{pillar}")).await?;
-                step(&state, "Writer", "Schema pack", &schema, c4, &mut idx)?;
-                Ok(format!("# Cluster Plan\n\n{graph}\n\n---\n\n# Pillar Article\n\n{pillar}\n\n---\n\n# Cluster Articles\n\n{clusters}\n\n---\n\n# Schema (JSON-LD)\n\n{schema}"))
-            }
-            "warroom" => {
-                // WarRoom: agents argue competing positions, Judge decides with evidence
-                let mut arguments = Vec::new();
-                for (role, brief) in [
-                    ("Buyer", "Argue for securing this at the lowest possible price. What is your walk-away number and why?"),
-                    ("Analyst", "Investigate the actual value: quality, traffic relevance, risks, comparable alternatives."),
-                    ("Financial Officer", "Calculate ROI and margin scenarios at different prices. Show the math."),
-                    ("Skeptic", "Find every reason this could be a bad deal: hidden risks, red flags, better uses of the money."),
-                    ("Strategist", "Evaluate alternatives and timing: what else could achieve the same outcome, and is now the right moment?"),
-                ] {
-                    let agent = agent_by_name("Reviewer");
-                    let (out, c) = agent_call(&state, &agent, &format!("You are the {role} in a decision war room. {brief}\n\nDECISION:\n{goal}")).await?;
-                    step(&state, role, "WarRoom argument", &out, c, &mut idx)?;
-                    arguments.push(format!("## {role}\n{out}"));
-                    if state.store.run_cost(&run_id) > budget_usd { break; }
-                }
-                let judge = agent_by_name("Commander");
-                let (verdict, c) = agent_call(&state, &judge, &format!("You are the Judge. Read all arguments. Give: 1) Final recommendation (GO / NO-GO / GO WITH CONDITIONS), 2) confidence level, 3) the evidence that decided it, 4) conditions and next actions. Label anything unproven as an assumption:\n\nDECISION:\n{goal}\n\n{}", arguments.join("\n\n"))).await?;
-                step(&state, "Judge", "Verdict", &verdict, c, &mut idx)?;
-                Ok(verdict)
-            }
-            "negotiate" => {
-                // CounterStrike: competing negotiation strategies + critic + final draft
-                let writer = agent_by_name("Writer");
-                let (strategies, c1) = agent_call(&state, &writer, &format!("Design 3 negotiation strategies for this vendor situation: (1) first-collaboration offer, (2) bulk/long-term partnership, (3) budget-based counteroffer. For each: opening offer, target price, walk-away price, reasoning:\n\n{goal}")).await?;
-                step(&state, "Writer", "3 strategies", &strategies, c1, &mut idx)?;
-                let reviewer = agent_by_name("Reviewer");
-                let (critique, c2) = agent_call(&state, &reviewer, &format!("Critique these negotiation strategies: which sound desperate, repetitive, unrealistic or commercially weak? Recommend the strongest and the maximum acceptable price:\n\n{strategies}\n\nSITUATION:\n{goal}")).await?;
-                step(&state, "Reviewer", "Strategy critique", &critique, c2, &mut idx)?;
-                let (draft, c3) = agent_call(&state, &writer, &format!("Write the final negotiation email using the recommended strategy. Professional English, concise, confident. Then add a short Roman Urdu explanation of why this strategy makes sense:\n\nSTRATEGIES:\n{strategies}\n\nCRITIQUE:\n{critique}\n\nSITUATION:\n{goal}")).await?;
-                step(&state, "Writer", "Final draft + Roman Urdu explanation", &draft, c3, &mut idx)?;
-                Ok(draft)
-            }
-            _ => {
-                // parallel
-                let mut outputs = Vec::new();
-                for name in ["Researcher", "Writer", "Reviewer"] {
-                    let agent = agent_by_name(name);
-                    let (out, c) = agent_call(&state, &agent, &format!("Work on this goal from your specialist angle. Be concrete and useful:\n\n{goal}")).await?;
-                    step(&state, name, "Parallel work", &out, c, &mut idx)?;
-                    outputs.push(format!("## {name}\n{out}"));
-                    if state.store.run_cost(&run_id) > budget_usd { break; }
-                }
-                let commander = agent_by_name("Commander");
-                let (final_text, c) = agent_call(&state, &commander, &format!("Merge these specialist outputs into one final deliverable. Keep the best parts, remove duplication:\n\n{}", outputs.join("\n\n"))).await?;
-                step(&state, "Commander", "Synthesis", &final_text, c, &mut idx)?;
-                Ok(final_text)
-            }
-        }
-    }
-    .await;
-    match result {
-        Ok(text) => {
-            state.store.finish_run(&run_id, "done", &text)?;
-            state.store.audit("run_task", &format!("run={run_id} mode={mode} cost={:.4}", state.store.run_cost(&run_id)));
-            state.store.get_run(&run_id)
-        }
-        Err(e) => {
-            state.store.finish_run(&run_id, "failed", &e)?;
-            Err(e)
-        }
-    }
-}
-
-#[tauri::command]
-fn get_run(state: State<'_, Arc<AppState>>, run_id: String) -> Result<serde_json::Value, String> {
-    state.store.get_run(&run_id)
-}
-
-/// Time-Travel fork: copy steps up to `step_idx`, then re-run synthesis from there.
-#[tauri::command]
-async fn fork_run(state: State<'_, Arc<AppState>>, run_id: String, step_idx: i64) -> Result<serde_json::Value, String> {
-    let original = state.store.get_run(&run_id)?;
-    let goal = original["goal"].as_str().unwrap_or_default().to_string();
-    let new_id = state.store.create_run(&goal, "fork", Some(&run_id), Some(step_idx))?;
-    let mut idx = state.store.copy_steps_upto(&run_id, &new_id, step_idx)?;
-    let commander = agent_by_name("Commander");
-    let context = original["steps"].as_array().map(|arr| {
-        arr.iter().filter(|s| s["idx"].as_i64().unwrap_or(0) <= step_idx)
-            .map(|s| format!("## {} — {}\n{}", s["agent"].as_str().unwrap_or(""), s["title"].as_str().unwrap_or(""), s["output"].as_str().unwrap_or("")))
-            .collect::<Vec<_>>().join("\n\n")
-    }).unwrap_or_default();
-    let (text, c) = agent_call(&state, &commander, &format!("Continue from this forked point and produce the final deliverable for the goal:\n\nGOAL: {goal}\n\nWORK SO FAR:\n{context}")).await?;
-    state.store.add_step(&new_id, idx, "Commander", "Fork synthesis", &text, c)?;
-    idx += 1;
-    let _ = idx;
-    state.store.finish_run(&new_id, "done", &text)?;
-    state.store.get_run(&new_id)
-}
-
-/// Export a run as a Markdown work product (frontend saves it as a file).
-#[tauri::command]
-fn export_run(state: State<'_, Arc<AppState>>, run_id: String) -> Result<String, String> {
-    let run = state.store.get_run(&run_id)?;
-    let mut md = format!("# {}\n\nMode: {} · Cost: ${:.4}\n\n", run["goal"].as_str().unwrap_or("AMDEX Run"), run["mode"].as_str().unwrap_or(""), run["costUsd"].as_f64().unwrap_or(0.0));
-    if let Some(steps) = run["steps"].as_array() {
-        for s in steps {
-            md.push_str(&format!("## {} — {}\n\n{}\n\n", s["agent"].as_str().unwrap_or(""), s["title"].as_str().unwrap_or(""), s["output"].as_str().unwrap_or("")));
-        }
-    }
-    md.push_str(&format!("## Final Result\n\n{}\n", run["result"].as_str().unwrap_or("")));
-    Ok(md)
-}
-
-/// Ask your own knowledge: answers from Notebook notes with citations.
-#[tauri::command]
-async fn ask_knowledge(state: State<'_, Arc<AppState>>, question: String) -> Result<serde_json::Value, String> {
-    let notes = state.store.search_notes(&question)?;
-    if notes.is_empty() {
-        return Ok(serde_json::json!({"answer": "No notes matched. Add notes to the Global Notebook and I will answer from them with citations.", "citations": []}));
-    }
-    let context = notes.iter().map(|n| format!("[{}] {}\n{}", n.title, n.title, n.body)).collect::<Vec<_>>().join("\n\n");
-    let researcher = agent_by_name("Researcher");
-    let (answer, cost) = agent_call(&state, &researcher, &format!("Answer the question using ONLY these notes. Cite note titles in [brackets] for every claim. If notes do not contain the answer, say so.\n\nNOTES:\n{context}\n\nQUESTION: {question}")).await?;
-    Ok(serde_json::json!({"answer": answer, "costUsd": cost, "citations": notes.iter().map(|n| n.title.clone()).collect::<Vec<_>>()}))
-}
-
-/// Reality Mirror: propose file changes, apply only on explicit approval.
-#[tauri::command]
-fn mirror_propose(state: State<'_, Arc<AppState>>, path: String, content: String) -> Result<String, String> {
-    if path.contains("..") || path.starts_with('/') || path.contains(':') {
-        return Err("Unsafe path rejected.".into());
-    }
-    let risk = if path.ends_with(".md") || path.ends_with(".txt") || path.ends_with(".csv") { "Safe" } else { "Needs approval" };
-    state.store.mirror_add(&path, &content, risk)
-}
-
-#[tauri::command]
-fn mirror_list(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
-    state.store.mirror_list()
-}
-
-#[tauri::command]
-fn mirror_apply(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, id: String) -> Result<String, String> {
-    let changes = state.store.mirror_list()?;
-    let change = changes.iter().find(|c| c["id"].as_str() == Some(id.as_str())).ok_or("change not found")?;
-    let rel = change["path"].as_str().unwrap_or_default();
-    if rel.contains("..") || rel.starts_with('/') || rel.contains(':') {
-        return Err("Unsafe path rejected.".into());
-    }
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?.join("workspace");
-    let target = base.join(rel);
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(&target, change["content"].as_str().unwrap_or_default()).map_err(|e| e.to_string())?;
-    state.store.mirror_mark_applied(&id)?;
-    state.store.audit("mirror_apply", rel);
-    Ok(target.display().to_string())
-}
-
-/// Skill Forge: save a reusable prompt chain and run it as real work.
-#[tauri::command]
-fn create_skill(state: State<'_, Arc<AppState>>, name: String, description: String, prompt_chain: String) -> Result<String, String> {
-    state.store.create_skill(&name, &description, &prompt_chain)
-}
-
-#[tauri::command]
-fn list_skills(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
-    state.store.list_skills()
-}
-
-#[tauri::command]
-async fn run_skill(state: State<'_, Arc<AppState>>, skill_id: String, input: String) -> Result<serde_json::Value, String> {
-    let skill = state.store.get_skill(&skill_id)?;
-    let chain = skill["promptChain"].as_str().unwrap_or_default().to_string();
-    let goal = format!("Skill: {}\n\nInstructions:\n{}\n\nInput:\n{}", skill["name"].as_str().unwrap_or("Skill"), chain, input);
-    run_task(state, goal, "review".into(), 1.0, None).await
-}
-
-/// Schema Injector: article in, validated JSON-LD + OpenGraph head out.
-#[tauri::command]
-async fn inject_schema(state: State<'_, Arc<AppState>>, article: String) -> Result<String, String> {
-    let writer = agent_by_name("Writer");
-    let (out, _c) = agent_call(&state, &writer, &format!("Extract the core entities from this article and generate: 1) valid JSON-LD Article schema, 2) FAQPage schema if the article has Q&A content, 3) OpenGraph + Twitter meta tags. Output only copy-paste-ready HTML head code:\n\n{article}")).await?;
-    Ok(out)
-}
-
-/// Hook Matrix: 20 platform-specific hooks for one article/topic.
-#[tauri::command]
-async fn hook_matrix(state: State<'_, Arc<AppState>>, topic: String) -> Result<String, String> {
-    let writer = agent_by_name("Writer");
-    let (out, _c) = agent_call(&state, &writer, &format!("Create a hook matrix for this topic/article: 20 distinct title + opening hooks across angles (Contrarian, Data-Driven, FOMO, Case Study, Roman Urdu culturally resonant) mapped to platforms (Google, LinkedIn, X, Medium, forums). Output a Markdown table:\n\n{topic}")).await?;
-    Ok(out)
-}
-
-/// Night Shift: schedule a goal to run daily at HH:MM while Boss sleeps.
-#[tauri::command]
-fn schedule_task(state: State<'_, Arc<AppState>>, goal: String, mode: String, run_at: String, budget_usd: f64) -> Result<String, String> {
-    state.store.schedule_task(&goal, &mode, &run_at, budget_usd)
-}
-
-#[tauri::command]
-fn list_schedules(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
-    state.store.list_schedules()
-}
-
-/// Morning briefing: what Night Shift finished while you were away.
-#[tauri::command]
-fn night_briefing(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
-    state.store.recent_runs(10)
-}
-
-/// ThreadDNA: paste an email thread, get a vendor negotiation dossier.
-#[tauri::command]
-async fn thread_dna(state: State<'_, Arc<AppState>>, thread: String) -> Result<String, String> {
-    let researcher = agent_by_name("Researcher");
-    let (out, _c) = agent_call(&state, &researcher, &format!("Reconstruct this vendor negotiation thread into a dossier: 1) chronological timeline of every price/counteroffer, 2) promises made (dofollow, permanence, timelines, payment terms), 3) contradictions or changed positions, 4) what was rejected/accepted, 5) best next counteroffer with reasoning, 6) ready-to-send follow-up draft. Treat rejected offers as history, not fresh opportunities:\n\n{thread}")).await?;
-    Ok(out)
-}
-
-/// MarginPhantom: real deal economics, deterministic math + verdict.
-#[tauri::command]
-fn margin_calc(client_price: f64, vendor_cost: f64, fees: f64, other_costs: f64) -> serde_json::Value {
-    let total_cost = vendor_cost + fees + other_costs;
-    let margin = client_price - total_cost;
-    let margin_pct = if client_price > 0.0 { margin / client_price * 100.0 } else { 0.0 };
-    let min_sell_30 = total_cost / 0.70;
-    let min_sell_50 = total_cost / 0.50;
-    let verdict = if margin <= 0.0 {
-        "LOSS — do not accept at this price"
-    } else if margin_pct < 20.0 {
-        "THIN — negotiate vendor down or raise client price"
-    } else if margin_pct < 40.0 {
-        "OK — acceptable margin"
-    } else {
-        "STRONG — healthy deal"
-    };
-    serde_json::json!({
-        "totalCost": total_cost, "margin": margin, "marginPct": margin_pct,
-        "minSellFor30Pct": min_sell_30, "minSellFor50Pct": min_sell_50, "verdict": verdict
-    })
-}
-
-/// ProofLock: verify a live placement — page exists, target link present, anchor + rel checked.
-#[tauri::command]
-async fn verify_placement(state: State<'_, Arc<AppState>>, page_url: String, target_url: String) -> Result<serde_json::Value, String> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(25))
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AMDEX-ProofLock")
-        .build()
-        .map_err(|e| e.to_string())?;
-    let resp = client.get(&page_url).send().await.map_err(|e| format!("fetch failed: {e}"))?;
-    let status = resp.status().as_u16();
-    let html = resp.text().await.map_err(|e| e.to_string())?;
-    let lower = html.to_lowercase();
-    let target_lower = target_url.to_lowercase();
-    let domain = target_lower.split("://").nth(1).unwrap_or(&target_lower).split('/').next().unwrap_or("");
-    let exact_found = lower.contains(&target_lower);
-    let domain_found = !domain.is_empty() && lower.contains(domain);
-    // find rel attributes near target links
-    let mut rels: Vec<String> = Vec::new();
-    for chunk in lower.split("<a ").skip(1) {
-        let tag_end = chunk.find('>').unwrap_or(chunk.len().min(600));
-        let tag = &chunk[..tag_end.min(chunk.len())];
-        if tag.contains(domain) {
-            if let Some(pos) = tag.find("rel=") {
-                let rest = &tag[pos + 4..];
-                let rel: String = rest.chars().take_while(|c| *c != '"' && *c != '\'' && *c != ' ' && *c != '>').collect();
-                rels.push(rel.trim_matches(|c| c == '"' || c == '\'').to_string());
-            } else {
-                rels.push("(no rel — dofollow)".into());
-            }
-        }
-    }
-    let dofollow = rels.iter().any(|r| !r.contains("nofollow") && !r.contains("sponsored") && !r.contains("ugc"));
-    let sponsored = rels.iter().any(|r| r.contains("sponsored"));
-    state.store.audit("prooflock", &format!("{page_url} -> {target_url} exact={exact_found} dofollow={dofollow}"));
-    Ok(serde_json::json!({
-        "pageStatus": status,
-        "pageReachable": status < 400,
-        "exactLinkFound": exact_found,
-        "domainLinkFound": domain_found,
-        "linkRels": rels,
-        "dofollow": dofollow,
-        "sponsoredLabel": sponsored,
-        "verdict": if !exact_found && !domain_found { "FAIL — target link not found on page" } else if dofollow { "PASS — live dofollow link found" } else { "CHECK — link found but rel restricts it" }
-    }))
-}
-
-/// Ship Gate: pre-send automated checks. Deterministic checks + AI tone review.
-#[tauri::command]
-async fn ship_gate(state: State<'_, Arc<AppState>>, article: String, banned_words: String) -> Result<serde_json::Value, String> {
-    let lower = article.to_lowercase();
-    let words = article.split_whitespace().count();
-    let mut checks: Vec<serde_json::Value> = Vec::new();
-    let mut pass = true;
-    let banned: Vec<&str> = banned_words.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
-    let found_banned: Vec<&str> = banned.iter().filter(|w| lower.contains(&w.to_lowercase())).cloned().collect();
-    checks.push(serde_json::json!({"name":"Banned words","pass":found_banned.is_empty(),"detail": if found_banned.is_empty() { "none found".into() } else { format!("found: {}", found_banned.join(", ")) }}));
-    if !found_banned.is_empty() { pass = false; }
-    checks.push(serde_json::json!({"name":"Word count","pass":words>=300,"detail":format!("{words} words (min 300)")}));
-    if words < 300 { pass = false; }
-    let link_count = lower.matches("http://").count() + lower.matches("https://").count();
-    checks.push(serde_json::json!({"name":"Links present","pass":link_count>0,"detail":format!("{link_count} links")}));
-    if link_count == 0 { pass = false; }
-    // anchor over-optimization: same exact phrase repeated many times
-    let mut anchor_risk = false;
-    for phrase in ["click here", "best ", "cheap ", "buy now"] {
-        if lower.matches(phrase).count() > 3 { anchor_risk = true; }
-    }
-    checks.push(serde_json::json!({"name":"Anchor over-optimization","pass":!anchor_risk,"detail": if anchor_risk { "repeated promotional anchors detected" } else { "natural distribution" }}));
-    if anchor_risk { pass = false; }
-    let reviewer = agent_by_name("Reviewer");
-    let (tone, _c) = agent_call(&state, &reviewer, &format!("Ship Gate tone check. Score this article 1-10 for professionalism and flag anything that would make an editor reject it (over-promotional lines, weak intro, spelling issues). Short verdict:\n\n{article}")).await.unwrap_or_else(|e| (format!("tone check unavailable: {e}"), 0.0));
-    checks.push(serde_json::json!({"name":"Editor tone review","pass":true,"detail":tone}));
-    Ok(serde_json::json!({"pass": pass, "checks": checks}))
-}
-
-/// Intent Mirror: Roman Urdu instruction -> structured work order + back-translation confirm.
-#[tauri::command]
-async fn intent_mirror(state: State<'_, Arc<AppState>>, text: String) -> Result<String, String> {
-    let commander = agent_by_name("Commander");
-    let (out, _c) = agent_call(&state, &commander, &format!("The user gave this instruction in Roman Urdu/English mix:\n\n\"{text}\"\n\nProduce: 1) a structured work order in English (objective, deliverables, constraints, deadline, budget if mentioned), 2) a professional English client-ready email draft if relevant, 3) a one-line Roman Urdu confirmation starting with 'Maine samjha:' so the user can verify you understood correctly. Nothing executes until the user confirms.")).await?;
-    Ok(out)
-}
-
-/// Prospect Autopsy: fetch a domain, gather evidence, AI gives Buy/Skip/Negotiate verdict.
-#[tauri::command]
-async fn prospect_autopsy(state: State<'_, Arc<AppState>>, domain: String) -> Result<String, String> {
-    let url = if domain.starts_with("http") { domain.clone() } else { format!("https://{domain}") };
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(25)).user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AMDEX-Autopsy").build().map_err(|e| e.to_string())?;
-    let resp = client.get(&url).send().await.map_err(|e| format!("fetch failed: {e}"))?;
-    let status = resp.status().as_u16();
-    let html = resp.text().await.map_err(|e| e.to_string())?;
-    let lower = html.to_lowercase();
-    let outbound = lower.matches("<a ").count();
-    let write_for_us = lower.contains("write for us") || lower.contains("guest post") || lower.contains("contribute");
-    let noindex = lower.contains("noindex");
-    let title = lower.split("<title>").nth(1).and_then(|s| s.split("</title>").next()).unwrap_or("").trim().to_string();
-    let evidence = format!("URL: {url}\nHTTP status: {status}\nTitle: {title}\nLinks on homepage: {outbound}\n'Write for us'/guest signals: {write_for_us}\nNoindex on homepage: {noindex}\nPage size bytes: {}", html.len());
-    let researcher = agent_by_name("Researcher");
-    let (verdict, _c) = agent_call(&state, &researcher, &format!("Prospect Autopsy. Based ONLY on this fetched evidence (label anything beyond it as unverified), give: 1) verdict BUY / SKIP / NEGOTIATE, 2) fair-price range reasoning, 3) link-farm risk signals, 4) what to verify next before paying:\n\n{evidence}")).await?;
-    state.store.audit("prospect_autopsy", &url);
-    Ok(format!("{evidence}\n\n---\n\n{verdict}"))
-}
-
-/// Link Warranty: snapshot a placement now (hash-chained evidence), list history.
-#[tauri::command]
-async fn snapshot_link(state: State<'_, Arc<AppState>>, page_url: String, target_url: String) -> Result<serde_json::Value, String> {
-    use sha2::{Digest, Sha256};
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(25)).user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AMDEX-Warranty").build().map_err(|e| e.to_string())?;
-    let resp = client.get(&page_url).send().await.map_err(|e| format!("fetch failed: {e}"))?;
-    let status = resp.status().as_u16() as i64;
-    let html = resp.text().await.map_err(|e| e.to_string())?;
-    let lower = html.to_lowercase();
-    let domain = target_url.to_lowercase().split("://").nth(1).unwrap_or("").split('/').next().unwrap_or("").to_string();
-    let found = !domain.is_empty() && lower.contains(&domain);
-    let dofollow = found && !lower.contains("nofollow");
-    let mut hasher = Sha256::new();
-    hasher.update(html.as_bytes());
-    let hash = format!("{:x}", hasher.finalize());
-    state.store.save_snapshot(&page_url, &target_url, status, found, dofollow, if dofollow { "dofollow" } else { "check" }, &hash)?;
-    Ok(serde_json::json!({"status": status, "linkFound": found, "dofollow": dofollow, "htmlHash": hash}))
-}
-
-#[tauri::command]
-fn list_snapshots(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
-    state.store.list_snapshots()
-}
-
-/// Universal templates: AMDEX is for everyone — each template is a ready mission for a different kind of user.
-#[tauri::command]
-fn list_templates() -> Vec<serde_json::Value> {
-    vec![
-        serde_json::json!({"name":"Guest-Post Department","purpose":"Agency / SEO","mode":"commander","goal":"Find 20 relevant guest-post sites for my client, verify quality signals, and prepare outreach drafts with prices."}),
-        serde_json::json!({"name":"Video Factory","purpose":"Creator / YouTuber","mode":"commander","goal":"Turn this topic into a complete video package: hook, script, shot list, title options, description and pinned comment."}),
-        serde_json::json!({"name":"Store Launch","purpose":"Business / E-commerce","mode":"commander","goal":"Plan my online store launch: product descriptions, pricing, launch posts and a 7-day promotion calendar."}),
-        serde_json::json!({"name":"Study Assistant","purpose":"Student","mode":"review","goal":"Teach me this chapter properly: simple explanation, key points, practice questions with answers, and a revision summary."}),
-        serde_json::json!({"name":"Exam Prep","purpose":"Student","mode":"tribunal","goal":"Prepare exam notes on this topic with verified facts, likely questions, and model answers."}),
-        serde_json::json!({"name":"Code Project","purpose":"Developer","mode":"commander","goal":"Design and build this software feature: architecture, code, tests, and a README explaining how it works."}),
-        serde_json::json!({"name":"Freelance Client Work","purpose":"Freelancer","mode":"negotiate","goal":"Help me win and deliver this client project: proposal, pricing strategy, delivery plan and client updates."}),
-        serde_json::json!({"name":"Research Report","purpose":"Researcher","mode":"tribunal","goal":"Produce a research report on this question with verified claims, sources and a clear conclusion."}),
-        serde_json::json!({"name":"Job Hunt","purpose":"Job Seeker","mode":"review","goal":"Improve my CV for this job, write a cover letter, and prepare likely interview questions with strong answers."}),
-        serde_json::json!({"name":"Business Decision","purpose":"Business","mode":"warroom","goal":"Should I make this business decision? Argue all sides and give a final evidence-based verdict."}),
-        serde_json::json!({"name":"Content Calendar","purpose":"Creator / Social Media","mode":"cluster","goal":"Build a 30-day content calendar for my niche with post ideas, hooks and captions."}),
-        serde_json::json!({"name":"Book / Novel Writing","purpose":"Writer","mode":"commander","goal":"Develop my story: outline, characters, chapter plan and the first chapter draft."}),
-    ]
-}
-
-/// AMDEX CORE (Diehao foundation): many AI accounts logged in at once.
-/// Each account gets its own isolated WebView profile (separate data directory),
-/// so Claude, ChatGPT, Gemini etc. stay signed in side by side — no logout/switch.
-#[tauri::command]
-fn add_account(state: State<'_, Arc<AppState>>, name: String, service: String, url: String) -> Result<String, String> {
-    state.store.add_account(&name, &service, &url)
-}
-
-#[tauri::command]
-fn list_accounts(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
-    state.store.list_accounts()
-}
-
-#[tauri::command]
-fn delete_account(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
-    state.store.delete_account(&id)
-}
-
-#[tauri::command]
-fn open_account(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
-    let account = state.store.get_account(&id)?;
-    let label = format!("acct-{id}");
-    if let Some(window) = app.get_webview_window(&label) {
-        window.set_focus().map_err(|e| e.to_string())?;
-        return Ok(());
-    }
-    let url: tauri::Url = account["url"].as_str().unwrap_or("https://claude.ai").parse().map_err(|_| "invalid account URL")?;
-    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("accounts").join(&id);
-    std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
-    tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(url))
-        .title(format!("AMDEX — {}", account["name"].as_str().unwrap_or("Account")))
-        .inner_size(1100.0, 800.0)
-        .user_agent(CHROME_UA)
-        .data_directory(data_dir)
-        .build()
-        .map_err(|e| e.to_string())?;
-    state.store.audit("open_account", &id);
-    Ok(())
-}
-
-/// Group Chat: one message, every selected AI answers side by side, Commander synthesizes.
-#[tauri::command]
-async fn group_chat(state: State<'_, Arc<AppState>>, message: String, provider_ids: Vec<String>) -> Result<serde_json::Value, String> {
-    let profiles = seed_profiles();
-    let selected: Vec<_> = if provider_ids.is_empty() {
-        profiles.iter().collect()
-    } else {
-        profiles.iter().filter(|p| provider_ids.contains(&p.id)).collect()
-    };
-    let mut answers: Vec<serde_json::Value> = Vec::new();
-    for profile in &selected {
-        let key = load_key(&profile.id);
-        let turns = vec![ChatTurn { role: "user".into(), content: redact_secrets(&message) }];
-        match state.client.chat(profile, key.as_deref(), "You are one participant in an AMDEX group chat. Answer helpfully and concisely.", &turns).await {
-            Ok(outcome) => {
-                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
-                answers.push(serde_json::json!({"provider": profile.name, "model": profile.model, "text": outcome.text, "costUsd": outcome.cost_usd}));
-            }
-            Err(e) => {
-                answers.push(serde_json::json!({"provider": profile.name, "model": profile.model, "text": format!("(unavailable: {e})"), "costUsd": 0.0}));
-            }
-        }
-    }
-    let commander = agent_by_name("Commander");
-    let joined = answers.iter().map(|a| format!("## {}\n{}", a["provider"].as_str().unwrap_or(""), a["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n\n");
-    let (synthesis, _c) = agent_call(&state, &commander, &format!("Synthesize these group-chat answers into one best combined answer. Note where they agree and disagree:\n\nQUESTION: {message}\n\n{joined}")).await.unwrap_or_else(|e| (format!("(synthesis unavailable: {e})"), 0.0));
-    Ok(serde_json::json!({"answers": answers, "synthesis": synthesis}))
-}
-
-/// Debate: accounts take turns critiquing and building on each other, then a verdict.
-#[tauri::command]
-async fn group_debate(state: State<'_, Arc<AppState>>, message: String, rounds: i64) -> Result<serde_json::Value, String> {
-    let profiles = seed_profiles();
-    let mut transcript: Vec<serde_json::Value> = Vec::new();
-    let mut context = String::new();
-    for round in 0..rounds.max(1).min(3) {
-        for profile in &profiles {
-            let key = load_key(&profile.id);
-            let prompt = if context.is_empty() {
-                format!("Debate topic: {message}\n\nGive your position with your strongest arguments.")
-            } else {
-                format!("Debate topic: {message}\n\nDebate so far:\n{context}\n\nRespond: critique the previous arguments, defend or revise your position, add anything missing.")
-            };
-            let turns = vec![ChatTurn { role: "user".into(), content: redact_secrets(&prompt) }];
-            match state.client.chat(profile, key.as_deref(), "You are debating in an AMDEX group chat. Be sharp, honest and concise.", &turns).await {
-                Ok(outcome) => {
-                    state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
-                    context.push_str(&format!("\n\n[Round {} — {}]\n{}", round + 1, profile.name, outcome.text));
-                    transcript.push(serde_json::json!({"round": round + 1, "provider": profile.name, "text": outcome.text, "costUsd": outcome.cost_usd}));
-                }
-                Err(e) => {
-                    transcript.push(serde_json::json!({"round": round + 1, "provider": profile.name, "text": format!("(unavailable: {e})"), "costUsd": 0.0}));
-                }
-            }
-        }
-    }
-    let commander = agent_by_name("Commander");
-    let (verdict, _c) = agent_call(&state, &commander, &format!("Judge this debate. Who argued best, what is the strongest conclusion, and what remains unresolved?\n\n{context}")).await.unwrap_or_else(|e| (format!("(verdict unavailable: {e})"), 0.0));
-    Ok(serde_json::json!({"transcript": transcript, "verdict": verdict}))
-}
-
-/// Cross-Examiner: every AI independently verifies or disputes a claim; tally the verdicts.
-#[tauri::command]
-async fn cross_examine(state: State<'_, Arc<AppState>>, claim: String) -> Result<serde_json::Value, String> {
-    let profiles = seed_profiles();
-    let mut votes: Vec<serde_json::Value> = Vec::new();
-    let (mut support, mut dispute, mut unsure) = (0, 0, 0);
-    for profile in &profiles {
-        let key = load_key(&profile.id);
-        let turns = vec![ChatTurn { role: "user".into(), content: format!("Fact-check this claim independently. Start your reply with exactly one word: SUPPORTED, DISPUTED, or UNSURE. Then explain briefly with evidence:\n\n{claim}") }];
-        match state.client.chat(profile, key.as_deref(), "You are a strict fact-checker.", &turns).await {
-            Ok(outcome) => {
-                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
-                let first = outcome.text.trim_start().to_uppercase();
-                let verdict = if first.starts_with("SUPPORTED") { support += 1; "SUPPORTED" } else if first.starts_with("DISPUTED") { dispute += 1; "DISPUTED" } else { unsure += 1; "UNSURE" };
-                votes.push(serde_json::json!({"provider": profile.name, "verdict": verdict, "text": outcome.text}));
-            }
-            Err(e) => votes.push(serde_json::json!({"provider": profile.name, "verdict": "UNAVAILABLE", "text": e})),
-        }
-    }
-    Ok(serde_json::json!({"votes": votes, "tally": {"supported": support, "disputed": dispute, "unsure": unsure}}))
-}
-
-#[tauri::command]
-fn set_account_group(state: State<'_, Arc<AppState>>, id: String, group_name: String) -> Result<(), String> {
-    state.store.set_account_group(&id, &group_name)
-}
-
-#[tauri::command]
-fn open_group(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, group_name: String) -> Result<usize, String> {
-    let accounts = state.store.list_accounts()?;
-    let mut opened = 0;
-    for a in &accounts {
-        let id = a["id"].as_str().unwrap_or_default();
-        if state.store.account_group(id) == group_name {
-            open_account(app.clone(), state.clone(), id.to_string())?;
-            opened += 1;
-        }
-    }
-    Ok(opened)
-}
-
-/// Session Snapshot: export accounts/skills/schedules to one portable file; import restores them.
-#[tauri::command]
-fn export_state(state: State<'_, Arc<AppState>>) -> Result<String, String> {
-    let data = serde_json::json!({
-        "amdex_snapshot": 1,
-        "accounts": state.store.list_accounts()?,
-        "skills": state.store.list_skills()?,
-        "schedules": state.store.list_schedules()?,
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    dialog.pick_folder(move |path| {
+      let _ = sender.send(path);
     });
-    Ok(serde_json::to_string_pretty(&data).unwrap_or_default())
+    receiver
+      .await
+      .map_err(|_| "无法打开目录选择器".to_string())?
+      .map(|path| {
+        path.into_path()
+          .map_err(|err| err.to_string())?
+          .into_os_string()
+          .into_string()
+          .map_err(|_| "下载目录路径包含不支持的字符".to_string())
+      })
+      .transpose()
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = (app, current_directory);
+    Err("当前平台不支持选择下载目录".to_string())
+  }
 }
 
-#[tauri::command]
-fn import_state(state: State<'_, Arc<AppState>>, json: String) -> Result<usize, String> {
-    let data: serde_json::Value = serde_json::from_str(&json).map_err(|e| e.to_string())?;
-    let mut count = 0;
-    if let Some(accounts) = data["accounts"].as_array() {
-        for a in accounts {
-            state.store.add_account(a["name"].as_str().unwrap_or("Account"), a["service"].as_str().unwrap_or("Custom"), a["url"].as_str().unwrap_or(""))?;
-            count += 1;
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PickedLocalAttachment {
+  name: String,
+  mime_type: String,
+  size: u64,
+  is_binary: bool,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  text_content: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  data_base64: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  preview_data_url: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  local_path: Option<String>,
+}
+
+#[cfg(desktop)]
+fn infer_picked_mime(path: &std::path::Path) -> &'static str {
+  let ext = path
+    .extension()
+    .and_then(|s| s.to_str())
+    .map(|s| s.to_ascii_lowercase())
+    .unwrap_or_default();
+  match ext.as_str() {
+    "png" => "image/png",
+    "jpg" | "jpeg" => "image/jpeg",
+    "webp" => "image/webp",
+    "gif" => "image/gif",
+    "bmp" => "image/bmp",
+    "svg" => "image/svg+xml",
+    "avif" => "image/avif",
+    "heic" => "image/heic",
+    "heif" => "image/heif",
+    "ico" => "image/x-icon",
+    "mp4" | "m4v" => "video/mp4",
+    "webm" => "video/webm",
+    "mov" => "video/quicktime",
+    "mkv" => "video/x-matroska",
+    "avi" => "video/x-msvideo",
+    "mp3" => "audio/mpeg",
+    "wav" => "audio/wav",
+    "ogg" | "opus" => "audio/ogg",
+    "m4a" => "audio/mp4",
+    "flac" => "audio/flac",
+    "aac" => "audio/aac",
+    "pdf" => "application/pdf",
+    "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "doc" => "application/msword",
+    "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "xls" => "application/vnd.ms-excel",
+    "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "ppt" => "application/vnd.ms-powerpoint",
+    "zip" => "application/zip",
+    "7z" => "application/x-7z-compressed",
+    "tar" => "application/x-tar",
+    "gz" | "tgz" => "application/gzip",
+    "json" => "application/json",
+    "md" | "markdown" => "text/markdown",
+    "csv" => "text/csv",
+    "xml" => "application/xml",
+    "html" | "htm" => "text/html",
+    "txt" | "log" | "py" | "rs" | "ts" | "tsx" | "js" | "jsx" | "css" | "sql" | "sh"
+    | "yaml" | "yml" | "toml" | "ini" => "text/plain",
+    _ => "application/octet-stream",
+  }
+}
+
+#[cfg(desktop)]
+fn is_heic_mime_or_name(mime: &str, name: &str) -> bool {
+  let m = mime.trim().to_ascii_lowercase();
+  if m == "image/heic" || m == "image/heif" || m == "image/heic-sequence" || m == "image/heif-sequence" {
+    return true;
+  }
+  let lower = name.trim().to_ascii_lowercase();
+  lower.ends_with(".heic") || lower.ends_with(".heif")
+}
+
+#[cfg(desktop)]
+fn run_cmd_with_timeout(cmd: &mut std::process::Command, timeout: std::time::Duration) -> bool {
+  let Ok(mut child) = cmd
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::null())
+    .spawn()
+  else {
+    return false;
+  };
+  let deadline = std::time::Instant::now() + timeout;
+  loop {
+    match child.try_wait() {
+      Ok(Some(status)) => return status.success(),
+      Ok(None) => {
+        if std::time::Instant::now() >= deadline {
+          let _ = child.kill();
+          let _ = child.wait();
+          return false;
         }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+      }
+      Err(_) => {
+        let _ = child.kill();
+        let _ = child.wait();
+        return false;
+      }
     }
-    if let Some(skills) = data["skills"].as_array() {
-        for s in skills {
-            state.store.create_skill(s["name"].as_str().unwrap_or("Skill"), s["description"].as_str().unwrap_or(""), s["promptChain"].as_str().unwrap_or(""))?;
-            count += 1;
-        }
+  }
+}
+
+#[cfg(desktop)]
+fn convert_heic_bytes_to_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
+  let tmp_dir = std::env::temp_dir();
+  let token = uuid::Uuid::new_v4().simple().to_string();
+  let in_path = tmp_dir.join(format!("maam-heic-{token}.heic"));
+  let out_path = tmp_dir.join(format!("maam-heic-{token}.jpg"));
+  if std::fs::write(&in_path, bytes).is_err() {
+    return None;
+  }
+
+  let cmd_timeout = std::time::Duration::from_secs(15);
+  #[allow(unused_assignments)]
+  let mut converted = false;
+  #[cfg(target_os = "macos")]
+  {
+    let mut cmd = std::process::Command::new("/usr/bin/sips");
+    cmd
+      .args(["-s", "format", "jpeg", "-s", "formatOptions", "90"])
+      .arg(&in_path)
+      .arg("--out")
+      .arg(&out_path);
+    converted = run_cmd_with_timeout(&mut cmd, cmd_timeout);
+  }
+  #[cfg(windows)]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut cmd = std::process::Command::new("ffmpeg");
+    cmd
+      .args(["-y", "-i"])
+      .arg(&in_path)
+      .args(["-frames:v", "1", "-q:v", "2"])
+      .arg(&out_path)
+      .creation_flags(CREATE_NO_WINDOW);
+    converted = run_cmd_with_timeout(&mut cmd, cmd_timeout);
+    if !converted {
+      let ps = r#"
+$ErrorActionPreference='Stop'
+$src = $env:MAAM_HEIC_SRC
+$dst = $env:MAAM_HEIC_DST
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+$asTaskAction = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]
+function Await($op,$t){ $m=$asTaskGeneric.MakeGenericMethod($t); $task=$m.Invoke($null,@($op)); $task.Wait(); $task.Result }
+function AwaitAction($op){ $task=$asTaskAction.Invoke($null,@($op)); $task.Wait() }
+[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime] | Out-Null
+[Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics.Imaging,ContentType=WindowsRuntime] | Out-Null
+[Windows.Graphics.Imaging.BitmapEncoder,Windows.Graphics.Imaging,ContentType=WindowsRuntime] | Out-Null
+$inFile = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($src)) ([Windows.Storage.StorageFile])
+$inStream = Await ($inFile.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($inStream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+$bmp = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+$outDir = Split-Path -Parent $dst
+$outName = Split-Path -Leaf $dst
+$folder = Await ([Windows.Storage.StorageFolder]::GetFolderFromPathAsync($outDir)) ([Windows.Storage.StorageFolder])
+$outFile = Await ($folder.CreateFileAsync($outName, [Windows.Storage.CreationCollisionOption]::ReplaceExisting)) ([Windows.Storage.StorageFile])
+$outStream = Await ($outFile.OpenAsync([Windows.Storage.FileAccessMode]::ReadWrite)) ([Windows.Storage.Streams.IRandomAccessStream])
+$encoder = Await ([Windows.Graphics.Imaging.BitmapEncoder]::CreateAsync([Windows.Graphics.Imaging.BitmapEncoder]::JpegEncoderId, $outStream)) ([Windows.Graphics.Imaging.BitmapEncoder])
+$encoder.SetSoftwareBitmap($bmp)
+AwaitAction ($encoder.FlushAsync())
+$inStream.Dispose(); $outStream.Dispose()
+"#;
+      let mut ps_cmd = std::process::Command::new("powershell");
+      ps_cmd
+        .args(["-NoProfile", "-NonInteractive", "-Command", ps])
+        .env("MAAM_HEIC_SRC", &in_path)
+        .env("MAAM_HEIC_DST", &out_path)
+        .creation_flags(CREATE_NO_WINDOW);
+      converted = run_cmd_with_timeout(&mut ps_cmd, cmd_timeout);
     }
-    Ok(count)
-}
-
-/// Baton Pass: work flows account to account — each step handled by a chosen AI.
-#[tauri::command]
-async fn baton_pass(state: State<'_, Arc<AppState>>, goal: String, steps: Vec<serde_json::Value>) -> Result<serde_json::Value, String> {
-    let profiles = seed_profiles();
-    let mut current = goal.clone();
-    let mut trail: Vec<serde_json::Value> = Vec::new();
-    for (i, s) in steps.iter().enumerate() {
-        let provider_name = s["provider"].as_str().unwrap_or("");
-        let instruction = s["instruction"].as_str().unwrap_or("Improve this work.");
-        let profile = profiles.iter().find(|p| p.name.to_lowercase().contains(&provider_name.to_lowercase()) || p.id == provider_name).unwrap_or(&profiles[0]);
-        let key = load_key(&profile.id);
-        let turns = vec![ChatTurn { role: "user".into(), content: redact_secrets(&format!("{instruction}\n\nWORK SO FAR:\n{current}")) }];
-        match state.client.chat(profile, key.as_deref(), "You are one runner in a baton-pass workflow. Do your step and hand over clean output.", &turns).await {
-            Ok(outcome) => {
-                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
-                trail.push(serde_json::json!({"step": i + 1, "provider": profile.name, "instruction": instruction, "output": outcome.text, "costUsd": outcome.cost_usd}));
-                current = outcome.text;
-            }
-            Err(e) => {
-                trail.push(serde_json::json!({"step": i + 1, "provider": profile.name, "instruction": instruction, "output": format!("(unavailable: {e})"), "costUsd": 0.0}));
-            }
-        }
+  }
+  #[cfg(all(not(target_os = "macos"), not(windows)))]
+  {
+    let mut cmd = std::process::Command::new("heif-convert");
+    cmd.arg(&in_path).arg(&out_path);
+    converted = run_cmd_with_timeout(&mut cmd, cmd_timeout);
+    if !converted {
+      let mut ff_cmd = std::process::Command::new("ffmpeg");
+      ff_cmd
+        .args(["-y", "-i"])
+        .arg(&in_path)
+        .args(["-frames:v", "1", "-q:v", "2"])
+        .arg(&out_path);
+      converted = run_cmd_with_timeout(&mut ff_cmd, cmd_timeout);
     }
-    Ok(serde_json::json!({"trail": trail, "final": current}))
+  }
+
+  let out_bytes = if converted {
+    std::fs::read(&out_path).ok().filter(|b| !b.is_empty())
+  } else {
+    None
+  };
+  let _ = std::fs::remove_file(&in_path);
+  let _ = std::fs::remove_file(&out_path);
+  out_bytes
 }
 
-/// Second Opinion: every other AI critiques one answer.
+#[cfg(desktop)]
+fn replace_ext_with_jpg(name: &str) -> String {
+  match name.rfind('.') {
+    Some(idx) if idx > 0 => format!("{}.jpg", &name[..idx]),
+    _ => format!("{name}.jpg"),
+  }
+}
+
+#[cfg(desktop)]
+fn can_preview_image_mime(mime: &str) -> bool {
+  let m = mime.to_ascii_lowercase();
+  if m == "image/heic"
+    || m == "image/heif"
+    || m == "image/heic-sequence"
+    || m == "image/heif-sequence"
+  {
+    return cfg!(target_os = "macos");
+  }
+  m.starts_with("image/")
+}
+
 #[tauri::command]
-async fn second_opinion(state: State<'_, Arc<AppState>>, answer: String) -> Result<Vec<serde_json::Value>, String> {
-    let profiles = seed_profiles();
-    let mut out: Vec<serde_json::Value> = Vec::new();
-    for profile in &profiles {
-        let key = load_key(&profile.id);
-        let turns = vec![ChatTurn { role: "user".into(), content: format!("Critique this answer: errors, missing points, risky claims. Then give a short revised version:\n\n{answer}") }];
-        match state.client.chat(profile, key.as_deref(), "You are a sharp reviewer.", &turns).await {
-            Ok(outcome) => {
-                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
-                out.push(serde_json::json!({"provider": profile.name, "text": outcome.text}));
-            }
-            Err(e) => out.push(serde_json::json!({"provider": profile.name, "text": format!("(unavailable: {e})")})),
-        }
+async fn read_clipboard_image(
+  webview: tauri::Webview,
+) -> Result<Option<PickedLocalAttachment>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以读取剪贴板图片".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    use base64::Engine as _;
+    let res = tokio::task::spawn_blocking(|| -> Result<Option<PickedLocalAttachment>, String> {
+      let mut cb = match arboard::Clipboard::new() {
+        Ok(c) => c,
+        Err(_) => return Ok(None),
+      };
+      let img = match cb.get_image() {
+        Ok(i) => i,
+        Err(_) => return Ok(None),
+      };
+      if img.width == 0 || img.height == 0 || img.bytes.is_empty() {
+        return Ok(None);
+      }
+      let rgba = image::RgbaImage::from_raw(
+        img.width as u32,
+        img.height as u32,
+        img.bytes.into_owned(),
+      )
+      .ok_or_else(|| "剪贴板图片像素数据无效".to_string())?;
+      let mut png_bytes = Vec::new();
+      let mut cursor = std::io::Cursor::new(&mut png_bytes);
+      image::DynamicImage::ImageRgba8(rgba)
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .map_err(|e| format!("编码剪贴板图片失败: {e}"))?;
+      if png_bytes.is_empty() || png_bytes.len() > 50 * 1024 * 1024 {
+        return Ok(None);
+      }
+      let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+      let name = format!("screenshot-{ts}.png");
+      let size = png_bytes.len() as u64;
+      let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+      let preview_data_url = if png_bytes.len() <= 12 * 1024 * 1024 {
+        Some(format!("data:image/png;base64,{b64}"))
+      } else {
+        None
+      };
+      Ok(Some(PickedLocalAttachment {
+        name,
+        mime_type: "image/png".to_string(),
+        size,
+        is_binary: true,
+        text_content: None,
+        data_base64: Some(b64),
+        preview_data_url,
+        local_path: None,
+      }))
+    })
+    .await
+    .map_err(|e| format!("读取剪贴板图片失败: {e}"))??;
+    Ok(res)
+  }
+  #[cfg(not(desktop))]
+  {
+    Ok(None)
+  }
+}
+
+#[tauri::command]
+async fn convert_heic_to_jpeg(
+  webview: tauri::Webview,
+  name: String,
+  data_base64: String,
+) -> Result<Option<PickedLocalAttachment>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以转换图片".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    use base64::Engine as _;
+    let raw = base64::engine::general_purpose::STANDARD
+      .decode(data_base64.trim())
+      .map_err(|e| format!("解码 HEIC 数据失败: {e}"))?;
+    if raw.is_empty() || raw.len() > 50 * 1024 * 1024 {
+      return Ok(None);
     }
-    Ok(out)
-}
-
-/// Context Teleport: summarize a thread and continue it with another AI — no lost progress.
-#[tauri::command]
-async fn teleport(state: State<'_, Arc<AppState>>, thread: String, target_provider: String, next_message: String) -> Result<serde_json::Value, String> {
-    let commander = agent_by_name("Commander");
-    let (summary, _c) = agent_call(&state, &commander, &format!("Summarize this conversation thread into a compact handoff brief: goal, decisions, key facts, open questions, current state:\n\n{thread}")).await?;
-    let profiles = seed_profiles();
-    let profile = profiles.iter().find(|p| p.name.to_lowercase().contains(&target_provider.to_lowercase()) || p.id == target_provider).unwrap_or(&profiles[0]);
-    let key = load_key(&profile.id);
-    let turns = vec![ChatTurn { role: "user".into(), content: format!("Continue this work from the handoff brief.\n\nHANDOFF BRIEF:\n{summary}\n\nNEXT: {next_message}") }];
-    let outcome = state.client.chat(profile, key.as_deref(), "You are continuing work handed over from another AI. Pick up seamlessly.", &turns).await?;
-    state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
-    Ok(serde_json::json!({"handoffBrief": summary, "continuedBy": profile.name, "text": outcome.text}))
-}
-
-/// Global History Search: one search across runs, notes and accounts.
-#[tauri::command]
-fn search_all(state: State<'_, Arc<AppState>>, query: String) -> Result<serde_json::Value, String> {
-    let q = query.to_lowercase();
-    let notes = state.store.search_notes(&query).unwrap_or_default();
-    let runs = state.store.recent_runs(50).unwrap_or_default();
-    let matched_runs: Vec<_> = runs.into_iter().filter(|r| r["goal"].as_str().unwrap_or("").to_lowercase().contains(&q)).collect();
-    Ok(serde_json::json!({
-        "notes": notes.iter().map(|n| serde_json::json!({"title": n.title, "snippet": n.body.chars().take(160).collect::<String>()})).collect::<Vec<_>>(),
-        "runs": matched_runs,
-    }))
-}
-
-/// SmartDispatch: route a task to the AIs best suited for it, with reasons.
-#[tauri::command]
-fn smart_route(message: String) -> serde_json::Value {
-    let m = message.to_lowercase();
-    let (kind, picks): (&str, Vec<&str>) = if ["code", "bug", "function", "python", "javascript", "rust", "program"].iter().any(|k| m.contains(k)) {
-        ("Coding", vec!["claude", "deepseek", "openai"])
-    } else if ["math", "calculate", "equation", "proof", "physics"].iter().any(|k| m.contains(k)) {
-        ("Math / reasoning", vec!["deepseek", "gemini", "openai"])
-    } else if ["write", "article", "story", "poem", "essay", "script"].iter().any(|k| m.contains(k)) {
-        ("Writing", vec!["claude", "openai", "gemini"])
-    } else if ["research", "find", "compare", "latest", "news"].iter().any(|k| m.contains(k)) {
-        ("Research", vec!["gemini", "claude", "openai"])
-    } else if ["urdu", "translate", "translation"].iter().any(|k| m.contains(k)) {
-        ("Language / Urdu", vec!["claude", "gemini", "openai"])
-    } else {
-        ("General", vec!["openai", "claude", "gemini"])
+    let converted = tokio::task::spawn_blocking(move || convert_heic_bytes_to_jpeg(&raw))
+      .await
+      .map_err(|e| format!("转换 HEIC 失败: {e}"))?;
+    let Some(jpg_bytes) = converted else {
+      return Ok(None);
     };
-    let profiles = seed_profiles();
-    let chosen: Vec<String> = profiles.iter().filter(|p| picks.iter().any(|k| p.id.contains(k) || p.name.to_lowercase().contains(k))).map(|p| p.id.clone()).collect();
-    serde_json::json!({"taskType": kind, "providerIds": chosen, "reason": format!("'{kind}' tasks route to the strongest matching AIs; others are skipped to save cost.")})
+    let size = jpg_bytes.len() as u64;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&jpg_bytes);
+    let preview_data_url = if jpg_bytes.len() <= 12 * 1024 * 1024 {
+      Some(format!("data:image/jpeg;base64,{b64}"))
+    } else {
+      None
+    };
+    Ok(Some(PickedLocalAttachment {
+      name: replace_ext_with_jpg(&name),
+      mime_type: "image/jpeg".to_string(),
+      size,
+      is_binary: true,
+      text_content: None,
+      data_base64: Some(b64),
+      preview_data_url,
+      local_path: None,
+    }))
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = (name, data_base64);
+    Ok(None)
+  }
 }
 
-/// AnswerMatrix: compare group answers — agreements, conflicts, missing points, ranking.
 #[tauri::command]
-async fn answer_matrix(state: State<'_, Arc<AppState>>, question: String, answers: Vec<serde_json::Value>) -> Result<String, String> {
-    let joined = answers.iter().map(|a| format!("## {}\n{}", a["provider"].as_str().unwrap_or(""), a["text"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n\n");
-    let reviewer = agent_by_name("Reviewer");
-    let (out, _c) = agent_call(&state, &reviewer, &format!("Build an Answer Matrix comparing these answers to the question. Output: 1) agreements, 2) conflicts/contradictions, 3) points only one answer covered, 4) ranking best→weakest with one-line reasons, 5) the single best combined answer:\n\nQUESTION: {question}\n\n{joined}")).await?;
-    Ok(out)
-}
+async fn pick_local_attachment_files(
+  app: AppHandle,
+  webview: tauri::Webview,
+  max_count: Option<usize>,
+) -> Result<Vec<PickedLocalAttachment>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以选择附件".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    use base64::Engine as _;
+    use tauri_plugin_dialog::DialogExt;
 
-/// Plan Auditor: real usage per provider vs value (wins tracked in the UI).
-#[tauri::command]
-fn plan_audit(state: State<'_, Arc<AppState>>) -> serde_json::Value {
-    let profiles = seed_profiles();
-    let rows: Vec<_> = profiles.iter().map(|p| {
-        serde_json::json!({"provider": p.name, "model": p.model, "monthCostUsd": state.store.provider_month_cost(&p.id)})
-    }).collect();
-    serde_json::json!({"providers": rows, "monthBudgetUsd": state.store.month_budget_usd(), "monthSpentUsd": state.store.month_cost_usd()})
-}
-
-/// CommandDeck: same task to every AI, but each AI gets its OWN instruction.
-#[tauri::command]
-async fn command_deck(state: State<'_, Arc<AppState>>, task: String, instructions: Vec<serde_json::Value>) -> Result<Vec<serde_json::Value>, String> {
-    let profiles = seed_profiles();
-    let mut out: Vec<serde_json::Value> = Vec::new();
-    for ins in &instructions {
-        let provider_name = ins["provider"].as_str().unwrap_or("");
-        let instruction = ins["instruction"].as_str().unwrap_or("");
-        let profile = profiles.iter().find(|p| p.name.to_lowercase().contains(&provider_name.to_lowercase()) || p.id == provider_name).unwrap_or(&profiles[0]);
-        let key = load_key(&profile.id);
-        let turns = vec![ChatTurn { role: "user".into(), content: redact_secrets(&format!("{instruction}\n\nTASK: {task}")) }];
-        match state.client.chat(profile, key.as_deref(), "Follow your specific instruction exactly.", &turns).await {
-            Ok(outcome) => {
-                state.store.record_usage(&profile.id, &profile.model, outcome.prompt_tokens, outcome.completion_tokens, outcome.cost_usd);
-                out.push(serde_json::json!({"provider": profile.name, "instruction": instruction, "text": outcome.text, "costUsd": outcome.cost_usd}));
-            }
-            Err(e) => out.push(serde_json::json!({"provider": profile.name, "instruction": instruction, "text": format!("(unavailable: {e})"), "costUsd": 0.0})),
+    let cap = max_count.unwrap_or(6).clamp(1, 6);
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    app
+      .dialog()
+      .file()
+      .set_parent(&webview.window())
+      .pick_files(move |paths| {
+        let _ = sender.send(paths);
+      });
+    let picked = receiver
+      .await
+      .map_err(|_| "无法打开文件选择器".to_string())?;
+    let Some(file_paths) = picked else {
+      return Ok(Vec::new());
+    };
+    const INLINE_UPLOAD_LIMIT: u64 = 50 * 1024 * 1024;
+    let paths: Vec<std::path::PathBuf> = file_paths
+      .into_iter()
+      .take(cap)
+      .filter_map(|fp| fp.into_path().ok())
+      .collect();
+    let out = tokio::task::spawn_blocking(move || {
+      let mut out = Vec::new();
+      for path in paths {
+        let Ok(meta) = std::fs::metadata(&path) else {
+          continue;
+        };
+        if !meta.is_file() {
+          continue;
         }
-    }
+        let size = meta.len();
+        let name = path
+          .file_name()
+          .map(|s| s.to_string_lossy().to_string())
+          .filter(|s| !s.is_empty())
+          .unwrap_or_else(|| "file.bin".to_string());
+        let abs_str = path.to_string_lossy().to_string();
+        let mime = infer_picked_mime(&path).to_string();
+        let is_img = mime.starts_with("image/");
+        let is_media = is_img || mime.starts_with("video/") || mime.starts_with("audio/");
+
+        if size > INLINE_UPLOAD_LIMIT {
+          out.push(PickedLocalAttachment {
+            name,
+            mime_type: mime,
+            size,
+            is_binary: true,
+            text_content: None,
+            data_base64: None,
+            preview_data_url: None,
+            local_path: Some(abs_str),
+          });
+          continue;
+        }
+
+        let Ok(mut bytes) = std::fs::read(&path) else {
+          continue;
+        };
+        let mut name = name;
+        let mut mime = mime;
+        let mut size = size;
+        let mut local_path = Some(abs_str);
+        if is_heic_mime_or_name(&mime, &name) {
+          if let Some(jpg) = convert_heic_bytes_to_jpeg(&bytes) {
+            name = replace_ext_with_jpg(&name);
+            mime = "image/jpeg".to_string();
+            size = jpg.len() as u64;
+            bytes = jpg;
+            local_path = None;
+          }
+        }
+        if !is_media && bytes.len() <= 60 * 1024 && !bytes.contains(&0) {
+          if let Ok(text) = std::str::from_utf8(&bytes) {
+            out.push(PickedLocalAttachment {
+              name,
+              mime_type: mime,
+              size,
+              is_binary: false,
+              text_content: Some(text.to_string()),
+              data_base64: None,
+              preview_data_url: None,
+              local_path,
+            });
+            continue;
+          }
+        }
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        let preview_data_url = if can_preview_image_mime(&mime) && bytes.len() <= 12 * 1024 * 1024 {
+          Some(format!("data:{mime};base64,{b64}"))
+        } else {
+          None
+        };
+        out.push(PickedLocalAttachment {
+          name,
+          mime_type: mime,
+          size,
+          is_binary: true,
+          text_content: None,
+          data_base64: Some(b64),
+          preview_data_url,
+          local_path,
+        });
+      }
+      out
+    })
+    .await
+    .map_err(|e| format!("读取附件失败: {e}"))?;
     Ok(out)
-}
-
-/// FlowForge: save and rerun multi-AI pipelines.
-#[tauri::command]
-fn create_flow(state: State<'_, Arc<AppState>>, name: String, steps: Vec<serde_json::Value>) -> Result<String, String> {
-    state.store.create_flow(&name, &serde_json::to_string(&steps).unwrap_or_default())
-}
-
-#[tauri::command]
-fn list_flows(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
-    state.store.list_flows()
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = (app, max_count);
+    Err("移动端请使用系统文件选择器".to_string())
+  }
 }
 
 #[tauri::command]
-async fn run_flow(state: State<'_, Arc<AppState>>, goal: String, steps: Vec<serde_json::Value>) -> Result<serde_json::Value, String> {
-    baton_pass(state, goal, steps).await
+async fn switch_account(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  provider_id: String,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  mgr.switch_account(&app, &provider_id, &uuid).await
 }
 
-/// Session health: per account — profile saved on disk? window open right now?
 #[tauri::command]
-fn account_health(app: tauri::AppHandle, state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
-    let accounts = state.store.list_accounts()?;
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?.join("accounts");
-    let out: Vec<_> = accounts.iter().map(|a| {
-        let id = a["id"].as_str().unwrap_or_default();
-        let profile_saved = base.join(id).exists();
-        let window_open = app.get_webview_window(&format!("acct-{id}")).is_some();
-        serde_json::json!({"id": id, "profileSaved": profile_saved, "windowOpen": window_open})
-    }).collect();
-    Ok(out)
+async fn set_modal_active(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  active: bool,
+) -> Result<ManagerSnapshot, String> {
+  mgr.set_modal_active(&app, active).await
 }
 
-/// Usage board: calls + cost per AI in the last 24h.
 #[tauri::command]
-fn usage_board(state: State<'_, Arc<AppState>>) -> Vec<serde_json::Value> {
-    state.store.usage_board()
+async fn set_ui_zoom(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  zoom_percent: u16,
+  persist: Option<bool>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以修改缩放比例".to_string());
+  }
+  mgr
+    .set_ui_zoom(&app, zoom_percent, persist.unwrap_or(true))
+    .await
 }
 
-/// Distill: save a conclusion into the Global Notebook.
 #[tauri::command]
-fn save_note(state: State<'_, Arc<AppState>>, title: String, body: String) -> Result<(), String> {
-    state.store.save_note(&title, &body)
+async fn set_desktop_drawer_open(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  open: bool,
+) -> Result<(), String> {
+  mgr.set_desktop_drawer_open(&app, open).await
 }
 
-fn safe_join(base: &std::path::Path, rel: &str) -> Result<std::path::PathBuf, String> {
-    if rel.contains("..") || rel.starts_with('/') || rel.contains(':') {
-        return Err("Unsafe path rejected.".into());
+#[tauri::command]
+async fn set_desktop_left_pane_width(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  width: f64,
+  top_offset: Option<f64>,
+  right_inset: Option<f64>,
+  bottom_inset: Option<f64>,
+  viewport_width: Option<f64>,
+  viewport_height: Option<f64>,
+) -> Result<(), String> {
+  mgr
+    .set_desktop_left_pane_width(
+      &app,
+      width,
+      top_offset,
+      right_inset,
+      bottom_inset,
+      viewport_width,
+      viewport_height,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn set_app_theme(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  mode: String,
+  effective_dark: bool,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以切换应用主题".to_string());
+  }
+  mgr.set_app_theme(&app, &mode, effective_dark).await
+}
+
+#[tauri::command]
+async fn set_app_language(
+  app: AppHandle,
+  webview: tauri::Webview,
+  language: String,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("Only the account manager can change the app language".to_string());
+  }
+  let english = match language.as_str() {
+    "en" => true,
+    "zh-CN" => false,
+    _ => return Err("Unsupported app language".to_string()),
+  };
+  app.state::<Arc<SessionManager>>().set_ui_language(english);
+
+  #[cfg(desktop)]
+  {
+    let (toggle, quit, tooltip) = if english {
+      ("Show / Hide Window", "Quit 叠号", "叠号 · AI Account Manager")
+    } else {
+      ("显示 / 隐藏窗口", "退出叠号", "叠号 · AI 助手账号切换器")
+    };
+    let items = app.state::<TrayItems>();
+    items.toggle.set_text(toggle).map_err(|err| err.to_string())?;
+    items.quit.set_text(quit).map_err(|err| err.to_string())?;
+    if let Some(tray) = app.tray_by_id("main-tray") {
+      tray.set_tooltip(Some(tooltip)).map_err(|err| err.to_string())?;
     }
-    Ok(base.join(rel))
-}
+  }
 
-/// MCP bridge (Diehao port): connect external MCP servers, list and call tools.
-#[tauri::command]
-fn mcp_list_tools(server_cmd: String) -> Result<serde_json::Value, String> {
-    let mut client = diehao_port::McpClient::spawn(&server_cmd)?;
-    client.list_tools()
-}
+  #[cfg(mobile)]
+  platform::mobile::set_ui_language(&app, english).await?;
 
-#[tauri::command]
-fn mcp_call(server_cmd: String, tool: String, args_json: String) -> Result<serde_json::Value, String> {
-    let mut client = diehao_port::McpClient::spawn(&server_cmd)?;
-    let args: serde_json::Value = serde_json::from_str(&args_json).unwrap_or(serde_json::json!({}));
-    client.call_tool(&tool, args)
-}
-
-/// Computer Use (Diehao port): shell with risk tiers + approval, workspace file tools.
-#[tauri::command]
-fn computer_shell(state: State<'_, Arc<AppState>>, command: String, approved: bool) -> Result<String, String> {
-    let tier = diehao_port::classify_shell(&command);
-    state.store.audit("computer_shell", &format!("{tier}: {command}"));
-    diehao_port::run_shell(&command, approved)
+  Ok(())
 }
 
 #[tauri::command]
-fn computer_files(app: tauri::AppHandle, action: String, path: String, content: Option<String>) -> Result<String, String> {
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?.join("workspace");
-    std::fs::create_dir_all(&base).map_err(|e| e.to_string())?;
-    let target = safe_join(&base, &path)?;
+async fn open_official_site(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  provider_id: String,
+) -> Result<ManagerSnapshot, String> {
+  mgr.open_official_site(&app, &provider_id).await
+}
+
+#[tauri::command]
+async fn resolve_uuid_conflict(
+  mgr: State<'_, Arc<SessionManager>>,
+  keep_provider_id: String,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  mgr.resolve_uuid_conflict(&keep_provider_id, &uuid).await
+}
+
+#[tauri::command]
+async fn dismiss_notice(mgr: State<'_, Arc<SessionManager>>) -> Result<ManagerSnapshot, String> {
+  Ok(mgr.dismiss_notice().await)
+}
+
+#[tauri::command]
+async fn trigger_quota_sync(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+) -> Result<ManagerSnapshot, String> {
+  mgr.trigger_silent_sync(&app, true).await;
+  Ok(mgr.get_snapshot().await)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn test_account_proxy(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  proxy_url: String,
+  account_uuid: Option<String>,
+  proxy_pool_id: Option<String>,
+  proxy_pool_node_id: Option<String>,
+  proxy_via_relay: Option<bool>,
+) -> Result<ProxyTestResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以测试代理连接".to_string());
+  }
+  mgr
+    .test_account_proxy(
+      &app,
+      &provider_id,
+      &proxy_url,
+      account_uuid.as_deref(),
+      proxy_pool_id.as_deref(),
+      proxy_pool_node_id.as_deref(),
+      proxy_via_relay,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn update_relay_proxy_settings(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  enabled: bool,
+  pool_id: Option<String>,
+  node_id: Option<String>,
+  manual_url: Option<String>,
+  bypass_tun: Option<bool>,
+  enable_ipv6: Option<bool>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以配置全局前置线路代理".to_string());
+  }
+  mgr
+    .update_relay_proxy_settings(
+      &app,
+      enabled,
+      pool_id.as_deref(),
+      node_id.as_deref(),
+      manual_url.as_deref(),
+      bypass_tun,
+      enable_ipv6,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn fetch_subscription_nodes(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  source: String,
+) -> Result<Vec<SubscriptionNode>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以拉取订阅节点".to_string());
+  }
+  mgr.fetch_subscription_nodes(&source).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn save_proxy_pool(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  id: Option<String>,
+  name: String,
+  raw_proxies: Vec<String>,
+  timezone: Option<String>,
+  account_keys: Vec<AccountKey>,
+  subscription_url: Option<String>,
+  node_filter: Option<String>,
+  subscription_nodes: Option<Vec<SubscriptionNode>>,
+  bypass_tun: Option<bool>,
+  dynamic_rotating: Option<bool>,
+  enable_ipv6: Option<bool>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以配置代理池".to_string());
+  }
+  mgr
+    .save_proxy_pool(
+      &app,
+      id.as_deref(),
+      &name,
+      &raw_proxies,
+      timezone.as_deref(),
+      &account_keys,
+      subscription_url.as_deref(),
+      node_filter.as_deref(),
+      subscription_nodes,
+      bypass_tun.unwrap_or(true),
+      dynamic_rotating.unwrap_or(false),
+      enable_ipv6,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn rotate_account_proxy_session(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以刷新代理会话".to_string());
+  }
+  mgr
+    .rotate_account_proxy_session(&app, &provider_id, &uuid)
+    .await
+}
+
+#[tauri::command]
+async fn delete_proxy_pool(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  pool_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以删除代理池".to_string());
+  }
+  mgr.delete_proxy_pool(&app, &pool_id).await
+}
+
+#[tauri::command]
+async fn test_proxy_pool(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  raw_proxies: Vec<String>,
+  subscription_nodes: Option<Vec<SubscriptionNode>>,
+  bypass_tun: Option<bool>,
+  enable_ipv6: Option<bool>,
+) -> Result<Vec<session_manager::ProxyPoolNodeTestResult>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以测速代理池".to_string());
+  }
+  mgr
+    .test_proxy_pool(
+      &app,
+      &provider_id,
+      &raw_proxies,
+      subscription_nodes,
+      bypass_tun.unwrap_or(true),
+      enable_ipv6,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn check_accounts_proxy_health(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+) -> Result<Vec<session_manager::AccountProxyHealthResult>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以检测代理延迟".to_string());
+  }
+  mgr.check_accounts_proxy_health(&provider_id).await
+}
+
+#[tauri::command]
+async fn reload_account(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以刷新账号".to_string());
+  }
+  mgr.reload_account(&app, &provider_id, &uuid).await
+}
+
+#[tauri::command]
+async fn clear_account_data(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以清理账号缓存".to_string());
+  }
+  mgr.clear_account_data(&app, &provider_id, &uuid).await
+}
+
+#[tauri::command]
+fn record_telemetry_feature(feature: String) {
+  observability::record_feature(&feature);
+}
+
+#[tauri::command]
+fn record_client_diagnostic_log(level: String, category: String, message: String) {
+  observability::log_event(&level, &category, &message);
+}
+
+#[tauri::command]
+async fn build_diagnostic_preview(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<observability::DiagnosticPreview, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可预览诊断日志".to_string());
+  }
+  Ok(mgr.build_diagnostic_preview().await)
+}
+
+#[tauri::command]
+async fn export_diagnostic_bundle(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  summary: Option<String>,
+) -> Result<observability::DiagnosticSubmitResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可导出诊断日志".to_string());
+  }
+  mgr.export_diagnostic_bundle(&app, summary).await
+}
+
+#[tauri::command]
+async fn submit_diagnostic_report(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  summary: Option<String>,
+) -> Result<observability::DiagnosticSubmitResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可上报诊断日志".to_string());
+  }
+  mgr.submit_diagnostic_report(&app, summary).await
+}
+
+#[tauri::command]
+async fn update_app_settings(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  minimize_to_tray: bool,
+  prevent_sleep: Option<bool>,
+  telemetry_enabled: Option<bool>,
+  global_shortcut: String,
+  auto_approve: Option<bool>,
+  isolate_same_proxy_keep_alive: Option<bool>,
+  max_warm_desktop_views: Option<u8>,
+  idle_reclaim_mins: Option<u16>,
+  silent_sync_interval_mins: Option<u16>,
+  enable_protocol_transport: Option<bool>,
+  ui_zoom_percent: Option<u16>,
+  reply_notification_enabled: Option<bool>,
+  reply_sound_enabled: Option<bool>,
+  reply_sound_preset: Option<String>,
+  reply_sound_volume: Option<u8>,
+  reply_sound_custom_name: Option<String>,
+  reply_sound_custom_data_url: Option<String>,
+  clear_reply_sound_custom: Option<bool>,
+  notify_only_when_background: Option<bool>,
+  download_directory: Option<String>,
+  translation_engine: Option<String>,
+  translation_target_lang: Option<String>,
+  translation_secondary_lang: Option<String>,
+  translation_muse_uuids: Option<Vec<String>>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以修改应用设置".to_string());
+  }
+  mgr
+    .update_app_settings(
+      &app,
+      minimize_to_tray,
+      prevent_sleep,
+      telemetry_enabled,
+      &global_shortcut,
+      auto_approve,
+      isolate_same_proxy_keep_alive,
+      max_warm_desktop_views,
+      idle_reclaim_mins,
+      silent_sync_interval_mins,
+      enable_protocol_transport,
+      ui_zoom_percent,
+      reply_notification_enabled,
+      reply_sound_enabled,
+      reply_sound_preset,
+      reply_sound_volume,
+      reply_sound_custom_name,
+      reply_sound_custom_data_url,
+      clear_reply_sound_custom,
+      notify_only_when_background,
+      download_directory,
+      translation_engine,
+      translation_target_lang,
+      translation_secondary_lang,
+      translation_muse_uuids,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn translate_text(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  text: String,
+  target_lang_override: Option<String>,
+) -> Result<storage::TranslateTextResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅主管理页可调用翻译".to_string());
+  }
+  mgr
+    .translate_text(&app, &text, target_lang_override.as_deref())
+    .await
+}
+
+#[tauri::command]
+async fn test_reply_notification(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  enable_popup: bool,
+  enable_sound: bool,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以测试通知".to_string());
+  }
+  mgr.test_reply_notification(&app, enable_popup, enable_sound).await
+}
+
+#[tauri::command]
+async fn switch_direct_chat_topic(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+  topic_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以切换对话话题".to_string());
+  }
+  mgr
+    .switch_direct_chat_topic(&app, &provider_id, &uuid, &topic_id)
+    .await
+}
+
+#[tauri::command]
+async fn delete_direct_chat_topic(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+  topic_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以删除历史话题".to_string());
+  }
+  mgr
+    .delete_direct_chat_topic(&app, &provider_id, &uuid, &topic_id)
+    .await
+}
+
+#[tauri::command]
+async fn save_prompt_template(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  id: Option<String>,
+  shortcut: String,
+  title: String,
+  content: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以保存提示词模板".to_string());
+  }
+  mgr
+    .save_prompt_template(&app, id.as_deref(), &shortcut, &title, &content)
+    .await
+}
+
+#[tauri::command]
+async fn delete_prompt_template(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以删除提示词模板".to_string());
+  }
+  mgr.delete_prompt_template(&app, &id).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn upsert_note(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  id: Option<String>,
+  title: String,
+  content: String,
+  tags: Vec<String>,
+  pinned: bool,
+  source_label: Option<String>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以保存笔记".to_string());
+  }
+  mgr
+    .upsert_note(
+      &app,
+      id.as_deref(),
+      &title,
+      &content,
+      tags,
+      pinned,
+      source_label.as_deref(),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn delete_note(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  note_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以删除笔记".to_string());
+  }
+  mgr.delete_note(&app, &note_id).await
+}
+
+#[tauri::command]
+async fn set_ai_note_access(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  enabled: bool,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以切换 AI 笔记本权限".to_string());
+  }
+  mgr.set_ai_note_access(&app, enabled).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn resolve_ai_note_action(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  scope: String,
+  target_id: String,
+  msg_id: String,
+  action_id: String,
+  approve: bool,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以处理 AI 笔记请求".to_string());
+  }
+  mgr
+    .resolve_ai_note_action(&app, &scope, &target_id, &msg_id, &action_id, approve)
+    .await
+}
+
+#[tauri::command]
+async fn undo_ai_note_action(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  scope: String,
+  target_id: String,
+  msg_id: String,
+  action_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以撤销 AI 笔记操作".to_string());
+  }
+  mgr
+    .undo_ai_note_action(&app, &scope, &target_id, &msg_id, &action_id)
+    .await
+}
+
+#[tauri::command]
+async fn export_note_markdown(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  note_id: String,
+) -> Result<session_manager::ExportChatMarkdownResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以导出笔记".to_string());
+  }
+  mgr.export_note_markdown(&app, &note_id).await
+}
+
+#[tauri::command]
+async fn add_custom_provider(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  name: String,
+  short_name: Option<String>,
+  entry_url: String,
+  allowed_hosts: Option<Vec<String>>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以添加自定义站点".to_string());
+  }
+  mgr
+    .add_custom_provider(
+      &app,
+      &name,
+      short_name.as_deref(),
+      &entry_url,
+      allowed_hosts.unwrap_or_default(),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn delete_custom_provider(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以删除自定义站点".to_string());
+  }
+  mgr.delete_custom_provider(&app, &provider_id).await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BrowserBridgeUpdateResponse {
+  snapshot: ManagerSnapshot,
+  status: BrowserBridgeStatus,
+}
+
+#[tauri::command]
+async fn get_browser_bridge_status(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<BrowserBridgeStatus, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以查看浏览器伴侣状态".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    Ok(mgr.get_browser_bridge_status().await)
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = mgr;
+    Ok(BrowserBridgeStatus {
+      supported: false,
+      enabled: false,
+      running: false,
+      port: storage::DEFAULT_BROWSER_BRIDGE_PORT,
+      connected_clients: 0,
+      last_error: None,
+      extension_dir: None,
+    })
+  }
+}
+
+#[tauri::command]
+async fn get_local_mcp_status(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<LocalMcpStatus, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以查看本地 MCP 状态".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    Ok(mgr.get_local_mcp_status())
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = mgr;
+    Ok(LocalMcpStatus {
+      supported: false,
+      enabled: false,
+      running: false,
+      port: storage::default_local_mcp_port(),
+      token: String::new(),
+      endpoint: String::new(),
+      last_error: None,
+    })
+  }
+}
+
+#[tauri::command]
+async fn update_local_mcp_server(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  enabled: bool,
+  port: u16,
+  regenerate_token: Option<bool>,
+) -> Result<LocalMcpStatus, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以配置本地 MCP Server".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    let (_snap, status) = mgr
+      .update_local_mcp_server(&app, enabled, port, regenerate_token.unwrap_or(false))
+      .await?;
+    Ok(status)
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = (app, mgr, enabled, port, regenerate_token);
+    Err("本地 MCP Server 仅支持桌面端".to_string())
+  }
+}
+
+#[tauri::command]
+async fn upsert_mcp_server(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  config: McpServerConfig,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以管理 MCP 扩展".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    mgr.upsert_mcp_server(&app, config).await
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = (app, mgr, config);
+    Err("MCP 扩展仅支持桌面端".to_string())
+  }
+}
+
+#[tauri::command]
+async fn delete_mcp_server(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以管理 MCP 扩展".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    mgr.delete_mcp_server(&app, &id).await
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = (app, mgr, id);
+    Err("MCP 扩展仅支持桌面端".to_string())
+  }
+}
+
+#[tauri::command]
+async fn test_mcp_server(
+  webview: tauri::Webview,
+  config: McpServerConfig,
+) -> Result<McpToolTestResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以测试 MCP 扩展".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    match mcp_bridge::list_server_tools(&config).await {
+      Ok(tools) => Ok(McpToolTestResult {
+        ok: true,
+        tools,
+        error: None,
+      }),
+      Err(err) => Ok(McpToolTestResult {
+        ok: false,
+        tools: Vec::new(),
+        error: Some(err),
+      }),
+    }
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = config;
+    Err("MCP 扩展仅支持桌面端".to_string())
+  }
+}
+
+#[tauri::command]
+async fn update_browser_bridge_config(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  enabled: bool,
+  port: u16,
+  max_agent_steps: u8,
+  require_approval_for_sensitive: bool,
+  regenerate_token: Option<bool>,
+) -> Result<BrowserBridgeUpdateResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以配置浏览器伴侣".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    let (snapshot, status) = mgr
+      .update_browser_bridge_config(
+        &app,
+        enabled,
+        port,
+        max_agent_steps,
+        require_approval_for_sensitive,
+        regenerate_token.unwrap_or(false),
+      )
+      .await?;
+    Ok(BrowserBridgeUpdateResponse { snapshot, status })
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = (app, mgr, enabled, port, max_agent_steps, require_approval_for_sensitive, regenerate_token);
+    Err("浏览器伴侣仅支持桌面端".to_string())
+  }
+}
+
+#[tauri::command]
+async fn open_browser_extension_dir(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以打开浏览器扩展目录".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    mgr.open_browser_extension_dir().await
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = mgr;
+    Err("浏览器伴侣仅支持桌面端".to_string())
+  }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImChannelSaveResponse {
+  snapshot: ManagerSnapshot,
+  statuses: Vec<ImChannelRuntimeStatus>,
+}
+
+#[tauri::command]
+async fn get_im_channel_statuses(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<Vec<ImChannelRuntimeStatus>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以查看消息通道状态".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    Ok(mgr.get_im_channel_statuses().await)
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = mgr;
+    Ok(Vec::new())
+  }
+}
+
+#[tauri::command]
+async fn save_im_channel(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  channel: ImChannelConfig,
+) -> Result<ImChannelSaveResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以保存消息通道配置".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    let (snapshot, statuses) = mgr.save_im_channel(&app, channel).await?;
+    Ok(ImChannelSaveResponse { snapshot, statuses })
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = (app, mgr, channel);
+    Err("外部消息通道仅支持桌面端".to_string())
+  }
+}
+
+#[tauri::command]
+async fn delete_im_channel(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  channel_id: String,
+) -> Result<ImChannelSaveResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以删除消息通道".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    let (snapshot, statuses) = mgr.delete_im_channel(&app, channel_id).await?;
+    Ok(ImChannelSaveResponse { snapshot, statuses })
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = (app, mgr, channel_id);
+    Err("外部消息通道仅支持桌面端".to_string())
+  }
+}
+
+#[tauri::command]
+async fn start_wechat_ilink_qr_login(
+  webview: tauri::Webview,
+  base_url: Option<String>,
+) -> Result<ImWechatQrStartResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以发起微信扫码绑定".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    crate::im_channel::start_wechat_qr_login(
+      base_url
+        .as_deref()
+        .unwrap_or(storage::DEFAULT_WECHAT_ILINK_BASE_URL),
+    )
+    .await
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = base_url;
+    Err("微信 iLink 通道仅支持桌面端".to_string())
+  }
+}
+
+#[tauri::command]
+async fn poll_wechat_ilink_qr_login(
+  webview: tauri::Webview,
+  base_url: Option<String>,
+  qrcode: String,
+) -> Result<ImWechatQrPollResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以轮询微信扫码状态".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    crate::im_channel::poll_wechat_qr_login(
+      base_url
+        .as_deref()
+        .unwrap_or(storage::DEFAULT_WECHAT_ILINK_BASE_URL),
+      &qrcode,
+    )
+    .await
+  }
+  #[cfg(not(desktop))]
+  {
+    let _ = (base_url, qrcode);
+    Err("微信 iLink 通道仅支持桌面端".to_string())
+  }
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn update_cloud_sync_config(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  config: CloudSyncRequestConfig,
+  sync_passphrase: String,
+  auto_sync_enabled: bool,
+  auto_pull_on_startup: bool,
+  auto_push_on_auth: bool,
+  auto_pull_on_resume: bool,
+  auto_push_interval_mins: u16,
+  auto_include_proxy: bool,
+  auto_include_full_config: Option<bool>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以配置云端自动同步".to_string());
+  }
+  mgr
+    .update_cloud_sync_config(
+      &app,
+      config,
+      &sync_passphrase,
+      auto_sync_enabled,
+      auto_pull_on_startup,
+      auto_push_on_auth,
+      auto_pull_on_resume,
+      auto_push_interval_mins,
+      auto_include_proxy,
+      auto_include_full_config,
+    )
+    .await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn export_cloud_sync_config_qr(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  config: CloudSyncRequestConfig,
+  sync_passphrase: String,
+  auto_sync_enabled: bool,
+  auto_pull_on_startup: bool,
+  auto_push_on_auth: bool,
+  auto_pull_on_resume: bool,
+  auto_push_interval_mins: u16,
+  auto_include_proxy: bool,
+) -> Result<CloudSyncConfigQrResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以生成云同步配置码".to_string());
+  }
+  mgr
+    .export_cloud_sync_config_qr(
+      config,
+      sync_passphrase,
+      auto_sync_enabled,
+      auto_pull_on_startup,
+      auto_push_on_auth,
+      auto_pull_on_resume,
+      auto_push_interval_mins,
+      auto_include_proxy,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn import_cloud_sync_config_uri(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  config_uri: String,
+  pull_now: Option<bool>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以导入云同步配置码".to_string());
+  }
+  mgr
+    .import_cloud_sync_config_uri(&app, config_uri, pull_now.unwrap_or(true))
+    .await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn update_webdav_auto_sync(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  url: String,
+  username: String,
+  password: String,
+  filename: Option<String>,
+  sync_passphrase: String,
+  auto_sync_enabled: bool,
+  auto_pull_on_startup: bool,
+  auto_push_interval_mins: u16,
+  auto_include_proxy: bool,
+  auto_include_full_config: Option<bool>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以配置 WebDAV 自动同步".to_string());
+  }
+  mgr
+    .update_webdav_auto_sync(
+      &app,
+      &url,
+      &username,
+      &password,
+      filename.as_deref(),
+      &sync_passphrase,
+      auto_sync_enabled,
+      auto_pull_on_startup,
+      auto_push_interval_mins,
+      auto_include_proxy,
+      auto_include_full_config,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn export_sync_bundle(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  passphrase: String,
+  include_proxy: Option<bool>,
+  account_keys: Option<Vec<String>>,
+  include_full_config: Option<bool>,
+) -> Result<ExportSyncBundleResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以导出同步备份".to_string());
+  }
+  mgr
+    .export_sync_bundle(
+      &app,
+      passphrase,
+      include_proxy.unwrap_or(false),
+      account_keys,
+      include_full_config.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn import_sync_bundle(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  bundle_json: String,
+  passphrase: String,
+  include_proxy: Option<bool>,
+  include_full_config: Option<bool>,
+) -> Result<ImportSyncBundleResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以导入同步备份".to_string());
+  }
+  mgr
+    .import_sync_bundle(
+      &app,
+      bundle_json,
+      passphrase,
+      include_proxy.unwrap_or(false),
+      include_full_config.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn start_lan_sync_share(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  passphrase: Option<String>,
+  include_proxy: Option<bool>,
+  account_keys: Option<Vec<String>>,
+  include_full_config: Option<bool>,
+) -> Result<LanSyncShareInfo, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以开启局域网同步".to_string());
+  }
+  mgr
+    .start_lan_sync_share(
+      &app,
+      passphrase,
+      include_proxy.unwrap_or(false),
+      account_keys,
+      include_full_config.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn start_relay_sync_share(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  relay_url: Option<String>,
+  include_proxy: Option<bool>,
+  account_keys: Option<Vec<String>>,
+  include_full_config: Option<bool>,
+) -> Result<LanSyncShareInfo, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以开启加密中转同步".to_string());
+  }
+  mgr
+    .start_relay_sync_share(
+      &app,
+      relay_url,
+      include_proxy.unwrap_or(false),
+      account_keys,
+      include_full_config.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn stop_lan_sync_share(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以停止同步共享".to_string());
+  }
+  mgr.stop_lan_sync_share(&app).await
+}
+
+#[tauri::command]
+async fn pull_lan_sync_share(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  address: String,
+  passphrase: String,
+  include_proxy: Option<bool>,
+  include_full_config: Option<bool>,
+) -> Result<ImportSyncBundleResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以拉取局域网同步".to_string());
+  }
+  mgr
+    .pull_lan_sync_share(
+      &app,
+      address,
+      passphrase,
+      include_proxy.unwrap_or(false),
+      include_full_config.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn scan_sync_qr_code(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<ScanQrResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以调用扫码同步".to_string());
+  }
+  mgr.scan_sync_qr_code(&app).await
+}
+
+#[tauri::command]
+async fn test_cloud_sync(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  config: CloudSyncRequestConfig,
+) -> Result<CloudSyncTestResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以测试云端同步".to_string());
+  }
+  mgr.test_cloud_sync(&app, config).await
+}
+
+#[tauri::command]
+async fn push_cloud_sync(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  config: CloudSyncRequestConfig,
+  passphrase: String,
+  include_proxy: Option<bool>,
+  account_keys: Option<Vec<String>>,
+  include_full_config: Option<bool>,
+) -> Result<CloudSyncPushResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以上传云端同步".to_string());
+  }
+  mgr
+    .push_cloud_sync(
+      &app,
+      config,
+      passphrase,
+      include_proxy.unwrap_or(false),
+      account_keys,
+      include_full_config.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn pull_cloud_sync(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  config: CloudSyncRequestConfig,
+  passphrase: String,
+  include_proxy: Option<bool>,
+  include_full_config: Option<bool>,
+) -> Result<ImportSyncBundleResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以拉取云端同步".to_string());
+  }
+  mgr
+    .pull_cloud_sync(
+      &app,
+      config,
+      passphrase,
+      include_proxy.unwrap_or(false),
+      include_full_config.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn self_hosted_sync_auth(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  url: String,
+  username: String,
+  password: String,
+  invite_code: Option<String>,
+  sync_passphrase: String,
+  is_register: bool,
+  sync_realtime_enabled: Option<bool>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以登录自建同步服务".to_string());
+  }
+  mgr
+    .self_hosted_sync_auth(
+      &app,
+      url,
+      username,
+      password,
+      invite_code,
+      sync_passphrase,
+      is_register,
+      sync_realtime_enabled.unwrap_or(true),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn self_hosted_sync_list_devices(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<Vec<self_hosted_sync::SelfHostedDeviceInfo>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以查看已登录设备".to_string());
+  }
+  mgr.self_hosted_sync_list_devices(&app).await
+}
+
+#[tauri::command]
+async fn self_hosted_sync_revoke_device(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  device_id: String,
+) -> Result<Vec<self_hosted_sync::SelfHostedDeviceInfo>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以踢出同步设备".to_string());
+  }
+  mgr.self_hosted_sync_revoke_device(&app, &device_id).await
+}
+
+#[tauri::command]
+async fn self_hosted_sync_logout(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以退出自建同步登录".to_string());
+  }
+  mgr.self_hosted_sync_logout(&app).await
+}
+
+#[tauri::command]
+async fn account_auth(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  server_url: Option<String>,
+  username: String,
+  password: String,
+  invite_code: Option<String>,
+  is_register: bool,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以登录叠号账号".to_string());
+  }
+  mgr
+    .account_auth(&app, server_url, username, password, invite_code, is_register)
+    .await
+}
+
+#[tauri::command]
+async fn account_refresh_profile(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以刷新账号状态".to_string());
+  }
+  mgr.account_refresh_profile(&app).await
+}
+
+#[tauri::command]
+async fn account_list_devices(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<self_hosted_sync::SelfHostedDevicesResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以查看已登录设备".to_string());
+  }
+  mgr.account_list_devices(&app).await
+}
+
+#[tauri::command]
+async fn account_revoke_device(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  device_id: String,
+) -> Result<Vec<self_hosted_sync::SelfHostedDeviceInfo>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以踢出登录设备".to_string());
+  }
+  mgr.account_revoke_device(&app, &device_id).await
+}
+
+#[tauri::command]
+async fn account_logout(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以退出叠号账号".to_string());
+  }
+  mgr.account_logout(&app).await
+}
+
+#[tauri::command]
+async fn self_hosted_sync_pull_events_now(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以拉取实时消息".to_string());
+  }
+  mgr.self_hosted_sync_pull_events_now(&app).await
+}
+
+#[tauri::command]
+async fn test_webdav_sync(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  url: String,
+  username: String,
+  password: String,
+  filename: Option<String>,
+) -> Result<WebDavTestResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以测试 WebDAV 同步".to_string());
+  }
+  mgr
+    .test_webdav_sync(&app, url, username, password, filename)
+    .await
+}
+
+#[tauri::command]
+async fn push_webdav_sync(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  url: String,
+  username: String,
+  password: String,
+  filename: Option<String>,
+  passphrase: String,
+  include_proxy: Option<bool>,
+  account_keys: Option<Vec<String>>,
+  include_full_config: Option<bool>,
+) -> Result<WebDavPushResult, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以上传 WebDAV 同步".to_string());
+  }
+  mgr
+    .push_webdav_sync(
+      &app,
+      url,
+      username,
+      password,
+      filename,
+      passphrase,
+      include_proxy.unwrap_or(false),
+      account_keys,
+      include_full_config.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn pull_webdav_sync(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  url: String,
+  username: String,
+  password: String,
+  filename: Option<String>,
+  passphrase: String,
+  include_proxy: Option<bool>,
+  include_full_config: Option<bool>,
+) -> Result<ImportSyncBundleResponse, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以拉取 WebDAV 同步".to_string());
+  }
+  mgr
+    .pull_webdav_sync(
+      &app,
+      url,
+      username,
+      password,
+      filename,
+      passphrase,
+      include_proxy.unwrap_or(false),
+      include_full_config.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn select_group_chat(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: Option<String>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以切换群聊".to_string());
+  }
+  mgr.select_group_chat(&app, group_id).await
+}
+
+#[tauri::command]
+async fn create_group_chat(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  name: String,
+  members: Vec<AccountKey>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以创建群聊".to_string());
+  }
+  mgr.create_group_chat(&app, name, members).await
+}
+
+#[tauri::command]
+async fn update_group_chat(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+  name: String,
+  members: Vec<AccountKey>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以编辑群聊".to_string());
+  }
+  mgr.update_group_chat(&app, group_id, name, members).await
+}
+
+#[tauri::command]
+async fn delete_group_chat(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以删除群聊".to_string());
+  }
+  mgr.delete_group_chat(&app, group_id).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn send_group_message(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+  content: String,
+  target_members: Option<Vec<AccountKey>>,
+  auto_channels: Option<Vec<String>>,
+  attachments: Option<Vec<crate::protocol_client::DirectUploadAttachment>>,
+  reply_to_id: Option<String>,
+  template_id: Option<String>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以发送群聊消息".to_string());
+  }
+  mgr
+    .send_group_message(&app, group_id, content, target_members, auto_channels, attachments, reply_to_id, template_id)
+    .await
+}
+
+#[tauri::command]
+async fn retry_group_message(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+  msg_id: String,
+  resume_commander: Option<bool>,
+  force_retry: Option<bool>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以重试群聊消息".to_string());
+  }
+  mgr
+    .retry_group_message(
+      &app,
+      group_id,
+      msg_id,
+      resume_commander.unwrap_or(false),
+      force_retry.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
+async fn resolve_group_approval(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+  msg_id: String,
+  decision: String,
+  input_text: Option<String>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以处理群聊授权".to_string());
+  }
+  mgr
+    .resolve_group_approval(&app, group_id, msg_id, decision, input_text)
+    .await
+}
+
+#[tauri::command]
+async fn load_chat_history(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  owner: String,
+  before: usize,
+) -> Result<Vec<storage::GroupChatMessage>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以读取历史消息".to_string());
+  }
+  mgr.load_chat_history(owner, before).await
+}
+
+#[tauri::command]
+async fn load_cached_media(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  cache_file: String,
+) -> Result<CachedMediaPayload, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以读取媒体缓存".to_string());
+  }
+  mgr.load_cached_media(&app, cache_file).await
+}
+
+#[tauri::command]
+async fn save_cached_media_to_downloads(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  cache_file: String,
+  suggested_name: Option<String>,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以保存附件".to_string());
+  }
+  mgr
+    .save_cached_media_to_downloads(&app, cache_file, suggested_name)
+    .await
+}
+
+#[tauri::command]
+async fn sync_group_message_reply(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+  msg_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以同步群聊回复".to_string());
+  }
+  mgr.sync_group_message_reply(&app, group_id, msg_id).await
+}
+
+#[tauri::command]
+async fn clear_group_messages(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以清空群聊记录".to_string());
+  }
+  mgr.clear_group_messages(group_id).await
+}
+
+#[tauri::command]
+async fn start_group_new_topic(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+  keep_shared_context: bool,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以开启新话题".to_string());
+  }
+  mgr.start_group_new_topic(group_id, keep_shared_context).await
+}
+
+#[tauri::command]
+async fn update_group_knowledge(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+  shared_context: String,
+  shared_skills: Vec<GroupSharedSkill>,
+  member_roles: Vec<GroupMemberRole>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以保存群聊知识配置".to_string());
+  }
+  let snap = mgr
+    .update_group_knowledge(group_id.clone(), shared_context, shared_skills, member_roles)
+    .await?;
+  mgr.enqueue_group_upsert_by_id(&app, &group_id).await;
+  Ok(snap)
+}
+
+#[tauri::command]
+async fn append_group_shared_context(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+  snippet: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以沉淀群聊上下文".to_string());
+  }
+  let snap = mgr
+    .append_group_shared_context(group_id.clone(), snippet)
+    .await?;
+  mgr.enqueue_group_upsert_by_id(&app, &group_id).await;
+  Ok(snap)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn upsert_external_agent(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  id: Option<String>,
+  kind: ExternalAgentKind,
+  name: String,
+  base_url: String,
+  api_key: String,
+  model: String,
+  command: String,
+  args: Vec<String>,
+  workdir: Option<String>,
+  provider_preset: Option<String>,
+  supports_vision: Option<bool>,
+  enable_computer_use: Option<bool>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以管理 API / CLI 成员".to_string());
+  }
+  let res = mgr
+    .upsert_external_agent(
+      id,
+      kind,
+      name,
+      base_url,
+      api_key,
+      model,
+      command,
+      args,
+      workdir,
+      provider_preset,
+      supports_vision,
+      enable_computer_use,
+    )
+    .await?;
+  mgr.push_local_host_presence(&app).await;
+  Ok(res)
+}
+
+#[tauri::command]
+async fn fetch_openai_models(
+  webview: tauri::Webview,
+  base_url: String,
+  api_key: String,
+) -> Result<Vec<String>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以拉取模型列表".to_string());
+  }
+  group_transport::fetch_openai_models(&base_url, &api_key).await
+}
+
+#[tauri::command]
+async fn check_desktop_control_permissions(
+  webview: tauri::Webview,
+) -> Result<desktop_tools::DesktopPermissionStatus, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以检查桌面控制权限".to_string());
+  }
+  Ok(desktop_tools::check_permissions())
+}
+
+#[tauri::command]
+async fn get_desktop_queue_status(
+  webview: tauri::Webview,
+) -> Result<desktop_tools::DesktopQueueStatus, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以查看控制队列状态".to_string());
+  }
+  Ok(desktop_tools::get_desktop_queue_status())
+}
+
+#[tauri::command]
+async fn open_desktop_permission_settings(
+  webview: tauri::Webview,
+  kind: String,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以打开权限设置".to_string());
+  }
+  desktop_tools::open_permission_settings(&kind)
+}
+
+#[tauri::command]
+async fn update_computer_use_settings(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  settings: ComputerUseSettings,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以修改桌面控制设置".to_string());
+  }
+  mgr.update_computer_use_settings(&app, settings).await
+}
+
+#[tauri::command]
+async fn stop_desktop_control(
+  app: AppHandle,
+  webview: tauri::Webview,
+) -> Result<(), String> {
+  use tauri::Emitter;
+
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以停止桌面控制".to_string());
+  }
+  desktop_tools::trigger_emergency_stop();
+  let _ = app.emit(
+    "desktop-control-progress",
+    desktop_tools::DesktopControlProgress {
+      active: false,
+      step: 0,
+      max_steps: 0,
+      action: "已手动停止".to_string(),
+      target_name: String::new(),
+    },
+  );
+  Ok(())
+}
+
+#[tauri::command]
+async fn resolve_desktop_approval(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  approval_id: String,
+  decision: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以处理桌面控制审批".to_string());
+  }
+  mgr
+    .resolve_desktop_approval_by_id(&app, &approval_id, &decision)
+    .await
+}
+
+#[tauri::command]
+async fn delete_external_agent(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以删除 API / CLI 成员".to_string());
+  }
+  let res = mgr.delete_external_agent(id).await?;
+  mgr.push_local_host_presence(&app).await;
+  Ok(res)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn update_group_workflow(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+  workflow_mode: GroupWorkflowMode,
+  max_relay_hops: u8,
+  commander: Option<AccountKey>,
+  cross_member_context: Option<bool>,
+  allow_relay_return: Option<bool>,
+  max_revisits_per_member: Option<u8>,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以修改协作模式".to_string());
+  }
+  mgr
+    .update_group_workflow(
+      group_id,
+      workflow_mode,
+      max_relay_hops,
+      commander,
+      cross_member_context,
+      allow_relay_return,
+      max_revisits_per_member,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn stop_group_relay(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以停止群聊接力".to_string());
+  }
+  mgr.stop_group_relay(&app, group_id).await
+}
+
+#[tauri::command]
+async fn reset_group_thread_binding(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  group_id: String,
+  member: AccountKey,
+) -> Result<ManagerSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以重置成员绑定会话".to_string());
+  }
+  mgr.reset_group_thread_binding(group_id, member).await
+}
+
+#[tauri::command]
+async fn get_site_adapters(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<SiteAdaptersSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以查看站点适配规则".to_string());
+  }
+  Ok(mgr.get_site_adapters().await)
+}
+
+#[tauri::command]
+async fn save_site_adapter_overrides(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  raw_json: String,
+) -> Result<SiteAdaptersSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以保存站点适配规则".to_string());
+  }
+  mgr.save_site_adapter_overrides(raw_json).await
+}
+
+#[tauri::command]
+async fn reset_site_adapter_overrides(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+) -> Result<SiteAdaptersSnapshot, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以重置站点适配规则".to_string());
+  }
+  mgr.reset_site_adapter_overrides().await
+}
+
+#[tauri::command]
+async fn check_for_updates(app: AppHandle) -> Result<UpdateCheckResult, String> {
+  updater::check_for_updates(&app).await
+}
+
+#[tauri::command]
+async fn download_and_install_update(
+  app: AppHandle,
+  request: InstallUpdateRequest,
+) -> Result<InstallUpdateOutcome, String> {
+  updater::download_and_install_update(&app, request).await
+}
+
+#[tauri::command]
+async fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
+  updater::open_external_url(&app, &url).await
+}
+
+#[tauri::command]
+async fn get_community_qr(force: Option<bool>) -> Result<updater::CommunityQrInfo, String> {
+  let _ = force;
+  Err("Not available in AMDEX".to_string())
+}
+
+#[tauri::command]
+async fn get_special_thanks(force: Option<bool>) -> Result<updater::SpecialThanksInfo, String> {
+  let _ = force;
+  Err("Not available in AMDEX".to_string())
+}
+
+#[tauri::command]
+async fn window_control(
+  app: AppHandle,
+  webview: tauri::Webview,
+  action: String,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以控制主窗口".to_string());
+  }
+  #[cfg(desktop)]
+  {
+    let Some(win) = app.get_window("main") else {
+      return Ok(());
+    };
     match action.as_str() {
-        "list" => {
-            let mut names: Vec<String> = Vec::new();
-            for entry in std::fs::read_dir(&target).map_err(|e| e.to_string())? {
-                let entry = entry.map_err(|e| e.to_string())?;
-                names.push(entry.file_name().to_string_lossy().to_string());
-            }
-            Ok(names.join("\n"))
+      "start_dragging" => {
+        win.start_dragging().map_err(|e| format!("窗口拖拽失败: {e}"))?;
+      }
+      "minimize" => {
+        win.minimize().map_err(|e| format!("最小化失败: {e}"))?;
+      }
+      "toggle_maximize" => {
+        let max = win.is_maximized().unwrap_or(false);
+        if max {
+          win.unmaximize().map_err(|e| format!("还原窗口失败: {e}"))?;
+        } else {
+          win.maximize().map_err(|e| format!("最大化失败: {e}"))?;
         }
-        "read" => std::fs::read_to_string(&target).map_err(|e| e.to_string()),
-        "write" => {
-            if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            }
-            std::fs::write(&target, content.unwrap_or_default()).map_err(|e| e.to_string())?;
-            Ok(format!("written: {}", target.display()))
+      }
+      "close" => {
+        win.close().map_err(|e| format!("关闭窗口失败: {e}"))?;
+      }
+      _ => {}
+    }
+  }
+  #[cfg(not(desktop))]
+  let _ = (app, action);
+  Ok(())
+}
+
+#[cfg(desktop)]
+fn resolve_default_app_data_dir() -> Option<std::path::PathBuf> {
+  #[cfg(target_os = "macos")]
+  {
+    return std::env::var_os("HOME").map(|home| {
+      std::path::PathBuf::from(home)
+        .join("Library")
+        .join("Application Support")
+        .join("com.ldjx.accountmanager")
+    });
+  }
+  #[cfg(windows)]
+  {
+    return std::env::var_os("APPDATA")
+      .map(|appdata| std::path::PathBuf::from(appdata).join("com.ldjx.accountmanager"));
+  }
+  #[cfg(all(not(target_os = "macos"), not(windows)))]
+  {
+    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+      return Some(std::path::PathBuf::from(xdg).join("com.ldjx.accountmanager"));
+    }
+    std::env::var_os("HOME").map(|home| {
+      std::path::PathBuf::from(home)
+        .join(".local")
+        .join("share")
+        .join("com.ldjx.accountmanager")
+    })
+  }
+}
+
+#[cfg(desktop)]
+fn extract_cue_callback_arg<I, S>(args: I) -> Option<String>
+where
+  I: IntoIterator<Item = S>,
+  S: AsRef<str>,
+{
+  let mut iter = args.into_iter();
+  while let Some(arg) = iter.next() {
+    let s = arg.as_ref().trim();
+    if s == "--cue-callback" {
+      if let Some(next) = iter.next() {
+        let val = next.as_ref().trim();
+        if !val.is_empty() {
+          return Some(val.to_string());
         }
-        _ => Err("unknown action (list/read/write)".into()),
+      }
+    } else if s.starts_with("cuedev://") || s.starts_with("cue://") {
+      return Some(s.to_string());
     }
+  }
+  None
 }
 
-/// Encrypted backup (Diehao port): password-protected .amdex backup of all state.
-#[tauri::command]
-fn export_backup(state: State<'_, Arc<AppState>>, password: String) -> Result<String, String> {
-    let snapshot = export_state(state.clone())?;
-    diehao_port::encrypt_backup(&snapshot, &password)
-}
+#[cfg(desktop)]
+fn try_forward_cue_callback_from_cli() -> bool {
+  use std::io::{Read, Write};
 
-#[tauri::command]
-fn import_backup(state: State<'_, Arc<AppState>>, data: String, password: String) -> Result<usize, String> {
-    let json = diehao_port::decrypt_backup(&data, &password)?;
-    import_state(state, json)
-}
-
-const CHROME_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
-fn hide_other_embeds(app: &tauri::AppHandle, keep: Option<&str>) {
-    for (label, wv) in app.webviews() {
-        if label.starts_with("acct-") && Some(label.as_str()) != keep {
-            let _ = wv.set_position(tauri::LogicalPosition::new(-10000.0, -10000.0));
-            let _ = wv.set_size(tauri::LogicalSize::new(10.0, 10.0));
-        }
-    }
-}
-
-/// Diehao-style: embed the account's web session INSIDE the main window (side pane),
-/// with its own isolated profile directory. The user signs in on the official page.
-#[tauri::command]
-fn embed_account(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, id: String, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
-    let account = state.store.get_account(&id)?;
-    let label = format!("acct-{id}");
-    let pos = tauri::LogicalPosition::new(x, y);
-    let size = tauri::LogicalSize::new(w.max(50.0), h.max(50.0));
-    if let Some(wv) = app.get_webview(&label) {
-        wv.set_position(pos).map_err(|e| e.to_string())?;
-        wv.set_size(size).map_err(|e| e.to_string())?;
-        let _ = wv.set_focus();
-    } else {
-        let url: tauri::Url = account["url"].as_str().unwrap_or_default().parse().map_err(|_| "bad url".to_string())?;
-        let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("profiles").join(&id);
-        std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
-        // Child webviews must be created on the main thread.
-        let app2 = app.clone();
-        let label2 = label.clone();
-        let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
-        app.run_on_main_thread(move || {
-            let result = (|| -> Result<(), String> {
-                let window = app2.get_window("main").ok_or("main window missing")?;
-                let builder = tauri::webview::WebviewBuilder::new(&label2, tauri::WebviewUrl::External(url))
-                    .user_agent(CHROME_UA)
-                    .data_directory(data_dir);
-                window.add_child(builder, pos, size).map_err(|e| e.to_string())?;
-                Ok(())
-            })();
-            let _ = tx.send(result);
-        }).map_err(|e| e.to_string())?;
-        rx.recv().map_err(|e| e.to_string())??;
-    }
-    hide_other_embeds(&app, Some(&label));
-    if let Ok(mut a) = state.active_embed.lock() { *a = Some(label); }
-    Ok(())
-}
-
-#[tauri::command]
-fn set_pane_rect(app: tauri::AppHandle, state: State<'_, Arc<AppState>>, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
-    let label = state.active_embed.lock().map_err(|e| e.to_string())?.clone();
-    if let Some(label) = label {
-        if let Some(wv) = app.get_webview(&label) {
-            wv.set_position(tauri::LogicalPosition::new(x, y)).map_err(|e| e.to_string())?;
-            wv.set_size(tauri::LogicalSize::new(w.max(50.0), h.max(50.0))).map_err(|e| e.to_string())?;
-        }
-    }
-    Ok(())
-}
-
-#[tauri::command]
-fn hide_embeds(app: tauri::AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), String> {
-    hide_other_embeds(&app, None);
-    if let Ok(mut a) = state.active_embed.lock() { *a = None; }
-    Ok(())
-}
-
-#[tauri::command]
-fn close_embed(app: tauri::AppHandle, id: String) -> Result<(), String> {
-    if let Some(wv) = app.get_webview(&format!("acct-{id}")) { wv.close().map_err(|e| e.to_string())?; }
-    Ok(())
-}
-
-#[tauri::command]
-fn get_setting(state: State<'_, Arc<AppState>>, key: String) -> Result<Option<String>, String> {
-    Ok(state.store.get_setting(&key))
-}
-
-#[tauri::command]
-fn set_setting(state: State<'_, Arc<AppState>>, key: String, value: String) -> Result<(), String> {
-    state.store.set_setting(&key, &value)
-}
-
-#[tauri::command]
-fn recent_runs(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Value>, String> {
-    state.store.recent_runs(20)
-}
-
-/// Fallback: open an account site in the system browser if the in-app window struggles.
-#[tauri::command]
-fn open_external(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
-    let account = state.store.get_account(&id)?;
-    let url = account["url"].as_str().unwrap_or_default().to_string();
-    if cfg!(target_os = "windows") {
-        std::process::Command::new("cmd").args(["/C", "start", "", &url]).spawn().map_err(|e| e.to_string())?;
-    } else {
-        std::process::Command::new("xdg-open").arg(&url).spawn().map_err(|e| e.to_string())?;
-    }
-    Ok(())
+  let Some(raw_url) = extract_cue_callback_arg(std::env::args().skip(1)) else {
+    return false;
+  };
+  let Some(app_data_dir) = resolve_default_app_data_dir() else {
+    return true;
+  };
+  let Ok(port_raw) = std::fs::read_to_string(app_data_dir.join("cue-callback-port")) else {
+    return true;
+  };
+  let Ok(port) = port_raw.trim().parse::<u16>() else {
+    return true;
+  };
+  let query = url::form_urlencoded::Serializer::new(String::new())
+    .append_pair("url", &raw_url)
+    .finish();
+  let mut stream_opt = std::net::TcpStream::connect(("127.0.0.1", port)).ok();
+  if stream_opt.is_none() {
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    stream_opt = std::net::TcpStream::connect(("127.0.0.1", port)).ok();
+  }
+  if let Some(mut stream) = stream_opt {
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(3)));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(3)));
+    let req = format!(
+      "GET /cue-callback?{query} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+    );
+    let _ = stream.write_all(req.as_bytes());
+    let _ = stream.flush();
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let mut resp = [0u8; 256];
+    let _ = stream.read(&mut resp);
+  }
+  true
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .setup(|app| {
-            let dir = app.path().app_data_dir().expect("app data dir");
-            std::fs::create_dir_all(&dir).expect("create app data dir");
-            let store = Store::open(&dir.join("amdex.db")).expect("open store");
-            let state = Arc::new(AppState { store, client: ProviderClient::new(), active_embed: std::sync::Mutex::new(None) });
-            // System tray (Diehao-style): Show / Quit. Close hides to tray when the setting is on.
+  let _ = rustls::crypto::ring::default_provider().install_default();
+  #[cfg(desktop)]
+  if try_forward_cue_callback_from_cli() {
+    return;
+  }
+
+  let _tokio_runtime = tokio::runtime::Builder::new_multi_thread()
+    .enable_all()
+    .thread_stack_size(8 * 1024 * 1024)
+    .build()
+    .ok()
+    .inspect(|rt| {
+      tauri::async_runtime::set(rt.handle().clone());
+    });
+
+  let builder = tauri::Builder::default();
+
+  #[cfg(desktop)]
+  let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+    if let Some(cb_url) = extract_cue_callback_arg(args.iter().map(|s| s.as_str())) {
+      if let Some(mgr) = app.try_state::<Arc<SessionManager>>() {
+        let mgr_cb = Arc::clone(&mgr);
+        let app_cb = app.clone();
+        tauri::async_runtime::spawn(async move {
+          mgr_cb.handle_cue_desktop_callback(&app_cb, &cb_url).await;
+        });
+      }
+    }
+    if let Some(win) = app.get_window("main") {
+      let _ = win.unminimize();
+      let _ = win.show();
+      let _ = win.set_focus();
+    }
+  }));
+
+  let builder = builder.plugin(tauri_plugin_notification::init());
+
+  #[cfg(desktop)]
+  let builder = builder
+    .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+    .plugin(tauri_plugin_dialog::init());
+
+  #[cfg(mobile)]
+  let builder = builder.plugin(platform::mobile::init());
+
+  let builder = extensions::register_plugins(builder);
+
+  builder
+    .setup(|app| {
+      let app_data_dir = app.path().app_data_dir()?;
+      let session_mgr = Arc::new(SessionManager::new(app_data_dir));
+      app.manage(Arc::clone(&session_mgr));
+
+      #[cfg(desktop)]
+      {
+        use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+        use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+        let toggle_item = MenuItem::with_id(app, "tray_toggle", "显示 / 隐藏窗口", true, None::<&str>)?;
+        let sep_item = PredefinedMenuItem::separator(app)?;
+        let quit_item = MenuItem::with_id(app, "tray_quit", "退出叠号", true, None::<&str>)?;
+        let tray_menu = Menu::with_items(app, &[&toggle_item, &sep_item, &quit_item])?;
+        let tray_icon = match app.default_window_icon().cloned() {
+          Some(icon) => icon,
+          None => tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?,
+        };
+        let _tray = TrayIconBuilder::with_id("main-tray")
+          .icon(tray_icon)
+          .menu(&tray_menu)
+          .tooltip("叠号 · AI 助手账号切换器")
+          .show_menu_on_left_click(false)
+          .on_menu_event(|app_handle, event| match event.id().as_ref() {
+            "tray_toggle" => SessionManager::toggle_main_window(app_handle),
+            "tray_quit" => {
+              QUIT_REQUESTED.store(true, Ordering::SeqCst);
+              app_handle.exit(0);
+            }
+            _ => {}
+          })
+          .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+              button: MouseButton::Left,
+              button_state: MouseButtonState::Up,
+              ..
+            } = event
             {
-                use tauri::menu::{Menu, MenuItem};
-                use tauri::tray::TrayIconBuilder;
-                let show = MenuItem::with_id(app, "show", "AMDEX dikhao", true, None::<&str>).expect("tray menu");
-                let quit = MenuItem::with_id(app, "quit", "Band karo", true, None::<&str>).expect("tray menu");
-                let menu = Menu::with_items(app, &[&show, &quit]).expect("tray menu");
-                let _ = TrayIconBuilder::new().menu(&menu).on_menu_event(|app, event| {
-                    match event.id.as_ref() {
-                        "show" => { if let Some(w) = app.get_webview_window("main") { let _ = w.show(); let _ = w.set_focus(); } }
-                        "quit" => app.exit(0),
-                        _ => {}
-                    }
-                }).build(app);
+              SessionManager::toggle_main_window(tray.app_handle());
             }
-            app.manage(state.clone());
-            // Night Shift scheduler: every minute, run due scheduled goals.
+          })
+          .build(app)?;
+        app.manage(TrayItems {
+          toggle: toggle_item,
+          quit: quit_item,
+        });
+        SessionManager::register_desktop_stop_shortcut(app.handle());
+
+        let main_window_builder = tauri::window::WindowBuilder::new(app, "main")
+          .title(APP_TITLE)
+          .inner_size(1240.0, 800.0)
+          .min_inner_size(760.0, 520.0);
+        #[cfg(target_os = "macos")]
+        let main_window_builder = main_window_builder
+          .title_bar_style(tauri::TitleBarStyle::Overlay)
+          .hidden_title(true);
+        #[cfg(windows)]
+        let main_window_builder = main_window_builder.decorations(false);
+        let main_window = main_window_builder.build()?;
+        let initial_zoom = session_mgr.ui_zoom_factor();
+        #[cfg(target_os = "macos")]
+        platform::position_macos_traffic_lights(
+          &main_window,
+          28.0 * initial_zoom,
+          39.0 * initial_zoom,
+        );
+
+        #[cfg(windows)]
+        let win_wv_base_dir = app
+          .path()
+          .app_local_data_dir()
+          .or_else(|_| app.path().app_data_dir())?;
+        #[cfg(windows)]
+        let win_use_sw = platform::windows_manager_should_use_sw_render(&win_wv_base_dir);
+        #[cfg(windows)]
+        let win_sw_flag_path = platform::windows_manager_sw_flag_path(&win_wv_base_dir);
+
+        let build_manager_wv = |#[allow(unused_variables)] sw_mode: bool| {
+          let builder =
+            tauri::webview::WebviewBuilder::new("manager", tauri::WebviewUrl::App("index.html".into()))
+              .disable_drag_drop_handler()
+              .on_navigation(|url| {
+                url.as_str() == "about:blank"
+                  || url.scheme() == "tauri"
+                  || url.domain() == Some("tauri.localhost")
+                  || (cfg!(dev) && url.host_str() == Some("localhost"))
+              });
+          #[cfg(windows)]
+          let builder = {
+            let args = platform::windows_manager_webview_args(sw_mode);
+            if sw_mode {
+              let wv_dir = win_wv_base_dir.join("manager-webview2-safe");
+              let _ = std::fs::create_dir_all(&wv_dir);
+              builder.data_directory(wv_dir).additional_browser_args(&args)
+            } else {
+              builder.additional_browser_args(&args)
+            }
+          };
+          builder
+        };
+
+        #[cfg(windows)]
+        let init_child_size: tauri::Size = main_window
+          .inner_size()
+          .ok()
+          .filter(|s| s.width > 0 && s.height > 0)
+          .map(Into::into)
+          .unwrap_or_else(|| tauri::LogicalSize::new(1240.0, 800.0).into());
+
+        #[cfg(windows)]
+        let (win_in_sw, _manager_wv) = match main_window.add_child(
+          build_manager_wv(win_use_sw),
+          tauri::PhysicalPosition::new(0, 0),
+          init_child_size,
+        ) {
+          Ok(wv) => (win_use_sw, wv),
+          Err(_) if !win_use_sw => {
+            if let Some(parent) = win_sw_flag_path.parent() {
+              let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(&win_sw_flag_path, b"1");
+            (
+              true,
+              main_window.add_child(
+                build_manager_wv(true),
+                tauri::PhysicalPosition::new(0, 0),
+                init_child_size,
+              )?,
+            )
+          }
+          Err(err) => return Err(err.into()),
+        };
+        #[cfg(not(windows))]
+        let _manager_wv = main_window.add_child(
+          build_manager_wv(false),
+          tauri::LogicalPosition::new(0.0, 0.0),
+          tauri::LogicalSize::new(1240.0, 800.0),
+        )?;
+        #[cfg(windows)]
+        {
+          platform::lock_windows_manager_webview_zoom(&_manager_wv, initial_zoom);
+          platform::attach_windows_manager_recovery(&_manager_wv, win_sw_flag_path.clone());
+          let app_wd = app.handle().clone();
+          let mgr_wd = Arc::clone(&session_mgr);
+          let wv_base_wd = win_wv_base_dir.clone();
+          let sw_flag_wd = win_sw_flag_path.clone();
+          tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            if MANAGER_UI_MOUNTED.load(Ordering::SeqCst) {
+              return;
+            }
+            mgr_wd.recompute_desktop_bounds(&app_wd).await;
+            if let Some(wv) = app_wd.get_webview("manager") {
+              platform::force_show_and_reload_windows_webview(&wv);
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+            if MANAGER_UI_MOUNTED.load(Ordering::SeqCst) || win_in_sw {
+              return;
+            }
+            if let Some(parent) = sw_flag_wd.parent() {
+              let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(&sw_flag_wd, b"1");
+            if let Some(old_wv) = app_wd.get_webview("manager") {
+              let _ = old_wv.close();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            let Some(win) = app_wd.get_window("main") else {
+              return;
+            };
+            let size: tauri::Size = win
+              .inner_size()
+              .ok()
+              .filter(|s| s.width > 0 && s.height > 0)
+              .map(Into::into)
+              .unwrap_or_else(|| tauri::LogicalSize::new(1240.0, 800.0).into());
+            let safe_dir = wv_base_wd.join("manager-webview2-safe");
+            let _ = std::fs::create_dir_all(&safe_dir);
+            let safe_args = platform::windows_manager_webview_args(true);
+            let safe_builder =
+              tauri::webview::WebviewBuilder::new("manager", tauri::WebviewUrl::App("index.html".into()))
+                .disable_drag_drop_handler()
+                .data_directory(safe_dir)
+                .additional_browser_args(&safe_args)
+                .on_navigation(|url| {
+                  url.as_str() == "about:blank"
+                    || url.scheme() == "tauri"
+                    || url.domain() == Some("tauri.localhost")
+                    || (cfg!(dev) && url.host_str() == Some("localhost"))
+                });
+            if let Ok(new_wv) = win.add_child(
+              safe_builder,
+              tauri::PhysicalPosition::new(0, 0),
+              size,
+            ) {
+              platform::lock_windows_manager_webview_zoom(&new_wv, mgr_wd.ui_zoom_factor());
+              platform::attach_windows_manager_recovery(&new_wv, sw_flag_wd);
+              mgr_wd.recompute_desktop_bounds(&app_wd).await;
+            }
+          });
+        }
+        #[cfg(not(windows))]
+        let _ = _manager_wv.set_zoom(initial_zoom);
+
+        let app_for_resize = app.handle().clone();
+        let mgr_for_resize = Arc::clone(&session_mgr);
+        let resize_seq = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        main_window.on_window_event(move |event| match event {
+          tauri::WindowEvent::Resized(_)
+          | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+            #[cfg(target_os = "macos")]
+            if let Some(win) = app_for_resize.get_window("main") {
+              let z = mgr_for_resize.ui_zoom_factor();
+              platform::position_macos_traffic_lights(&win, 28.0 * z, 39.0 * z);
+            }
+            let seq = resize_seq.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+            let seq_ref = Arc::clone(&resize_seq);
+            let app_inner = app_for_resize.clone();
+            let mgr_inner = Arc::clone(&mgr_for_resize);
             tauri::async_runtime::spawn(async move {
-                loop {
-                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-                    let now = chrono::Local::now();
-                    let hhmm = now.format("%H:%M").to_string();
-                    let today = now.format("%Y-%m-%d").to_string();
-                    for task in state.store.due_schedules(&hhmm, &today) {
-                        let id = task["id"].as_str().unwrap_or_default().to_string();
-                        state.store.mark_schedule_run(&id, &today);
-                        let goal = task["goal"].as_str().unwrap_or_default().to_string();
-                        let mode = task["mode"].as_str().unwrap_or("commander").to_string();
-                        let budget = task["budgetUsd"].as_f64().unwrap_or(1.0);
-                        let run_id = match state.store.create_run(&goal, &mode, None, None) {
-                            Ok(r) => r,
-                            Err(_) => continue,
-                        };
-                        let commander = agent_by_name("Commander");
-                        match agent_call(&state, &commander, &format!("Night Shift scheduled goal. Produce the complete deliverable:\n\n{goal}")).await {
-                            Ok((text, cost)) => {
-                                let _ = state.store.add_step(&run_id, 0, "Commander", "Night Shift run", &text, cost);
-                                let _ = state.store.finish_run(&run_id, "done", &text);
-                            }
-                            Err(e) => {
-                                let _ = state.store.finish_run(&run_id, "failed", &e);
-                            }
-                        }
-                        let _ = budget;
-                    }
-                }
+              tokio::time::sleep(std::time::Duration::from_millis(16)).await;
+              if seq_ref.load(Ordering::SeqCst) == seq {
+                mgr_inner.recompute_desktop_bounds(&app_inner).await;
+              }
             });
-            Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement, ship_gate, intent_mirror, prospect_autopsy, snapshot_link, list_snapshots, list_templates, add_account, list_accounts, delete_account, open_account, group_chat, group_debate, cross_examine, set_account_group, open_group, export_state, import_state, baton_pass, second_opinion, teleport, search_all, smart_route, answer_matrix, plan_audit, command_deck, create_flow, list_flows, run_flow, account_health, usage_board, save_note, mcp_list_tools, mcp_call, computer_shell, computer_files, export_backup, import_backup, open_external, embed_account, set_pane_rect, hide_embeds, close_embed, get_setting, set_setting, recent_runs])
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
-                    if let Some(state) = window.try_state::<Arc<AppState>>() {
-                        if state.store.get_setting("tray_minimize").as_deref() == Some("1") {
-                            let _ = window.hide();
-                            api.prevent_close();
-                        }
-                    }
-                }
+          }
+          tauri::WindowEvent::Focused(focused) => {
+            mgr_for_resize.set_main_window_focused(*focused);
+            #[cfg(target_os = "macos")]
+            if let Some(win) = app_for_resize.get_window("main") {
+              let z = mgr_for_resize.ui_zoom_factor();
+              platform::position_macos_traffic_lights(&win, 28.0 * z, 39.0 * z);
             }
-        })
-        .run(tauri::generate_context!())
-        .expect("error while running AMDEX");
-}
+            if *focused {
+              let app_inner = app_for_resize.clone();
+              let mgr_inner = Arc::clone(&mgr_for_resize);
+              tauri::async_runtime::spawn(async move {
+                mgr_inner.trigger_silent_sync(&app_inner, false).await;
+                mgr_inner.trigger_cloud_pull_on_resume(&app_inner, 60_000);
+              });
+            }
+          }
+          tauri::WindowEvent::CloseRequested { api, .. } => {
+            mgr_for_resize.trigger_telemetry_flush();
+            if !QUIT_REQUESTED.load(Ordering::SeqCst) && mgr_for_resize.minimize_to_tray_enabled() {
+              api.prevent_close();
+              mgr_for_resize.set_main_window_focused(false);
+              if let Some(win) = app_for_resize.get_window("main") {
+                let _ = win.hide();
+              }
+            }
+          }
+          _ => {}
+        });
+      }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+      #[cfg(mobile)]
+      {
+        let _ = APP_TITLE;
+        let mobile_wv = tauri::WebviewWindowBuilder::new(
+          app,
+          "manager",
+          tauri::WebviewUrl::App("index.html".into()),
+        )
+        .build()?;
+        #[cfg(target_os = "ios")]
+        let _ = mobile_wv.set_zoom(session_mgr.ui_zoom_factor());
+        let app_for_mobile = app.handle().clone();
+        let mgr_for_mobile = Arc::clone(&session_mgr);
+        mobile_wv.on_window_event(move |event| {
+          if let tauri::WindowEvent::Focused(true) = event {
+            mgr_for_mobile.trigger_cloud_pull_on_resume(&app_for_mobile, 60_000);
+          }
+        });
+      }
 
-    #[test]
-    fn privacy_shield_redacts_keys() {
-        let out = redact_secrets("my key is sk-1234567890abcdef please use it");
-        assert!(!out.contains("sk-1234"));
-        assert!(out.contains("[REDACTED]"));
-    }
+      {
+        use tauri::Emitter;
+        use tauri_plugin_notification::NotificationExt;
+        let app_notif = app.handle().clone();
+        let mgr_notif = Arc::clone(&session_mgr);
+        let _ = app.notification().on_action(move |performed| {
+          if performed.action_id() == "dismiss" {
+            return;
+          }
+          #[cfg(desktop)]
+          if let Some(win) = app_notif.get_window("main") {
+            let _ = win.unminimize();
+            let _ = win.show();
+            let _ = win.set_focus();
+          }
+          if let Some(notif_id) = performed.notification().map(|n| n.id()) {
+            if let Some(target) = mgr_notif.take_notification_target(notif_id) {
+              let _ = app_notif.emit("notification-open-target", &target);
+            }
+          }
+        });
+      }
 
-    #[test]
-    fn privacy_shield_keeps_normal_text() {
-        let out = redact_secrets("write a summary of the meeting notes");
-        assert_eq!(out, "write a summary of the meeting notes");
-    }
+      let app_for_boot = app.handle().clone();
+      let mgr_for_boot = Arc::clone(&session_mgr);
+      #[cfg(desktop)]
+      if matches!(
+        std::env::var("MAAM_PROTOCOL_SMOKE_TEST").as_deref(),
+        Ok("1") | Ok("cue")
+      ) {
+        let app_smoke = app.handle().clone();
+        let mgr_smoke = Arc::clone(&session_mgr);
+        tauri::async_runtime::spawn(async move {
+          mgr_smoke.run_protocol_smoke_test(&app_smoke).await;
+        });
+      }
+      if site_adapters::has_server_configured() {
+        let adapters_dir = app.path().app_data_dir()?;
+        tauri::async_runtime::spawn(async move {
+          site_adapters::sync_remote_adapters(adapters_dir).await;
+        });
+      }
+      session_mgr.start_observability_loop();
+      tauri::async_runtime::spawn(async move {
+        mgr_for_boot.run_startup_tasks(&app_for_boot).await;
+      });
+
+      Ok(())
+    })
+    .invoke_handler(tauri::generate_handler![
+      get_manager_state,
+      select_provider,
+      add_account,
+      rename_account,
+      test_account_proxy,
+      update_relay_proxy_settings,
+      fetch_subscription_nodes,
+      save_proxy_pool,
+      rotate_account_proxy_session,
+      delete_proxy_pool,
+      test_proxy_pool,
+      check_accounts_proxy_health,
+      copy_account_cookie,
+      import_account_cookies,
+      start_cue_browser_login,
+      import_cue_token_or_cookies,
+      refresh_cue_account_status,
+      sync_cue_agents,
+      select_cue_agent,
+      save_cue_custom_role,
+      delete_cue_custom_role,
+      logout_cue_account,
+      start_xiaodou_qr_login,
+      poll_xiaodou_qr_login,
+      logout_xiaodou_account,
+      start_dot_browser_login,
+      cancel_dot_browser_login,
+      complete_dot_oauth_callback,
+      logout_dot_account,
+      start_gemini_browser_login,
+      cancel_gemini_browser_login,
+      send_xiaodou_sms_code,
+      login_xiaodou_sms_code,
+      open_xiaodou_sso_login,
+      check_xiaodou_login_status,
+      cancel_cue_browser_waiting,
+      reopen_hark_browser_login,
+      cancel_hark_browser_waiting,
+      send_cue_direct_message,
+      clear_cue_direct_chat,
+      set_account_lightweight_chat,
+      prewarm_account,
+      batch_set_lightweight_chat,
+      send_direct_message,
+      resolve_direct_approval,
+      clear_direct_chat,
+      cancel_direct_message,
+      retry_direct_message,
+      export_chat_markdown,
+      set_protocol_capture_enabled,
+      export_protocol_capture,
+      remove_account,
+      reorder_accounts,
+      reorder_providers,
+      reorder_group_chats,
+      reload_account,
+      clear_account_data,
+      reveal_downloaded_file,
+      pick_download_directory,
+      switch_account,
+      set_modal_active,
+      set_ui_zoom,
+      set_desktop_drawer_open,
+      set_desktop_left_pane_width,
+      set_app_theme,
+      set_app_language,
+      open_official_site,
+      resolve_uuid_conflict,
+      dismiss_notice,
+      trigger_quota_sync,
+      update_app_settings,
+      translate_text,
+      test_reply_notification,
+      switch_direct_chat_topic,
+      delete_direct_chat_topic,
+      save_prompt_template,
+      delete_prompt_template,
+      upsert_note,
+      delete_note,
+      export_note_markdown,
+      set_ai_note_access,
+      resolve_ai_note_action,
+      undo_ai_note_action,
+      add_custom_provider,
+      delete_custom_provider,
+      update_webdav_auto_sync,
+      update_cloud_sync_config,
+      export_cloud_sync_config_qr,
+      import_cloud_sync_config_uri,
+      select_group_chat,
+      create_group_chat,
+      update_group_chat,
+      delete_group_chat,
+      send_group_message,
+      retry_group_message,
+      resolve_group_approval,
+      load_cached_media,
+      load_chat_history,
+      save_cached_media_to_downloads,
+      sync_group_message_reply,
+      clear_group_messages,
+      start_group_new_topic,
+      update_group_knowledge,
+      append_group_shared_context,
+      upsert_external_agent,
+      delete_external_agent,
+      fetch_openai_models,
+      check_desktop_control_permissions,
+      get_desktop_queue_status,
+      open_desktop_permission_settings,
+      update_computer_use_settings,
+      stop_desktop_control,
+      resolve_desktop_approval,
+      get_local_mcp_status,
+      update_local_mcp_server,
+      upsert_mcp_server,
+      delete_mcp_server,
+      test_mcp_server,
+      pick_local_attachment_files,
+      read_clipboard_image,
+      convert_heic_to_jpeg,
+      update_group_workflow,
+      stop_group_relay,
+      reset_group_thread_binding,
+      get_site_adapters,
+      save_site_adapter_overrides,
+      reset_site_adapter_overrides,
+      check_for_updates,
+      download_and_install_update,
+      get_community_qr,
+      get_special_thanks,
+      window_control,
+      open_external_url,
+      export_sync_bundle,
+      import_sync_bundle,
+      start_lan_sync_share,
+      start_relay_sync_share,
+      stop_lan_sync_share,
+      pull_lan_sync_share,
+      scan_sync_qr_code,
+      test_webdav_sync,
+      push_webdav_sync,
+      pull_webdav_sync,
+      test_cloud_sync,
+      push_cloud_sync,
+      pull_cloud_sync,
+      self_hosted_sync_auth,
+      self_hosted_sync_list_devices,
+      self_hosted_sync_revoke_device,
+      self_hosted_sync_logout,
+      self_hosted_sync_pull_events_now,
+      account_auth,
+      account_refresh_profile,
+      account_list_devices,
+      account_revoke_device,
+      account_logout,
+      get_browser_bridge_status,
+      update_browser_bridge_config,
+      open_browser_extension_dir,
+      get_im_channel_statuses,
+      save_im_channel,
+      delete_im_channel,
+      start_wechat_ilink_qr_login,
+      poll_wechat_ilink_qr_login,
+      record_telemetry_feature,
+      record_client_diagnostic_log,
+      build_diagnostic_preview,
+      export_diagnostic_bundle,
+      submit_diagnostic_report,
+    ])
+    .build(tauri::generate_context!())
+    .expect("error while building tauri application")
+    .run(|app_handle, event| {
+      if matches!(event, tauri::RunEvent::Exit) {
+        #[cfg(desktop)]
+        if let Some(mgr) = app_handle.try_state::<Arc<SessionManager>>() {
+          mgr.shutdown_local_services();
+        }
+        extensions::on_app_exit();
+        singbox_sidecar::shutdown_all();
+      }
+      #[cfg(target_os = "macos")]
+      if let tauri::RunEvent::Reopen {
+        has_visible_windows: false,
+        ..
+      } = event
+      {
+        if let Some(win) = app_handle.get_window("main") {
+          let _ = win.unminimize();
+          let _ = win.show();
+          let _ = win.set_focus();
+        }
+      }
+      #[cfg(mobile)]
+      if let tauri::RunEvent::Resumed = event {
+        if let Some(mgr) = app_handle.try_state::<Arc<SessionManager>>() {
+          mgr.trigger_cloud_pull_on_resume(app_handle, 60_000);
+        }
+      }
+      #[cfg(all(not(target_os = "macos"), not(mobile)))]
+      let _ = app_handle;
+    });
 }
