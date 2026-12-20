@@ -135,6 +135,23 @@ export async function nightBriefing(): Promise<BriefingRun[]> {
   try { return await invoke<BriefingRun[]>("night_briefing"); } catch { return []; }
 }
 
+export async function threadDna(thread: string): Promise<string> {
+  try { return await invoke<string>("thread_dna", { thread }); } catch { return "Demo dossier (desktop app reconstructs the full negotiation history)."; }
+}
+export interface MarginResult { totalCost: number; margin: number; marginPct: number; minSellFor30Pct: number; minSellFor50Pct: number; verdict: string }
+export async function marginCalc(clientPrice: number, vendorCost: number, fees: number, otherCosts: number): Promise<MarginResult> {
+  try { return await invoke<MarginResult>("margin_calc", { clientPrice, vendorCost, fees, otherCosts }); }
+  catch {
+    const totalCost = vendorCost + fees + otherCosts; const margin = clientPrice - totalCost;
+    return { totalCost, margin, marginPct: clientPrice ? margin / clientPrice * 100 : 0, minSellFor30Pct: totalCost / 0.7, minSellFor50Pct: totalCost / 0.5, verdict: margin <= 0 ? "LOSS" : "OK" };
+  }
+}
+export interface ProofResult { pageStatus: number; pageReachable: boolean; exactLinkFound: boolean; domainLinkFound: boolean; linkRels: string[]; dofollow: boolean; sponsoredLabel: boolean; verdict: string }
+export async function verifyPlacement(pageUrl: string, targetUrl: string): Promise<ProofResult> {
+  try { return await invoke<ProofResult>("verify_placement", { pageUrl, targetUrl }); }
+  catch { return { pageStatus: 0, pageReachable: false, exactLinkFound: false, domainLinkFound: false, linkRels: [], dofollow: false, sponsoredLabel: false, verdict: "Demo — desktop app fetches the live page and checks the link." }; }
+}
+
 export async function saveProviderKey(providerId: string, apiKey: string): Promise<void> {
   // Keys go to the OS credential store via the Rust backend; never persisted in the frontend.
   await invoke("save_provider_key", { providerId, apiKey });

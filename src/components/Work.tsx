@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   askKnowledge, createSkill, exportRun, hookMatrix, injectSchema, listSchedules, listSkills,
-  mirrorApply, mirrorList, mirrorPropose, nightBriefing, runSkill, runTask, scheduleTask,
-  type MirrorChange, type RunResult, type Schedule, type Skill, type BriefingRun,
+  marginCalc, mirrorApply, mirrorList, mirrorPropose, nightBriefing, runSkill, runTask, scheduleTask, threadDna, verifyPlacement,
+  type MarginResult, type MirrorChange, type ProofResult, type RunResult, type Schedule, type Skill, type BriefingRun,
 } from "../lib/api";
 
 /* ---------- Goal Autopilot: goal in, finished work out ---------- */
@@ -50,6 +50,8 @@ export function AutopilotPanel() {
           <option value="tribunal">Fact Tribunal</option>
           <option value="polyglot">EN + Roman Urdu</option>
           <option value="cluster">Pillar-Cluster SEO</option>
+          <option value="warroom">WarRoom Decision</option>
+          <option value="negotiate">Negotiation (CounterStrike)</option>
         </select>
         <input value={budget} onChange={(e) => setBudget(e.target.value)} title="Budget USD" style={{ width: 76, border: "1px solid var(--border)", borderRadius: 12, padding: "10px", background: "var(--card)", color: "var(--text)" }} />
         <button className="btn grad" onClick={start} disabled={busy}>{busy ? "Agents kaam kar rahe hain…" : "Run"}</button>
@@ -260,6 +262,51 @@ export function NightShiftPanel() {
             </div>
           ))}
         </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Business Tools: ThreadDNA, MarginPhantom, ProofLock ---------- */
+export function BusinessPanel() {
+  const [thread, setThread] = useState("");
+  const [dossier, setDossier] = useState("");
+  const [client, setClient] = useState("150");
+  const [vendor, setVendor] = useState("70");
+  const [fees, setFees] = useState("5");
+  const [margin, setMargin] = useState<MarginResult | null>(null);
+  const [page, setPage] = useState("");
+  const [target, setTarget] = useState("");
+  const [proof, setProof] = useState<ProofResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inputStyle = { border: "1px solid var(--border)", borderRadius: 12, padding: "9px 11px", background: "var(--card)", color: "var(--text)" } as const;
+  return (
+    <div className="canvas">
+      <div className="section-title">Business Tools — paisa aur saboot</div>
+      <div className="muted">ThreadDNA: email thread paste karo, poori negotiation history + agla counteroffer milega. MarginPhantom: deal ka asal profit. ProofLock: live placement par link sach mein hai ya nahi — saboot ke saath.</div>
+      <textarea value={thread} onChange={(e) => setThread(e.target.value)} placeholder="Vendor email thread yahan paste karo…" rows={3} style={{ width: "100%", marginTop: 10, ...inputStyle }} />
+      <button className="btn grad" style={{ marginTop: 8 }} disabled={busy} onClick={async () => { setBusy(true); setDossier(await threadDna(thread)); setBusy(false); }}>ThreadDNA dossier banao</button>
+      {dossier && <pre className="card" style={{ marginTop: 10, whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.5 }}>{dossier}</pre>}
+      <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap", alignItems: "center" }}>
+        <span className="muted">Client $</span><input value={client} onChange={(e) => setClient(e.target.value)} style={{ width: 70, ...inputStyle }} />
+        <span className="muted">Vendor $</span><input value={vendor} onChange={(e) => setVendor(e.target.value)} style={{ width: 70, ...inputStyle }} />
+        <span className="muted">Fees $</span><input value={fees} onChange={(e) => setFees(e.target.value)} style={{ width: 70, ...inputStyle }} />
+        <button className="btn" onClick={async () => setMargin(await marginCalc(parseFloat(client) || 0, parseFloat(vendor) || 0, parseFloat(fees) || 0, 0))}>Margin check</button>
+      </div>
+      {margin && (
+        <div className="card" style={{ marginTop: 8 }}>
+          <b>{margin.verdict}</b> — Margin ${margin.margin.toFixed(2)} ({margin.marginPct.toFixed(1)}%) · 30% margin ke liye kam az kam ${margin.minSellFor30Pct.toFixed(2)} · 50% ke liye ${margin.minSellFor50Pct.toFixed(2)}
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
+        <input value={page} onChange={(e) => setPage(e.target.value)} placeholder="Placement page URL" style={{ flex: 1, minWidth: 180, ...inputStyle }} />
+        <input value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Target URL (client link)" style={{ flex: 1, minWidth: 180, ...inputStyle }} />
+        <button className="btn grad" disabled={busy} onClick={async () => { setBusy(true); setProof(await verifyPlacement(page, target)); setBusy(false); }}>ProofLock verify</button>
+      </div>
+      {proof && (
+        <div className="card" style={{ marginTop: 8 }}>
+          <b>{proof.verdict}</b> · Page status {proof.pageStatus} · Link mila: {proof.exactLinkFound || proof.domainLinkFound ? "Haan" : "Nahi"} · Dofollow: {proof.dofollow ? "Haan" : "Nahi"}{proof.sponsoredLabel ? " · Sponsored label hai" : ""}
+        </div>
       )}
     </div>
   );

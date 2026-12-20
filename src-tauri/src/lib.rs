@@ -282,6 +282,39 @@ async fn run_task(state: State<'_, Arc<AppState>>, goal: String, mode: String, b
                 step(&state, "Writer", "Schema pack", &schema, c4, &mut idx)?;
                 Ok(format!("# Cluster Plan\n\n{graph}\n\n---\n\n# Pillar Article\n\n{pillar}\n\n---\n\n# Cluster Articles\n\n{clusters}\n\n---\n\n# Schema (JSON-LD)\n\n{schema}"))
             }
+            "warroom" => {
+                // WarRoom: agents argue competing positions, Judge decides with evidence
+                let mut arguments = Vec::new();
+                for (role, brief) in [
+                    ("Buyer", "Argue for securing this at the lowest possible price. What is your walk-away number and why?"),
+                    ("Analyst", "Investigate the actual value: quality, traffic relevance, risks, comparable alternatives."),
+                    ("Financial Officer", "Calculate ROI and margin scenarios at different prices. Show the math."),
+                    ("Skeptic", "Find every reason this could be a bad deal: hidden risks, red flags, better uses of the money."),
+                    ("Strategist", "Evaluate alternatives and timing: what else could achieve the same outcome, and is now the right moment?"),
+                ] {
+                    let agent = agent_by_name("Reviewer");
+                    let (out, c) = agent_call(&state, &agent, &format!("You are the {role} in a decision war room. {brief}\n\nDECISION:\n{goal}")).await?;
+                    step(&state, role, "WarRoom argument", &out, c, &mut idx)?;
+                    arguments.push(format!("## {role}\n{out}"));
+                    if state.store.run_cost(&run_id) > budget_usd { break; }
+                }
+                let judge = agent_by_name("Commander");
+                let (verdict, c) = agent_call(&state, &judge, &format!("You are the Judge. Read all arguments. Give: 1) Final recommendation (GO / NO-GO / GO WITH CONDITIONS), 2) confidence level, 3) the evidence that decided it, 4) conditions and next actions. Label anything unproven as an assumption:\n\nDECISION:\n{goal}\n\n{}", arguments.join("\n\n"))).await?;
+                step(&state, "Judge", "Verdict", &verdict, c, &mut idx)?;
+                Ok(verdict)
+            }
+            "negotiate" => {
+                // CounterStrike: competing negotiation strategies + critic + final draft
+                let writer = agent_by_name("Writer");
+                let (strategies, c1) = agent_call(&state, &writer, &format!("Design 3 negotiation strategies for this vendor situation: (1) first-collaboration offer, (2) bulk/long-term partnership, (3) budget-based counteroffer. For each: opening offer, target price, walk-away price, reasoning:\n\n{goal}")).await?;
+                step(&state, "Writer", "3 strategies", &strategies, c1, &mut idx)?;
+                let reviewer = agent_by_name("Reviewer");
+                let (critique, c2) = agent_call(&state, &reviewer, &format!("Critique these negotiation strategies: which sound desperate, repetitive, unrealistic or commercially weak? Recommend the strongest and the maximum acceptable price:\n\n{strategies}\n\nSITUATION:\n{goal}")).await?;
+                step(&state, "Reviewer", "Strategy critique", &critique, c2, &mut idx)?;
+                let (draft, c3) = agent_call(&state, &writer, &format!("Write the final negotiation email using the recommended strategy. Professional English, concise, confident. Then add a short Roman Urdu explanation of why this strategy makes sense:\n\nSTRATEGIES:\n{strategies}\n\nCRITIQUE:\n{critique}\n\nSITUATION:\n{goal}")).await?;
+                step(&state, "Writer", "Final draft + Roman Urdu explanation", &draft, c3, &mut idx)?;
+                Ok(draft)
+            }
             _ => {
                 // parallel
                 let mut outputs = Vec::new();
@@ -452,6 +485,83 @@ fn night_briefing(state: State<'_, Arc<AppState>>) -> Result<Vec<serde_json::Val
     state.store.recent_runs(10)
 }
 
+/// ThreadDNA: paste an email thread, get a vendor negotiation dossier.
+#[tauri::command]
+async fn thread_dna(state: State<'_, Arc<AppState>>, thread: String) -> Result<String, String> {
+    let researcher = agent_by_name("Researcher");
+    let (out, _c) = agent_call(&state, &researcher, &format!("Reconstruct this vendor negotiation thread into a dossier: 1) chronological timeline of every price/counteroffer, 2) promises made (dofollow, permanence, timelines, payment terms), 3) contradictions or changed positions, 4) what was rejected/accepted, 5) best next counteroffer with reasoning, 6) ready-to-send follow-up draft. Treat rejected offers as history, not fresh opportunities:\n\n{thread}")).await?;
+    Ok(out)
+}
+
+/// MarginPhantom: real deal economics, deterministic math + verdict.
+#[tauri::command]
+fn margin_calc(client_price: f64, vendor_cost: f64, fees: f64, other_costs: f64) -> serde_json::Value {
+    let total_cost = vendor_cost + fees + other_costs;
+    let margin = client_price - total_cost;
+    let margin_pct = if client_price > 0.0 { margin / client_price * 100.0 } else { 0.0 };
+    let min_sell_30 = total_cost / 0.70;
+    let min_sell_50 = total_cost / 0.50;
+    let verdict = if margin <= 0.0 {
+        "LOSS — do not accept at this price"
+    } else if margin_pct < 20.0 {
+        "THIN — negotiate vendor down or raise client price"
+    } else if margin_pct < 40.0 {
+        "OK — acceptable margin"
+    } else {
+        "STRONG — healthy deal"
+    };
+    serde_json::json!({
+        "totalCost": total_cost, "margin": margin, "marginPct": margin_pct,
+        "minSellFor30Pct": min_sell_30, "minSellFor50Pct": min_sell_50, "verdict": verdict
+    })
+}
+
+/// ProofLock: verify a live placement — page exists, target link present, anchor + rel checked.
+#[tauri::command]
+async fn verify_placement(state: State<'_, Arc<AppState>>, page_url: String, target_url: String) -> Result<serde_json::Value, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(25))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AMDEX-ProofLock")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client.get(&page_url).send().await.map_err(|e| format!("fetch failed: {e}"))?;
+    let status = resp.status().as_u16();
+    let html = resp.text().await.map_err(|e| e.to_string())?;
+    let lower = html.to_lowercase();
+    let target_lower = target_url.to_lowercase();
+    let domain = target_lower.split("://").nth(1).unwrap_or(&target_lower).split('/').next().unwrap_or("");
+    let exact_found = lower.contains(&target_lower);
+    let domain_found = !domain.is_empty() && lower.contains(domain);
+    // find rel attributes near target links
+    let mut rels: Vec<String> = Vec::new();
+    for chunk in lower.split("<a ").skip(1) {
+        let tag_end = chunk.find('>').unwrap_or(chunk.len().min(600));
+        let tag = &chunk[..tag_end.min(chunk.len())];
+        if tag.contains(domain) {
+            if let Some(pos) = tag.find("rel=") {
+                let rest = &tag[pos + 4..];
+                let rel: String = rest.chars().take_while(|c| *c != '"' && *c != '\'' && *c != ' ' && *c != '>').collect();
+                rels.push(rel.trim_matches(|c| c == '"' || c == '\'').to_string());
+            } else {
+                rels.push("(no rel — dofollow)".into());
+            }
+        }
+    }
+    let dofollow = rels.iter().any(|r| !r.contains("nofollow") && !r.contains("sponsored") && !r.contains("ugc"));
+    let sponsored = rels.iter().any(|r| r.contains("sponsored"));
+    state.store.audit("prooflock", &format!("{page_url} -> {target_url} exact={exact_found} dofollow={dofollow}"));
+    Ok(serde_json::json!({
+        "pageStatus": status,
+        "pageReachable": status < 400,
+        "exactLinkFound": exact_found,
+        "domainLinkFound": domain_found,
+        "linkRels": rels,
+        "dofollow": dofollow,
+        "sponsoredLabel": sponsored,
+        "verdict": if !exact_found && !domain_found { "FAIL — target link not found on page" } else if dofollow { "PASS — live dofollow link found" } else { "CHECK — link found but rel restricts it" }
+    }))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -494,7 +604,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing])
+        .invoke_handler(tauri::generate_handler![get_dashboard, send_chat, list_notes, save_provider_key, run_task, get_run, fork_run, export_run, ask_knowledge, mirror_propose, mirror_list, mirror_apply, create_skill, list_skills, run_skill, inject_schema, hook_matrix, schedule_task, list_schedules, night_briefing, thread_dna, margin_calc, verify_placement])
         .run(tauri::generate_context!())
         .expect("error while running AMDEX");
 }
