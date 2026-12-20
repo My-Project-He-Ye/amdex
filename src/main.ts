@@ -24851,12 +24851,12 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     const on = (ev.target as HTMLInputElement).checked;
     localStorage.setItem("amdex-perf", on ? "on" : "off");
     document.documentElement.classList.toggle("amdex-perf", on);
-    snapshot.notice = on ? "Performance Mode ON — app ab fast chalega." : "Performance Mode OFF.";
+    if (snapshot) snapshot.notice = on ? "Performance Mode ON — app ab fast chalega." : "Performance Mode OFF.";
     rerenderPreservingScroll();
   });
   document.querySelector("#modal-amdex-zoom-reset")?.addEventListener("click", () => {
     applyAmdexZoom(1);
-    snapshot.notice = "Zoom reset to 100%.";
+    if (snapshot) snapshot.notice = "Zoom reset to 100%.";
     rerenderPreservingScroll();
   });
   void (async () => {
