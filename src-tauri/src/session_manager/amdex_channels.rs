@@ -12,6 +12,8 @@ pub struct TelegramStatus {
   pub connected: bool,
   pub bot_username: String,
   pub last_error: String,
+}
+
 fn tg_client(proxy_url: &str) -> Result<reqwest::Client, String> {
   let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(40));
   let clean = proxy_url.trim();
