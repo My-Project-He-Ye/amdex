@@ -3672,7 +3672,30 @@ pub fn run() {
           if enabled {
             mgr.start_telegram_loop(handle.clone());
           }
-          mgr.vpn_resume(handle);
+          mgr.vpn_resume(handle.clone());
+          // AMDEX: prewarm every authenticated account at startup so switching
+          // (e.g. WhatsApp 1 <-> 2) is instant instead of reloading.
+          {
+            let mgr_pw = Arc::clone(&mgr);
+            let handle_pw = handle.clone();
+            tauri::async_runtime::spawn(async move {
+              tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+              let targets: Vec<(String, String)> = {
+                let locked = mgr_pw.inner.lock().await;
+                locked
+                  .store
+                  .accounts
+                  .iter()
+                  .filter(|a| a.auth_state == crate::storage::AuthState::Authenticated)
+                  .map(|a| (a.provider_id.as_str().to_string(), a.uuid.clone()))
+                  .collect()
+              };
+              for (pid, uuid) in targets {
+                let _ = mgr_pw.prewarm_account(&handle_pw, &pid, &uuid).await;
+                tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+              }
+            });
+          }
         });
       }
 

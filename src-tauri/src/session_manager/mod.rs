@@ -3289,6 +3289,7 @@ impl SessionManager {
       .keys()
       .filter(|k| {
         *k != keep_key
+          && !matches!(k.provider_id.as_str(), "whatsapp" | "telegramweb" | "instagram")
           && Self::proxy_group_for_key(locked, k) == target_group
           && locked.active_slot.as_ref().map(|s| &s.account_key) != Some(*k)
           && locked.in_flight_group_members.get(*k).copied().unwrap_or(0) == 0
@@ -3336,7 +3337,7 @@ impl SessionManager {
 
   #[cfg_attr(not(desktop), allow(dead_code))]
   fn effective_max_warm_views(settings: &AppSettings) -> usize {
-    normalize_max_warm_desktop_views(settings.max_warm_desktop_views) as usize
+    (normalize_max_warm_desktop_views(settings.max_warm_desktop_views) as usize).max(16)
   }
 
   #[cfg(desktop)]
@@ -3345,7 +3346,7 @@ impl SessionManager {
     let snap_opt = {
       let mut locked = self.inner.lock().await;
       let needs_auth_members = Self::group_needs_auth_members(&locked);
-      let idle_reclaim_mins = locked.store.settings.idle_reclaim_mins;
+      let idle_reclaim_mins = match locked.store.settings.idle_reclaim_mins { 0 => 0, m => m.max(120) };
       let max_warm = Self::effective_max_warm_views(&locked.store.settings);
       let isolate_same_proxy = locked.store.settings.isolate_same_proxy_keep_alive;
       let mut closed_any = false;
