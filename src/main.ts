@@ -8829,7 +8829,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               <input id="sync-webdav-pass" class="modal-input" type="password" maxlength="256" placeholder="${tHtml("应用密码")}" value="${escapeHtml(modal.webdavPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
             </div>
             <div class="sync-inline-row">
-              <input id="sync-webdav-filename" class="modal-input" maxlength="128" placeholder="${tHtml("同步文件名（默认 maam-sync.maam）")}" value="${escapeHtml(modal.webdavFilenameDraft)}" autocomplete="off" spellcheck="false" ${busyAny ? "disabled" : ""} />
+              <input id="sync-webdav-filename" class="modal-input" maxlength="128" placeholder="Sync file name (default amdex-sync.amdex)" value="${escapeHtml(modal.webdavFilenameDraft)}" autocomplete="off" spellcheck="false" ${busyAny ? "disabled" : ""} />
               <button id="sync-webdav-test-btn" class="btn" type="button" ${busyAny ? "disabled" : ""}>${modal.webdavTestBusy ? t("测试中...") : t("测试连接")}</button>
             </div>
             ${modal.webdavHint ? `<div class="modal-hint">${escapeHtml(tBackend(modal.webdavHint))}</div>` : ""}
@@ -8894,7 +8894,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             })()
           : `
           <div class="sync-section">
-            <div class="sync-section-title">${tHtml("导出加密备份（.maam）")}</div>
+            <div class="sync-section-title">Export encrypted backup (.amdex)</div>
             <div class="modal-hint">${tHtml("AES-256-GCM 端到端加密包含所有账号、时区、群聊与 Cookie 登录态（代理配置按上方开关决定）。")}</div>
             <div class="sync-inline-row">
               <input id="sync-file-export-pass" class="modal-input" type="password" maxlength="128" placeholder="${tHtml("设置加密口令（至少 4 位）")}" value="${escapeHtml(modal.fileExportPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
@@ -8906,7 +8906,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               <div class="modal-hint">${tHtml("已加密 {0} 个账号（{1} 个含 Cookie）。{2}", exportRes.accountCount, exportRes.cookieAccountCount, exportRes.savedPath ? `<br/>${tHtml("已保存：")}<code>${escapeHtml(exportRes.savedPath)}</code>` : "")}</div>
               <div class="sync-ops-row">
                 ${exportRes.downloadId != null ? `<button id="sync-file-reveal-btn" class="mini-btn" type="button">${tHtml("打开文件位置")}</button>` : ""}
-                ${!exportRes.savedPath ? `<button id="sync-file-download-btn" class="mini-btn" type="button">${tHtml("保存 .maam 文件")}</button>` : ""}
+                ${!exportRes.savedPath ? `<button id="sync-file-download-btn" class="mini-btn" type="button">Save .amdex file</button>` : ""}
                 <button id="sync-file-copy-btn" class="mini-btn" type="button">${tHtml("复制密文")}</button>
               </div>
             `
@@ -8915,7 +8915,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           </div>
           <div class="sync-section">
             <div class="sync-section-title">${tHtml("导入并解密备份")}</div>
-            <input id="sync-file-picker" class="sync-file-input" type="file" accept=".maam,.json,application/json,text/plain" ${busyAny ? "disabled" : ""} />
+            <input id="sync-file-picker" class="sync-file-input" type="file" accept=".amdex,.maam,.json,application/json,text/plain" ${busyAny ? "disabled" : ""} />
             ${modal.fileImportFileName ? `<div class="modal-hint">${tHtml("已读取文件：{0}", escapeHtml(modal.fileImportFileName))}${modal.fileImportJsonDraft.length > 262144 ? ` (${(modal.fileImportJsonDraft.length / (1024 * 1024)).toFixed(1)} MB)` : ""}</div>` : ""}
             <textarea id="sync-file-import-json" class="modal-textarea compact-cookie-textarea" rows="3" placeholder="${modal.fileImportFileName && modal.fileImportJsonDraft.length > 262144 ? tHtml("已从文件载入大体积备份，直接输入口令点击「解密并导入」即可") : tHtml("或直接在此粘贴 .maam 加密备份全文")}" spellcheck="false" ${busyAny ? "disabled" : ""}>${modal.fileImportFileName && modal.fileImportJsonDraft.length > 262144 ? "" : escapeHtml(modal.fileImportJsonDraft)}</textarea>
             <div class="sync-inline-row">
@@ -9052,6 +9052,22 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           </div>
         </div>
 
+        <label class="setting-row" for="modal-amdex-nightshift">
+          <span class="setting-label">🌙 Night Shift (roz raat ko AI khud briefing banaye)</span>
+          <input id="modal-amdex-nightshift" type="checkbox" ${localStorage.getItem("amdex-nightshift") === "on" ? "checked" : ""} />
+        </label>
+        <label class="setting-row" for="modal-amdex-nightshift-hour">
+          <span class="setting-label">Night Shift time (hour, 0-23)</span>
+          <input id="modal-amdex-nightshift-hour" class="modal-input setting-select" type="number" min="0" max="23" value="${escapeHtml(localStorage.getItem("amdex-nightshift-hour") ?? "2")}" />
+        </label>
+        <div class="setting-row">
+          <span class="setting-label">Saaray accounts refresh karein</span>
+          <button id="modal-amdex-refresh-all" type="button" class="btn">↻ Refresh all accounts</button>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Notebook export</span>
+          <button id="modal-amdex-export-notes" type="button" class="btn">📓 Export all notes (.md)</button>
+        </div>
         <label class="setting-row" for="modal-amdex-perf">
           <span class="setting-label">⚡ Performance Mode (slow laptop ke liye — blur/animation off, app fast)</span>
           <input id="modal-amdex-perf" type="checkbox" ${localStorage.getItem("amdex-perf") === "on" ? "checked" : ""} />
@@ -16107,6 +16123,8 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
         <button id="group-clip-btn" class="wx-hdr-btn" type="button" title="Clipboard Ask: send copied text to all AIs">Clipboard</button>
         <button id="group-briefing-btn" class="wx-hdr-btn" type="button" title="Daily Briefing: summarize this group into a Notebook note">Briefing</button>
           <button id="group-surprise-btn" class="wx-hdr-btn" type="button" title="Dil khush surprise">🎲 Surprise</button>
+          <button id="group-retry-btn" class="wx-hdr-btn" type="button" title="Retry failed replies">↻ Retry failed</button>
+          <button id="group-schedule-btn" class="wx-hdr-btn" type="button" title="Schedule this message">⏰ Schedule</button>
       </div>
     </div>
   `;
@@ -19291,6 +19309,37 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       amdexSound("fanfare");
     } catch (e) { wowNotice(String(e)); }
     wowBusy = false;
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#group-retry-btn")?.addEventListener("click", async () => {
+    const gid = state.activeGroupId;
+    if (!gid || wowBusy) return;
+    const round = latestRound();
+    if (!round) { wowNotice("No round to retry yet."); return; }
+    const failed = round.replies.filter((r: any) => ["error", "blocked", "failed"].includes(String(r.status || "").toLowerCase()));
+    if (!failed.length) { wowNotice("No failed replies in the last round. 🎉"); return; }
+    const targets = failed.map((r: any) => r.sender?.uuid ?? r.senderUuid ?? r.accountUuid).filter(Boolean);
+    wowBusy = true;
+    try {
+      await sendWow(gid, (round as any).question?.content ?? (round as any).question ?? "Please answer again.", targets.length ? targets : null);
+      wowNotice(`Retrying ${failed.length} failed repl${failed.length === 1 ? "y" : "ies"}…`);
+    } catch (e) { wowNotice(String(e)); }
+    wowBusy = false;
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#group-schedule-btn")?.addEventListener("click", async () => {
+    const gid = state.activeGroupId;
+    if (!gid) return;
+    const text = (groupDrafts[gid] ?? "").trim();
+    if (!text) { wowNotice("Pehle message likhein, phir Schedule dabayein."); return; }
+    const when = window.prompt("Kitni dair baad bhejun? (minutes likhein, e.g. 30)", "30");
+    if (!when) return;
+    const mins = Math.max(1, Math.min(1440, parseInt(when, 10) || 30));
+    const queue = JSON.parse(localStorage.getItem("amdex-schedule") ?? "[]");
+    queue.push({ gid, text, at: Date.now() + mins * 60000 });
+    localStorage.setItem("amdex-schedule", JSON.stringify(queue));
+    groupDrafts[gid] = "";
+    wowNotice(`⏰ Scheduled! Message ${mins} minute baad khud bhej diya jayega.`);
     rerenderPreservingScroll();
   });
   document.querySelector("#group-report-btn")?.addEventListener("click", async () => {
@@ -24895,6 +24944,39 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     }
   });
 
+  document.querySelector<HTMLInputElement>("#modal-amdex-nightshift")?.addEventListener("change", (ev) => {
+    const on = (ev.target as HTMLInputElement).checked;
+    localStorage.setItem("amdex-nightshift", on ? "on" : "off");
+    if (snapshot) snapshot.notice = on ? "🌙 Night Shift ON — roz raat briefing Notebook mein milegi." : "Night Shift OFF.";
+    rerenderPreservingScroll();
+  });
+  document.querySelector<HTMLInputElement>("#modal-amdex-nightshift-hour")?.addEventListener("change", (ev) => {
+    localStorage.setItem("amdex-nightshift-hour", (ev.target as HTMLInputElement).value || "2");
+  });
+  document.querySelector("#modal-amdex-refresh-all")?.addEventListener("click", async () => {
+    const accs: any[] = (snapshot as any)?.accounts ?? [];
+    for (const a of accs) {
+      try { await invoke("prewarm_account", { providerId: a.providerId, uuid: a.uuid }); } catch { /* ignore */ }
+    }
+    if (snapshot) snapshot.notice = `↻ ${accs.length} accounts refresh kar diye — sab garam (ready) hain.`;
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#modal-amdex-export-notes")?.addEventListener("click", async () => {
+    const notes: any[] = (snapshot as any)?.notes ?? [];
+    if (!notes.length) { if (snapshot) snapshot.notice = "Notebook khaali hai."; rerenderPreservingScroll(); return; }
+    const md = notes.map((n: any) => `# ${n.title || "Untitled"}\n\n${n.content || ""}`).join("\n\n---\n\n");
+    try {
+      await invoke("export_chat_markdown", { filename: "amdex-notebook.md", content: md });
+      if (snapshot) snapshot.notice = "📓 Notebook export ho gaya (Downloads).";
+    } catch {
+      const blob = new Blob([md], { type: "text/markdown" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "amdex-notebook.md";
+      a.click();
+    }
+    rerenderPreservingScroll();
+  });
   document.querySelector<HTMLInputElement>("#modal-amdex-perf")?.addEventListener("change", (ev) => {
     const on = (ev.target as HTMLInputElement).checked;
     localStorage.setItem("amdex-perf", on ? "on" : "off");
@@ -29964,6 +30046,36 @@ async function refreshVpnChip(): Promise<void> {
   } catch { /* chip stays */ }
 }
 function initAmdexZoomAndVpnChip(): void {
+  // Heavy engines: scheduled messages + Night Shift
+  setInterval(async () => {
+    try {
+      const queue = JSON.parse(localStorage.getItem("amdex-schedule") ?? "[]");
+      const due = queue.filter((q: any) => q.at <= Date.now());
+      if (due.length) {
+        localStorage.setItem("amdex-schedule", JSON.stringify(queue.filter((q: any) => q.at > Date.now())));
+        for (const q of due) {
+          try { await invoke("send_group_message", { groupId: q.gid, content: q.text, targetMembers: null, autoChannels: null, attachments: [], replyToId: null, templateId: null }); } catch { /* ignore */ }
+        }
+        if (snapshot) { snapshot.notice = "⏰ Scheduled message bhej diya gaya!"; rerenderPreservingScroll(); }
+        amdexSound("ding");
+      }
+      // Night Shift: once per day at chosen hour (default 2am), or on next start if missed
+      if (localStorage.getItem("amdex-nightshift") === "on") {
+        const hour = parseInt(localStorage.getItem("amdex-nightshift-hour") ?? "2", 10);
+        const today = new Date().toDateString();
+        const now = new Date();
+        if (localStorage.getItem("amdex-nightshift-last") !== today && now.getHours() >= hour) {
+          const groups: any[] = (snapshot as any)?.groupChats ?? [];
+          const g = groups[0];
+          if (g) {
+            localStorage.setItem("amdex-nightshift-last", today);
+            await invoke("send_group_message", { groupId: g.id, content: "🌙 NIGHT SHIFT: Aaj ke kaam ka khulasa aur kal ka plan banao. Jo kuch is group mein hua us ki buniyad par: 1) Aaj kya hua 2) Kal ke 3 sab se ahem kaam 3) Ek dil khush kar dene wali line. Roman Urdu mein.", targetMembers: null, autoChannels: null, attachments: [], replyToId: null, templateId: null }).catch(() => {});
+            if (snapshot) { snapshot.notice = "🌙 Night Shift chala diya — subah briefing Notebook mein milegi."; rerenderPreservingScroll(); }
+          }
+        }
+      }
+    } catch { /* ignore */ }
+  }, 60000);
   // Dil Khush: celebrate fresh logins
   const prevAuth = new Map<string, string>();
   setInterval(() => {

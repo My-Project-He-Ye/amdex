@@ -5,9 +5,7 @@
   "description": "__MSG_extDesc__",
   "version": "0.2.8",
   "permissions": [
-    "cookies",
     "debugger",
-    "declarativeNetRequest",
     "webNavigation",
     "sidePanel",
     "tabs",
@@ -17,8 +15,16 @@
     "alarms"
   ],
   "host_permissions": [
-    "http://*/*",
-    "https://*/*"
+    "https://chatgpt.com/*",
+    "https://claude.ai/*",
+    "https://gemini.google.com/*",
+    "https://chat.deepseek.com/*",
+    "https://www.kimi.com/*",
+    "https://www.perplexity.ai/*",
+    "https://muse.ai/*",
+    "https://web.whatsapp.com/*",
+    "https://web.telegram.org/*",
+    "https://www.instagram.com/*"
   ],
   "icons": {
     "32": "icons/32.png",

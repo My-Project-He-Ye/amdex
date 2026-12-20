@@ -45,7 +45,7 @@ fn default_silent_sync_interval_mins() -> u16 {
 }
 
 fn default_webdav_filename() -> String {
-  "maam-sync.maam".to_string()
+  "amdex-sync.amdex".to_string()
 }
 
 fn default_auto_push_interval_mins() -> u16 {
