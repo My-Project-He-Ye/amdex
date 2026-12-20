@@ -15794,3 +15794,54 @@ button:active, .btn:active { transform: scale(.96); }
 /* Perf mode: calm everything */
 html.amdex-perf body::before { animation: none; }
 html.amdex-perf .modal-card, html.amdex-perf [data-switch-uuid], html.amdex-perf .group-msg { animation: none !important; }
+
+/* ============ AMDEX 1.9.8 — Soft 3D Premium + readable buttons ============ */
+/* Buttons: theme-aware, always readable (fixes white-on-white in dark theme) */
+.btn, .mini-btn, .wx-hdr-btn {
+  background: linear-gradient(180deg, var(--surface-2, #ffffff), var(--surface, #f4f6fb));
+  color: var(--text-main, #17203a) !important;
+  border: 1px solid var(--border-strong, rgba(90,100,160,.35));
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(30,35,80,.14), inset 0 1px 0 rgba(255,255,255,.55);
+  transition: transform .16s cubic-bezier(.34,1.56,.64,1), box-shadow .16s ease, background .16s ease;
+}
+.btn:hover, .mini-btn:hover, .wx-hdr-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(30,35,80,.20), inset 0 1px 0 rgba(255,255,255,.6);
+}
+.btn:active, .mini-btn:active, .wx-hdr-btn:active { transform: translateY(0) scale(.98); }
+.btn.primary, .mini-btn.primary {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6 55%, #ec4899) !important;
+  color: #ffffff !important;
+  border-color: transparent;
+  box-shadow: 0 6px 18px rgba(139,92,246,.38), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.btn.danger { background: linear-gradient(135deg, #f43f5e, #e11d48) !important; color: #fff !important; border-color: transparent; }
+/* Soft 3D cards & surfaces */
+.modal-card, .settings-modal-card {
+  border-radius: 22px !important;
+  box-shadow: 0 24px 60px rgba(20,24,60,.35), 0 4px 14px rgba(20,24,60,.18), inset 0 1px 0 rgba(255,255,255,.25) !important;
+}
+[data-switch-uuid], .group-msg, .note-card, .settings-section {
+  box-shadow: 0 3px 10px rgba(30,35,80,.10), inset 0 1px 0 rgba(255,255,255,.35);
+  transition: transform .18s cubic-bezier(.34,1.56,.64,1), box-shadow .18s ease;
+}
+[data-switch-uuid]:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(30,35,80,.16), inset 0 1px 0 rgba(255,255,255,.4); }
+.group-msg { border-radius: 16px !important; animation: amdex-rise .35s cubic-bezier(.34,1.4,.64,1) both; }
+@keyframes amdex-rise { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
+.wx-composer, .group-composer { box-shadow: 0 -6px 24px rgba(30,35,80,.10), inset 0 1px 0 rgba(255,255,255,.4); border-radius: 18px; }
+input.modal-input, textarea.modal-input, select.modal-input {
+  border-radius: 12px !important;
+  box-shadow: inset 0 2px 5px rgba(30,35,80,.08);
+}
+.settings-nav-item { border-radius: 12px !important; transition: all .16s cubic-bezier(.34,1.56,.64,1); }
+.settings-nav-item.active { box-shadow: 0 4px 14px rgba(139,92,246,.30); }
+.settings-section-title { letter-spacing: .2px; }
+/* Wave feature buttons get a gentle glow */
+#group-xexam-btn, #group-verify-btn, #group-board-btn, #group-notes-btn, #group-auto-btn {
+  border-color: rgba(139,92,246,.45) !important;
+  box-shadow: 0 3px 10px rgba(139,92,246,.18), inset 0 1px 0 rgba(255,255,255,.5);
+}
+/* Perf mode: calm the 3D motion too */
+html.amdex-perf .btn, html.amdex-perf .mini-btn, html.amdex-perf .wx-hdr-btn,
+html.amdex-perf [data-switch-uuid], html.amdex-perf .group-msg { transition: none !important; animation: none !important; }

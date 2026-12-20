@@ -9068,6 +9068,14 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">Notebook export</span>
           <button id="modal-amdex-export-notes" type="button" class="btn">📓 Export all notes (.md)</button>
         </div>
+        <label class="setting-row" for="modal-amdex-sentinel">
+          <span class="setting-label">👻 Clipboard Sentinel (copy par khud poochhe)</span>
+          <input id="modal-amdex-sentinel" type="checkbox" ${localStorage.getItem("amdex-sentinel") === "on" ? "checked" : ""} />
+        </label>
+        <label class="setting-row" for="modal-amdex-governor">
+          <span class="setting-label">🌗 Focus Governor (raat ko short jawab)</span>
+          <input id="modal-amdex-governor" type="checkbox" ${localStorage.getItem("amdex-governor") === "on" ? "checked" : ""} />
+        </label>
         <label class="setting-row" for="modal-amdex-perf">
           <span class="setting-label">⚡ Performance Mode (slow laptop ke liye — blur/animation off, app fast)</span>
           <input id="modal-amdex-perf" type="checkbox" ${localStorage.getItem("amdex-perf") === "on" ? "checked" : ""} />
@@ -9229,11 +9237,11 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <button id="modal-loc-warp" type="button" class="btn">⚡ WARP app route</button>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-          <button id="modal-vpn-warp" type="button" class="btn primary">⚡ AMDEX VPN — WARP (fastest, 1-click)</button>
+          <button id="modal-vpn-warp" type="button" class="btn primary">⚡ WARP — Recommended (1-click, no account)</button>
           <button id="modal-vpn-proton" type="button" class="btn">🇺🇸 Proton Free country VPN</button>
         </div>
         <div id="modal-vpn-wg-box" style="display:none;margin-top:8px">
-          <div class="modal-hint">1) Free account: protonvpn.com (opens in browser) → 2) Downloads → WireGuard → pick USA/Netherlands/Japan → Create → 3) copy the config text and paste below → Connect. Your config stays only on this PC.</div>
+          <div class="modal-hint"><b>Proton se asli country IP (3 steps):</b><br/>Step 1 — Neeche wala button dabayein, Proton ki site browser mein khulegi. Free account banayein / login karein.<br/>Step 2 — Proton site par: <b>Downloads → WireGuard</b> → country chunein (USA/Netherlands/Japan) → <b>Create</b> → config download/copy karein.<br/>Step 3 — Wo config text yahan paste karke <b>Connect</b> dabayein. Config sirf is PC par rehti hai.<br/><button id="modal-vpn-proton-open" type="button" class="btn" style="margin-top:6px">🌐 Step 1: Proton site kholein</button></div>
           <textarea id="modal-vpn-wg-config" class="modal-input" rows="6" style="width:100%" placeholder="[Interface]&#10;PrivateKey = ...&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = ...">${escapeHtml(state.settings.vpnWgConfig ?? "")}</textarea>
           <button id="modal-vpn-wg-connect" type="button" class="btn primary" style="margin-top:6px">Connect WireGuard VPN</button>
         </div>
@@ -16125,6 +16133,11 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
           <button id="group-surprise-btn" class="wx-hdr-btn" type="button" title="Dil khush surprise">🎲 Surprise</button>
           <button id="group-retry-btn" class="wx-hdr-btn" type="button" title="Retry failed replies">↻ Retry failed</button>
           <button id="group-schedule-btn" class="wx-hdr-btn" type="button" title="Schedule this message">⏰ Schedule</button>
+          <button id="group-xexam-btn" class="wx-hdr-btn" type="button" title="Cross-examination: AIs critique each other, judge decides">⚖️ Cross-Exam</button>
+          <button id="group-verify-btn" class="wx-hdr-btn" type="button" title="Fact-check the last answers with sources">🔎 Verify</button>
+          <button id="group-board-btn" class="wx-hdr-btn" type="button" title="Board of Directors: each AI plays a role">🎩 Board</button>
+          <button id="group-notes-btn" class="wx-hdr-btn" type="button" title="Ask using your Notebook as context">🧠 Ask Notes</button>
+          <button id="group-auto-btn" class="wx-hdr-btn" type="button" title="Smart route: simple question to fast AI, hard to all">🤖 Auto</button>
       </div>
     </div>
   `;
@@ -19204,7 +19217,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           `Answer ${i + 1} by ${resolveGroupMessageSenderName(state, m)}:\n${m.content.trim().slice(0, 1500)}`
       )
       .join("\n\n---\n\n");
-    const prompt = `CONSENSUS VOTE — The group answered this question:\n"${question}"\n\n${body}\n\nVote for the single best answer. Reply in exactly this format:\nVOTE: Answer <number>\nWHY: <one short sentence>\nAlso name one thing the winning answer missed, if any.`;
+    const prompt = `CONSENSUS VOTE — The group answered this question:\n"${question}"\n\n${body}\n\nVote for the single best answer. Reply in exactly this format:\nVOTE: Answer <number>\nWHY: <one short sentence>\nAlso name one thing the winning answer missed, if any. If two answers tie in your judgement, act as ARBITRATOR: cross-examine both, expose the weaker assumption, and still pick one winner with a decisive reason — never leave a tie.`;
     groupSending = true;
     render();
     try {
@@ -19340,6 +19353,120 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     localStorage.setItem("amdex-schedule", JSON.stringify(queue));
     groupDrafts[gid] = "";
     wowNotice(`⏰ Scheduled! Message ${mins} minute baad khud bhej diya jayega.`);
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#group-xexam-btn")?.addEventListener("click", async () => {
+    const round = latestRound();
+    if (!round || round.replies.length < 2 || wowBusy) { wowNotice("Cross-Exam needs at least 2 finished answers first."); return; }
+    wowBusy = true;
+    try {
+      const body = round.replies.map((m: any, i: number) => `Answer ${i + 1} by ${resolveGroupMessageSenderName(state, m)}:\n${m.content.trim().slice(0, 1200)}`).join("\n\n---\n\n");
+      wowNotice("⚖️ Cross-examination shuru — har AI dusre ke jawab ki kamzori dhoondhega…");
+      const beforeId = round.lastId;
+      await sendWow(round.gid, `CROSS-EXAMINATION — Question: "${round.question}"\n\n${body}\n\nYour task: critique the OTHER answers (not your own). For each other answer: name its weakest assumption or factual risk in 1-2 lines, then say what would make it correct. Be forensic and fair. End with: STRONGEST: Answer <number>`, null);
+      const critiques = await waitForNewReplies(round.gid, beforeId, 1, 240000);
+      if (critiques.length) {
+        const cbody = critiques.map((m: any) => `${resolveGroupMessageSenderName(state, m)}: ${m.content.trim().slice(0, 900)}`).join("\n\n---\n\n");
+        const judge = (round.group.members ?? [])[0];
+        wowNotice("⚖️ Judge faisla de raha hai…");
+        const before2 = critiques[critiques.length - 1].id;
+        await sendWow(round.gid, `JUDGE VERDICT — Question: "${round.question}"\n\nOriginal answers:\n${body}\n\nCross-examination:\n${cbody}\n\nAs the neutral judge: give the final correct answer in your own words, state which original answer was closest to truth and why, and list any claim that remains unverified.`, judge ? [judge] : null);
+        const verdict = await waitForNewReplies(round.gid, before2, 1, 240000);
+        if (verdict.length) {
+          await callCommand("upsert_note", { id: null, title: `⚖️ Cross-Exam Verdict — ${round.group.name}`, content: `Question: ${round.question}\n\n${verdict[0].content}`, tags: ["AMDEX Cross-Exam"], pinned: true, sourceLabel: "AMDEX Cross-Exam" });
+          wowNotice("⚖️ Verdict tayyar — Notebook mein save kar diya.");
+          amdexSound("ding");
+        }
+      }
+    } catch (e) { wowNotice(String(e)); }
+    wowBusy = false;
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#group-verify-btn")?.addEventListener("click", async () => {
+    const round = latestRound();
+    if (!round || !round.replies.length || wowBusy) { wowNotice("Verify needs a finished answer first."); return; }
+    wowBusy = true;
+    try {
+      const body = round.replies.map((m: any, i: number) => `Answer ${i + 1} by ${resolveGroupMessageSenderName(state, m)}:\n${m.content.trim().slice(0, 1500)}`).join("\n\n---\n\n");
+      const members: any[] = round.group.members ?? [];
+      const verifier = members.find((m: any) => String(m.providerId).includes("perplexity")) ?? members[0];
+      wowNotice("🔎 Fact-check chal raha hai — har daawa check hoga…");
+      const beforeId = round.lastId;
+      await sendWow(round.gid, `VERITAS FACT-CHECK — Question: "${round.question}"\n\n${body}\n\nExtract every factual claim from these answers. For each claim reply exactly:\nCLAIM: <claim>\nSTATUS: TRUE / FALSE / UNVERIFIED\nSOURCE: <URL or source name, or "none">\nBe strict: if you cannot confirm from a real source, mark UNVERIFIED. End with a one-line trust score per answer (0-100).`, verifier ? [verifier] : null);
+      const out = await waitForNewReplies(round.gid, beforeId, 1, 240000);
+      if (out.length) {
+        await callCommand("upsert_note", { id: null, title: `🔎 Fact-Check — ${round.group.name}`, content: `Question: ${round.question}\n\n${out[0].content}`, tags: ["AMDEX Verify"], pinned: true, sourceLabel: "AMDEX Verify" });
+        wowNotice("🔎 Fact-check tayyar — Notebook mein save kar diya.");
+        amdexSound("ding");
+      }
+    } catch (e) { wowNotice(String(e)); }
+    wowBusy = false;
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#group-board-btn")?.addEventListener("click", async () => {
+    const gid = state.activeGroupId;
+    if (!gid || wowBusy) return;
+    const g = state.groupChats.find((x) => x.id === gid);
+    if (!g) return;
+    const question = (groupDrafts[gid] ?? "").trim() || latestRound()?.question || "";
+    if (!question) { wowNotice("Pehle sawaal likhein (ya ek round ho jaye), phir Board dabayein."); return; }
+    const roles = ["CREATIVE (bold new ideas)", "SKEPTIC (find risks and flaws)", "REALIST (practical steps and costs)", "TEACHER (explain simply)", "DEVIL'S ADVOCATE (argue the opposite)", "ANALYST (numbers and evidence)"];
+    const cast = (g.members ?? []).map((m: any, i: number) => `${resolveMemberMeta(state, m).alias} = ${roles[i % roles.length]}`).join("; ");
+    wowBusy = true;
+    try {
+      wowNotice("🎩 Board baith gaya — har AI apne kirdaar mein jawab dega…");
+      groupDrafts[gid] = "";
+      await sendWow(gid, `BOARD OF DIRECTORS — Roles: ${cast}.\n\nQuestion: ${question}\n\nAnswer ONLY from your assigned role's viewpoint. Start with your role name in brackets, e.g. [SKEPTIC]. Be sharp and specific to your role.`, null);
+    } catch (e) { wowNotice(String(e)); }
+    wowBusy = false;
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#group-notes-btn")?.addEventListener("click", async () => {
+    const gid = state.activeGroupId;
+    if (!gid || wowBusy) return;
+    const question = (groupDrafts[gid] ?? "").trim() || latestRound()?.question || "";
+    if (!question) { wowNotice("Pehle sawaal likhein, phir Ask Notes dabayein."); return; }
+    const notes: any[] = (snapshot as any)?.notes ?? [];
+    if (!notes.length) { wowNotice("Notebook khaali hai — pehle kuch notes save karein."); return; }
+    const words = question.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3);
+    const scored = notes.map((n: any) => {
+      const hay = `${n.title ?? ""} ${n.content ?? ""}`.toLowerCase();
+      const score = words.reduce((acc: number, w: string) => acc + (hay.includes(w) ? 1 : 0), 0);
+      return { n, score };
+    }).filter((x: any) => x.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 3);
+    if (!scored.length) { wowNotice("Notebook mein is sawaal se milta note nahi mila."); return; }
+    const ctx = scored.map((x: any) => `--- Note: ${x.n.title || "Untitled"} ---\n${String(x.n.content ?? "").slice(0, 1200)}`).join("\n\n");
+    wowBusy = true;
+    try {
+      wowNotice(`🧠 ${scored.length} note(s) se context le kar poochh raha hoon…`);
+      groupDrafts[gid] = "";
+      await sendWow(gid, `SECOND BRAIN — Answer using ONLY the notes below as your knowledge. Cite the note title for each fact you use. If the notes do not contain the answer, say so clearly.\n\n${ctx}\n\nQuestion: ${question}`, null);
+    } catch (e) { wowNotice(String(e)); }
+    wowBusy = false;
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#group-auto-btn")?.addEventListener("click", async () => {
+    const gid = state.activeGroupId;
+    if (!gid || wowBusy) return;
+    const g = state.groupChats.find((x) => x.id === gid);
+    if (!g) return;
+    const question = (groupDrafts[gid] ?? "").trim();
+    if (!question) { wowNotice("Pehle sawaal likhein, phir Auto dabayein."); return; }
+    const hard = question.length > 220 || /(compare|analy|plan|strategy|code|debug|research|explain in detail|step by step|kyun|kaise|tareeqa)/i.test(question);
+    const members: any[] = g.members ?? [];
+    const fast = members.find((m: any) => /deepseek|kimi/.test(String(m.providerId))) ?? members[0];
+    wowBusy = true;
+    try {
+      groupDrafts[gid] = "";
+      if (hard || !fast) {
+        wowNotice("🤖 Mushkil sawaal — sab AIs ko bhej diya.");
+        await sendWow(gid, question, null);
+      } else {
+        wowNotice(`🤖 Aasan sawaal — tez AI (${resolveMemberMeta(state, fast).alias}) ko bhej diya, baakiyon ki limit bachi.`);
+        await sendWow(gid, question, [fast]);
+      }
+    } catch (e) { wowNotice(String(e)); }
+    wowBusy = false;
     rerenderPreservingScroll();
   });
   document.querySelector("#group-report-btn")?.addEventListener("click", async () => {
@@ -20215,7 +20342,14 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           return `${t("[附件: {0}]", f.name)}\n\`\`\`${ext}\n${(f.textContent ?? "").trimEnd()}\n\`\`\``;
         })
         .join("\n\n");
-      const combinedContent = [raw, attachBlock].filter(Boolean).join("\n\n");
+      const governorPrefix = (() => {
+        if (localStorage.getItem("amdex-governor") !== "on") return "";
+        const h = new Date().getHours();
+        if (h >= 23 || h < 5) return "[Focus Governor: it is late night — reply short, in bullet points, only the essentials.]\n\n";
+        if (h >= 5 && h < 11) return "[Focus Governor: morning — give a clear, energetic, well-structured answer.]\n\n";
+        return "";
+      })();
+      const combinedContent = governorPrefix + [raw, attachBlock].filter(Boolean).join("\n\n");
       const uploadAttachments = await buildUploadAttachmentsWithPdfText(binFiles);
       const group = state.groupChats.find((g) => g.id === gid);
       const chosen = (groupTargets[gid] ?? []).filter((t) =>
@@ -24841,7 +24975,11 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   document.querySelector("#modal-vpn-proton")?.addEventListener("click", async () => {
     const box = document.querySelector<HTMLElement>("#modal-vpn-wg-box");
     if (box) box.style.display = box.style.display === "none" ? "block" : "none";
-    try { await invoke("open_external_url", { url: "https://account.protonvpn.com/signup" }); } catch { /* ignore */ }
+  });
+  document.querySelector("#modal-vpn-proton-open")?.addEventListener("click", async () => {
+    try { await invoke("open_external_url", { url: "https://account.protonvpn.com/downloads#wireguard" }); } catch { /* ignore */ }
+    if (snapshot) snapshot.notice = "🌐 Proton site khul gayi — wahan se WireGuard config bana kar yahan paste karein.";
+    rerenderPreservingScroll();
   });
   document.querySelector("#modal-vpn-wg-connect")?.addEventListener("click", async () => {
     const ta = document.querySelector<HTMLTextAreaElement>("#modal-vpn-wg-config");
@@ -24975,6 +25113,16 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       a.download = "amdex-notebook.md";
       a.click();
     }
+    rerenderPreservingScroll();
+  });
+  document.querySelector<HTMLInputElement>("#modal-amdex-sentinel")?.addEventListener("change", (ev) => {
+    localStorage.setItem("amdex-sentinel", (ev.target as HTMLInputElement).checked ? "on" : "off");
+    if (snapshot) snapshot.notice = "👻 Clipboard Sentinel " + ((ev.target as HTMLInputElement).checked ? "ON" : "OFF");
+    rerenderPreservingScroll();
+  });
+  document.querySelector<HTMLInputElement>("#modal-amdex-governor")?.addEventListener("change", (ev) => {
+    localStorage.setItem("amdex-governor", (ev.target as HTMLInputElement).checked ? "on" : "off");
+    if (snapshot) snapshot.notice = "🌗 Focus Governor " + ((ev.target as HTMLInputElement).checked ? "ON" : "OFF");
     rerenderPreservingScroll();
   });
   document.querySelector<HTMLInputElement>("#modal-amdex-perf")?.addEventListener("change", (ev) => {
@@ -30046,6 +30194,23 @@ async function refreshVpnChip(): Promise<void> {
   } catch { /* chip stays */ }
 }
 function initAmdexZoomAndVpnChip(): void {
+  // Clipboard Sentinel: notice fresh copies and offer AI help
+  let sentinelLast = "";
+  setInterval(async () => {
+    if (localStorage.getItem("amdex-sentinel") !== "on") return;
+    try {
+      const text = await navigator.clipboard.readText();
+      const clean = (text ?? "").trim();
+      if (clean.length < 25 || clean === sentinelLast) return;
+      sentinelLast = clean;
+      const looksUseful = /(error|exception|failed|warning|\?|http|www\.|function|class |def |select |price|rs\.?|\$)/i.test(clean);
+      if (looksUseful && snapshot) {
+        snapshot.notice = "👻 Clipboard par kuch mila — Group Chat mein 📋 Clipboard Ask dabayein, sab AIs jawab dein ge.";
+        rerenderPreservingScroll();
+        amdexSound("ding");
+      }
+    } catch { /* clipboard permission */ }
+  }, 4000);
   // Heavy engines: scheduled messages + Night Shift
   setInterval(async () => {
     try {

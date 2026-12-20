@@ -118,7 +118,9 @@ pub struct TelegramStatus {
 }
 
 fn tg_client(proxy_url: &str) -> Result<reqwest::Client, String> {
-  let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(40));
+  let mut builder = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(40))
+    .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
   let clean = proxy_url.trim();
   if !clean.is_empty() {
     let proxy = reqwest::Proxy::all(clean).map_err(|e| format!("Invalid proxy URL: {e}"))?;
@@ -195,6 +197,7 @@ impl SessionManager {
   }
 
   /// AMDEX Location & IP Changer: report the public IP + location (direct or via helper proxy).
+  /// Multi-source fallback so one blocked provider never breaks the check.
   pub async fn ip_info(self: &Arc<Self>, via_proxy: bool) -> Result<String, String> {
     let proxy = if via_proxy {
       let locked = self.inner.lock().await;
@@ -204,22 +207,68 @@ impl SessionManager {
       None
     };
     let client = tg_client(proxy.as_deref().unwrap_or(""))?;
-    let resp = client
-      .get("https://ipapi.co/json/")
-      .send()
-      .await
-      .map_err(|e| format!("IP check failed: {e}"))?;
-    if !resp.status().is_success() {
-      return Err(format!("IP check failed (HTTP {})", resp.status().as_u16()));
-    }
-    let v: serde_json::Value = resp.json().await.map_err(|e| format!("IP parse failed: {e}"))?;
-    let ip = v.get("ip").and_then(|x| x.as_str()).unwrap_or("?");
-    let country = v.get("country_name").and_then(|x| x.as_str()).unwrap_or("?");
-    let code = v.get("country_code").and_then(|x| x.as_str()).unwrap_or("");
-    let city = v.get("city").and_then(|x| x.as_str()).unwrap_or("?");
-    let org = v.get("org").and_then(|x| x.as_str()).unwrap_or("");
     let route = if via_proxy && proxy.is_some() { "via proxy" } else { "direct" };
-    Ok(format!("{ip} · {city}, {country} ({code}) · {org} · {route}"))
+    // 1) ipwho.is
+    if let Ok(resp) = client.get("https://ipwho.is/").send().await {
+      if resp.status().is_success() {
+        if let Ok(v) = resp.json::<serde_json::Value>().await {
+          let ip = v.get("ip").and_then(|x| x.as_str()).unwrap_or("");
+          if !ip.is_empty() {
+            let country = v.get("country").and_then(|x| x.as_str()).unwrap_or("?");
+            let code = v.get("country_code").and_then(|x| x.as_str()).unwrap_or("");
+            let city = v.get("city").and_then(|x| x.as_str()).unwrap_or("?");
+            let org = v.pointer("/connection/isp").and_then(|x| x.as_str()).unwrap_or("");
+            return Ok(format!("{ip} · {city}, {country} ({code}) · {org} · {route}"));
+          }
+        }
+      }
+    }
+    // 2) ipapi.co
+    if let Ok(resp) = client.get("https://ipapi.co/json/").send().await {
+      if resp.status().is_success() {
+        if let Ok(v) = resp.json::<serde_json::Value>().await {
+          let ip = v.get("ip").and_then(|x| x.as_str()).unwrap_or("");
+          if !ip.is_empty() {
+            let country = v.get("country_name").and_then(|x| x.as_str()).unwrap_or("?");
+            let code = v.get("country_code").and_then(|x| x.as_str()).unwrap_or("");
+            let city = v.get("city").and_then(|x| x.as_str()).unwrap_or("?");
+            let org = v.get("org").and_then(|x| x.as_str()).unwrap_or("");
+            return Ok(format!("{ip} · {city}, {country} ({code}) · {org} · {route}"));
+          }
+        }
+      }
+    }
+    // 3) ipify (IP only)
+    if let Ok(resp) = client.get("https://api.ipify.org?format=json").send().await {
+      if resp.status().is_success() {
+        if let Ok(v) = resp.json::<serde_json::Value>().await {
+          let ip = v.get("ip").and_then(|x| x.as_str()).unwrap_or("");
+          if !ip.is_empty() {
+            return Ok(format!("{ip} · location unknown · {route}"));
+          }
+        }
+      }
+    }
+    Err("IP check failed (all sources unreachable)".to_string())
+  }
+
+  /// Verify real traffic flows through the VPN proxy before routing any pane.
+  async fn vpn_verify_traffic(self: &Arc<Self>, tries: u32) -> Result<String, String> {
+    {
+      let mut locked = self.inner.lock().await;
+      locked.store.settings.helper_proxy_url = "socks5://127.0.0.1:9050".to_string();
+    }
+    let mut last = String::new();
+    for _ in 0..tries {
+      match self.ip_info(true).await {
+        Ok(ip) => return Ok(ip),
+        Err(e) => {
+          last = e;
+          tokio::time::sleep(std::time::Duration::from_millis(3000)).await;
+        }
+      }
+    }
+    Err(last)
   }
 
   pub async fn telegram_status(&self) -> TelegramStatus {
@@ -549,6 +598,70 @@ impl SessionManager {
         .unwrap_or_default();
       return Err(format!("Tor did not start in time. {tail}"));
     }
+    // The SOCKS port opens long before Tor circuits exist. Verify real traffic
+    // before routing any pane, otherwise pages die with tunnel errors.
+    let mut verified = self.vpn_verify_traffic(30).await;
+    if verified.is_err() && cc.len() == 2 {
+      // Strict country exits can be unreachable: retry with country as a preference.
+      let mut conf2 = format!(
+        "SocksPort 127.0.0.1:9050\nDataDirectory {}\nClientOnly 1\nAvoidDiskWrites 1\nLog notice file {}\nExitNodes {{{cc}}}\nStrictNodes 0\n",
+        data_dir.display(),
+        data_dir.join("tor.log").display()
+      );
+      if let Some(geoip) = tor.parent().map(|d| d.join("geoip")).filter(|f| f.exists()) {
+        conf2.push_str(&format!("GeoIPFile {}\n", geoip.display()));
+      }
+      if let Some(geoip6) = tor.parent().map(|d| d.join("geoip6")).filter(|f| f.exists()) {
+        conf2.push_str(&format!("GeoIPv6File {}\n", geoip6.display()));
+      }
+      let _ = std::fs::write(&torrc, conf2);
+      {
+        let mut guard = TOR_CHILD.lock().unwrap();
+        if let Some(mut child) = guard.take() {
+          let _ = child.kill();
+          let _ = child.wait();
+        }
+      }
+      let mut cmd2 = std::process::Command::new(&tor);
+      cmd2.arg("-f").arg(&torrc);
+      cmd2.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+      #[cfg(windows)]
+      {
+        use std::os::windows::process::CommandExt;
+        cmd2.creation_flags(0x08000000);
+      }
+      if let Ok(child) = cmd2.spawn() {
+        let mut guard = TOR_CHILD.lock().unwrap();
+        *guard = Some(child);
+      }
+      for _ in 0..60 {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        if std::net::TcpStream::connect("127.0.0.1:9050").is_ok() {
+          break;
+        }
+      }
+      verified = self.vpn_verify_traffic(30).await;
+    }
+    let ip = match verified {
+      Ok(ip) => ip,
+      Err(_) => {
+        // Never leave panes pointing at a dead tunnel.
+        {
+          let mut guard = TOR_CHILD.lock().unwrap();
+          if let Some(mut child) = guard.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+          }
+        }
+        {
+          let mut locked = self.inner.lock().await;
+          locked.store.settings.vpn_enabled = false;
+          let _ = locked.persist_metadata();
+        }
+        let _ = self.clear_vpn_routing(app).await;
+        return Err("Tor circuit nahi bana (network slow/blocked). ⚡ WARP try karein — wo 1-click aur tez hai.".to_string());
+      }
+    };
     // persist + route accounts through Tor
     {
       let mut locked = self.inner.lock().await;
@@ -558,7 +671,6 @@ impl SessionManager {
       let _ = locked.persist_metadata();
     }
     self.apply_vpn_routing(app).await?;
-    let ip = self.ip_info(true).await.unwrap_or_else(|_| "IP check pending".to_string());
     Ok(format!("AMDEX VPN connected ({}) · {ip}", if cc.is_empty() { "any country".to_string() } else { cc.to_uppercase() }))
   }
 
@@ -622,6 +734,9 @@ impl SessionManager {
         )
       };
       if enabled {
+        // Startup panes must not inherit a dead tunnel: go direct first,
+        // the connect calls below re-route only after traffic verifies.
+        let _ = mgr.clear_vpn_routing(&app).await;
         match engine.as_str() {
           "warp" => { let _ = mgr.vpn_connect_warp(&app).await; }
           "wg" => { let _ = mgr.vpn_connect_wg(&app, String::new()).await; }
@@ -633,8 +748,13 @@ impl SessionManager {
 
   /// Route only the providers the user picked for VPN through Tor.
   pub async fn apply_vpn_routing(self: &Arc<Self>, app: &AppHandle) -> Result<ManagerSnapshot, String> {
+    // Dead-tunnel guard: never point panes at a proxy that is not listening.
+    if std::net::TcpStream::connect("127.0.0.1:9050").is_err() {
+      return self.clear_vpn_routing(app).await;
+    }
     let snap = {
       let mut locked = self.inner.lock().await;
+      let tor_engine = locked.store.settings.vpn_engine == "tor";
       let picked: Vec<String> = locked
         .store
         .settings
@@ -648,7 +768,10 @@ impl SessionManager {
       let mut changed: Vec<AccountKey> = Vec::new();
       for acc in locked.store.accounts.iter_mut() {
         let pid = acc.provider_id.as_str().to_string();
-        if picked.iter().any(|p| p == &pid) {
+        // Tor exit IPs trigger WhatsApp/Telegram/Instagram verification and are
+        // slow for messaging: keep messaging direct on the Tor engine.
+        let messaging_on_tor = tor_engine && matches!(pid.as_str(), "whatsapp" | "telegramweb" | "instagram");
+        if !messaging_on_tor && picked.iter().any(|p| p == &pid) {
           if acc.proxy_url.as_deref() != Some("socks5://127.0.0.1:9050") {
             changed.push(AccountKey { provider_id: acc.provider_id.clone(), uuid: acc.uuid.clone() });
           }
@@ -790,6 +913,25 @@ impl SessionManager {
     let text = std::fs::read_to_string(&profile).map_err(|e| e.to_string())?;
     let wg = parse_wg_config(&text)?;
     self.start_singbox(app, wg).await?;
+    let ip = match self.vpn_verify_traffic(20).await {
+      Ok(ip) => ip,
+      Err(_) => {
+        {
+          let mut guard = SINGBOX_CHILD.lock().unwrap();
+          if let Some(mut child) = guard.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+          }
+        }
+        {
+          let mut locked = self.inner.lock().await;
+          locked.store.settings.vpn_enabled = false;
+          let _ = locked.persist_metadata();
+        }
+        let _ = self.clear_vpn_routing(app).await;
+        return Err("VPN server se traffic nahi guzra. Dobara try karein, ya Tor country button use karein.".to_string());
+      }
+    };
     {
       let mut locked = self.inner.lock().await;
       locked.store.settings.vpn_engine = "warp".to_string();
@@ -797,7 +939,6 @@ impl SessionManager {
       let _ = locked.persist_metadata();
     }
     self.apply_vpn_routing(app).await?;
-    let ip = self.ip_info(true).await.unwrap_or_else(|_| "IP check pending".to_string());
     Ok(format!("AMDEX VPN (WARP) connected · {ip}"))
   }
 
@@ -814,6 +955,25 @@ impl SessionManager {
     }
     let wg = parse_wg_config(&text)?;
     self.start_singbox(app, wg).await?;
+    let ip = match self.vpn_verify_traffic(20).await {
+      Ok(ip) => ip,
+      Err(_) => {
+        {
+          let mut guard = SINGBOX_CHILD.lock().unwrap();
+          if let Some(mut child) = guard.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+          }
+        }
+        {
+          let mut locked = self.inner.lock().await;
+          locked.store.settings.vpn_enabled = false;
+          let _ = locked.persist_metadata();
+        }
+        let _ = self.clear_vpn_routing(app).await;
+        return Err("WireGuard server se traffic nahi guzra. Config check karein (Proton se fresh config download karein) ya ⚡ WARP use karein.".to_string());
+      }
+    };
     {
       let mut locked = self.inner.lock().await;
       locked.store.settings.vpn_wg_config = text;
@@ -822,7 +982,6 @@ impl SessionManager {
       let _ = locked.persist_metadata();
     }
     self.apply_vpn_routing(app).await?;
-    let ip = self.ip_info(true).await.unwrap_or_else(|_| "IP check pending".to_string());
     Ok(format!("AMDEX VPN (WireGuard) connected · {ip}"))
   }
 
