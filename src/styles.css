@@ -15715,3 +15715,82 @@ html.amdex-perf .modal-card { box-shadow: 0 8px 24px rgba(0,0,0,.18) !important;
   padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
 }
 html.amdex-perf .amdex-greet { animation: none; }
+
+/* ============ Dil Khush UI — full-app beauty & animation (1.9.5) ============ */
+:root {
+  --amdex-grad: linear-gradient(120deg, #6366F1, #8B5CF6 35%, #EC4899 70%, #F59E0B 115%);
+  --amdex-spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+/* Living aurora backdrop (soft, premium) */
+body::before {
+  content: ""; position: fixed; inset: -20%; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(38% 30% at 18% 12%, rgba(99,102,241,.20), transparent 70%),
+    radial-gradient(34% 28% at 84% 18%, rgba(236,72,153,.16), transparent 70%),
+    radial-gradient(40% 32% at 55% 88%, rgba(245,158,11,.14), transparent 70%),
+    radial-gradient(30% 26% at 8% 82%, rgba(139,92,246,.16), transparent 70%);
+  animation: amdex-drift 26s ease-in-out infinite alternate;
+}
+@keyframes amdex-drift { from { transform: translate3d(-1.5%, -1%, 0) scale(1); } to { transform: translate3d(1.5%, 1.2%, 0) scale(1.05); } }
+:root[data-theme="dark"] body::before { opacity: .55; }
+/* Entrances */
+@keyframes amdex-rise { from { opacity: 0; transform: translateY(10px) scale(.99); } to { opacity: 1; transform: none; } }
+@keyframes amdex-pop { 0% { opacity: 0; transform: scale(.92) translateY(8px); } 100% { opacity: 1; transform: none; } }
+@keyframes amdex-msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.modal-card { animation: amdex-pop .32s var(--amdex-spring) both; }
+.wx-contact-row, .contact-row, [data-switch-uuid] { animation: amdex-rise .38s var(--amdex-spring) both; }
+[data-switch-uuid]:nth-child(2) { animation-delay: .03s; } [data-switch-uuid]:nth-child(3) { animation-delay: .06s; }
+[data-switch-uuid]:nth-child(4) { animation-delay: .09s; } [data-switch-uuid]:nth-child(5) { animation-delay: .12s; }
+[data-switch-uuid]:nth-child(6) { animation-delay: .15s; } [data-switch-uuid]:nth-child(7) { animation-delay: .18s; }
+[data-switch-uuid]:nth-child(8) { animation-delay: .21s; } [data-switch-uuid]:nth-child(9) { animation-delay: .24s; }
+[data-switch-uuid]:nth-child(10) { animation-delay: .27s; }
+.group-msg, .wx-msg { animation: amdex-msg-in .3s ease both; }
+/* Hover delight */
+[data-switch-uuid] { transition: transform .18s var(--amdex-spring), box-shadow .18s ease, background .18s ease; border-radius: 14px; }
+[data-switch-uuid]:hover { transform: translateX(3px) scale(1.01); box-shadow: 0 8px 22px rgba(124,58,237,.14); }
+button, .btn { transition: transform .14s var(--amdex-spring), box-shadow .18s ease, filter .18s ease; }
+button:hover, .btn:hover { transform: translateY(-1px); filter: brightness(1.04); }
+button:active, .btn:active { transform: scale(.96); }
+.btn.primary, button.primary { background: var(--amdex-grad) !important; background-size: 180% 180%; color: #fff !important; border: none !important; box-shadow: 0 8px 20px rgba(139,92,246,.30); }
+.btn.primary:hover, button.primary:hover { background-position: 90% 50%; box-shadow: 0 12px 26px rgba(236,72,153,.32); }
+/* Shine sweep on primary buttons */
+.btn.primary { position: relative; overflow: hidden; }
+.btn.primary::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.45) 50%, transparent 60%); transform: translateX(-120%); transition: transform .6s ease; }
+.btn.primary:hover::after { transform: translateX(120%); }
+/* Avatars: gradient ring + online pulse */
+.wx-avatar, .avatar, .contact-avatar { box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 0 0 4px rgba(139,92,246,.35); }
+@keyframes amdex-pulse { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.55); } 70% { box-shadow: 0 0 0 7px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
+.presence-online, .online-dot, .status-dot.online { animation: amdex-pulse 2s ease-out infinite; }
+/* Composer glow */
+.composer, .wx-composer, .group-composer { transition: box-shadow .25s ease, border-color .25s ease; }
+.composer:focus-within, .wx-composer:focus-within, .group-composer:focus-within {
+  box-shadow: 0 0 0 2px rgba(139,92,246,.45), 0 14px 34px rgba(139,92,246,.18) !important;
+  border-color: rgba(139,92,246,.5) !important;
+}
+/* Tabs: gradient active pill slide */
+.wx-tab.active, [data-desktop-tab].active, .glass-seg-btn.active {
+  background: var(--amdex-grad) !important; color: #fff !important;
+  box-shadow: 0 6px 16px rgba(139,92,246,.30);
+}
+/* Message bubbles: soft lift */
+.group-msg .msg-bubble, .wx-bubble { box-shadow: 0 4px 14px rgba(31,36,48,.06); border-radius: 16px; }
+.group-msg.user .msg-bubble { background: var(--amdex-grad) !important; color: #fff !important; }
+/* Typing dots bounce */
+@keyframes amdex-bounce { 0%, 80%, 100% { transform: translateY(0); opacity: .5; } 40% { transform: translateY(-4px); opacity: 1; } }
+.typing-dot, .group-msg-pending .dot { animation: amdex-bounce 1.2s ease-in-out infinite; }
+/* Gradient scrollbars */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #818CF8, #E879F9); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+/* Chips & badges pop */
+.amdex-chip, .badge, .wx-tool-chip { transition: transform .15s var(--amdex-spring); }
+.amdex-chip:hover, .wx-tool-chip:hover { transform: translateY(-1px) scale(1.04); }
+/* Provider section heads */
+.provider-head, .wx-provider-head { transition: background .2s ease; border-radius: 12px; }
+.provider-head:hover, .wx-provider-head:hover { background: rgba(139,92,246,.07); }
+/* Loading shimmer */
+@keyframes amdex-shimmer { from { background-position: -400px 0; } to { background-position: 400px 0; } }
+.amdex-shimmer { background: linear-gradient(90deg, rgba(139,92,246,.08) 25%, rgba(236,72,153,.14) 50%, rgba(139,92,246,.08) 75%); background-size: 800px 100%; animation: amdex-shimmer 1.4s linear infinite; }
+/* Perf mode: calm everything */
+html.amdex-perf body::before { animation: none; }
+html.amdex-perf .modal-card, html.amdex-perf [data-switch-uuid], html.amdex-perf .group-msg { animation: none !important; }
