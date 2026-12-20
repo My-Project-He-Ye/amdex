@@ -3750,16 +3750,18 @@ impl SessionManager {
     };
     let client = crate::protocol_client::build_protocol_http_client(relay_proxy_cfg.as_ref(), 15)?;
     let free_tl = if target_lang == "ur-roman" { "ur" } else { target_lang };
-    let mut url_ser = url::form_urlencoded::Serializer::new(String::new());
-    url_ser
-      .append_pair("client", "gtx")
-      .append_pair("sl", "auto")
-      .append_pair("tl", free_tl)
-      .append_pair("dt", "t");
-    if target_lang == "ur-roman" {
-      url_ser.append_pair("dt", "rm");
-    }
-    let url_qs = url_ser.finish();
+    let url_qs = {
+      let mut url_ser = url::form_urlencoded::Serializer::new(String::new());
+      url_ser
+        .append_pair("client", "gtx")
+        .append_pair("sl", "auto")
+        .append_pair("tl", free_tl)
+        .append_pair("dt", "t");
+      if target_lang == "ur-roman" {
+        url_ser.append_pair("dt", "rm");
+      }
+      url_ser.finish()
+    };
     let form_body = url::form_urlencoded::Serializer::new(String::new())
       .append_pair("q", &clipped_text)
       .finish();
