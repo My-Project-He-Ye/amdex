@@ -1595,20 +1595,20 @@ pub fn default_prompt_templates() -> Vec<PromptTemplate> {
     PromptTemplate {
       id: "builtin-sum".to_string(),
       shortcut: "sum".to_string(),
-      title: "总结核心要点".to_string(),
-      content: "请用条理清晰的分点方式总结以上内容的核心结论、关键数据与待办事项：\n".to_string(),
+      title: "Summarize Key Points".to_string(),
+      content: "Summarize the content below in clear bullet points: core conclusions, key numbers, and action items:\n".to_string(),
     },
     PromptTemplate {
       id: "builtin-tr".to_string(),
       shortcut: "tr".to_string(),
-      title: "中英专业翻译".to_string(),
-      content: "请将以下内容自然准确地翻译为简体中文（如原文已是中文则译为地道英文），保留专业术语：\n".to_string(),
+      title: "Professional Translation".to_string(),
+      content: "Translate the text below naturally and accurately into English (if it is already English, translate into Roman Urdu), preserving technical terms:\n".to_string(),
     },
     PromptTemplate {
       id: "builtin-code".to_string(),
       shortcut: "code".to_string(),
-      title: "代码审查与优化".to_string(),
-      content: "请审查以下代码或报错信息，指出潜在 bug、性能隐患并给出直接可运行的修改方案：\n".to_string(),
+      title: "Code Review & Fix".to_string(),
+      content: "Review the code or error below: point out bugs and performance risks, then give a corrected, ready-to-run version:\n".to_string(),
     },
     PromptTemplate {
       id: "amdex-seo-audit".to_string(),
@@ -1739,8 +1739,8 @@ pub fn default_prompt_templates() -> Vec<PromptTemplate> {
     PromptTemplate {
       id: "builtin-polish".to_string(),
       shortcut: "polish".to_string(),
-      title: "润色与精简表达".to_string(),
-      content: "请在不改变原意的前提下润色以下文案，使表达更简洁、专业且重点突出：\n".to_string(),
+      title: "Polish & Tighten".to_string(),
+      content: "Polish the text below without changing its meaning: make it concise, professional, and sharp:\n".to_string(),
     },
   ]
 }
@@ -3586,9 +3586,16 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
     .or_else(|| root.get("prompt_templates"))
     .and_then(|v| serde_json::from_value::<Vec<PromptTemplate>>(v.clone()).ok())
     .unwrap_or_else(default_prompt_templates);
-  // AMDEX: merge any missing built-in prompt packs so upgrades reach existing users.
+  // AMDEX: merge any missing built-in prompt packs so upgrades reach existing users,
+  // and replace legacy non-English built-in templates with the English versions.
   for builtin in default_prompt_templates() {
-    if !prompt_templates.iter().any(|t| t.id == builtin.id) {
+    if let Some(existing) = prompt_templates.iter_mut().find(|t| t.id == builtin.id) {
+      let has_cjk = |txt: &str| txt.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
+      if builtin.id.starts_with("builtin-") && (has_cjk(&existing.title) || has_cjk(&existing.content)) {
+        existing.title = builtin.title.clone();
+        existing.content = builtin.content.clone();
+      }
+    } else {
       prompt_templates.push(builtin);
     }
   }

@@ -6247,6 +6247,12 @@ function getBrainProviderShortLabel(providerId: ProviderId, state?: ManagerSnaps
   if (providerId === "xiaodou") return t("小豆");
   if (providerId === "dot") return "Dot";
   if (providerId === "gemini") return "Gemini";
+  if (providerId === "chatgpt") return "ChatGPT";
+  if (providerId === "claude") return "Claude";
+  if (providerId === "geminiweb") return "Gemini";
+  if (providerId === "deepseek") return "DeepSeek";
+  if (providerId === "kimi") return "Kimi";
+  if (providerId === "perplexity") return "Perplexity";
   const prov = state?.providers.find((p) => p.id === providerId);
   return prov ? localizeProviderShortName(prov) : providerId;
 }
@@ -14626,6 +14632,12 @@ function memberProviderTag(providerId: string): string {
   if (providerId === "xiaodou") return t("小豆");
   if (providerId === "dot") return "Dot";
   if (providerId === "gemini") return "Gemini";
+  if (providerId === "chatgpt") return "ChatGPT";
+  if (providerId === "claude") return "Claude";
+  if (providerId === "geminiweb") return "Gemini";
+  if (providerId === "deepseek") return "DeepSeek";
+  if (providerId === "kimi") return "Kimi";
+  if (providerId === "perplexity") return "Perplexity";
   if (providerId === "api") return "API";
   if (providerId === "cli") return "CLI";
   return providerId;

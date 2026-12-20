@@ -2229,7 +2229,35 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
           const img = document.querySelector('img[alt*="profile" i], img[alt*="avatar" i], img[alt*="account" i]');
           if (img && img.src) avatar = img.src;
         } catch (_) {}
-        return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, pageError: '', typed: typed || phone, email, displayName: '', avatar, quotaText: '', quotaPct: null, quotaDetail: null, pendingHotkey });
+        // AMDEX: usage/limit detection from the visible page (Claude/ChatGPT/etc.),
+        // mirroring how Muse's limit is shown. Reads only text already on screen.
+        let quotaText = '';
+        let quotaPct = null;
+        let quotaDetail = null;
+        try {
+          const bt = (document.body && document.body.innerText) || '';
+          const svc = host.includes('claude') ? 'Claude' : host.includes('chatgpt') ? 'ChatGPT' : host.includes('gemini') ? 'Gemini' : host.includes('deepseek') ? 'DeepSeek' : host.includes('kimi') ? 'Kimi' : host.includes('perplexity') ? 'Perplexity' : 'AI';
+          let usedPct = null;
+          let resetTxt = null;
+          const mUsed = bt.match(/(\d{1,3})\s*%\s*(?:used|of (?:your )?(?:usage|limit))/i) || bt.match(/(?:used|usage)[^\n]{0,24}?(\d{1,3})\s*%/i);
+          if (mUsed) usedPct = Math.max(0, Math.min(100, parseInt(mUsed[1], 10)));
+          const mLeft = bt.match(/(\d+)\s*(?:messages?|queries|prompts?)\s*(?:left|remaining)/i);
+          const mReset = bt.match(/(?:resets?|reset|renews?)[^\n]{0,40}/i);
+          if (mReset) resetTxt = mReset[0].trim().slice(0, 60);
+          const hitLimit = /usage limit (?:reached|hit)|reached your (?:usage )?limit|hit the (?:free )?limit|out of messages/i.test(bt);
+          if (hitLimit && usedPct === null) usedPct = 100;
+          if (usedPct !== null) {
+            quotaText = 'Used ' + usedPct + '%';
+            quotaPct = 100 - usedPct;
+            quotaDetail = { planLabel: svc + ' usage', planValue: 'Used ' + usedPct + '%', planSubtext: resetTxt, planUsedPercent: usedPct, extraLabel: null, extraValue: null, extraSubtext: null, extraUsedPercent: null };
+          } else if (mLeft) {
+            quotaText = mLeft[1] + ' left';
+            quotaDetail = { planLabel: svc + ' usage', planValue: mLeft[1] + ' messages left', planSubtext: resetTxt, planUsedPercent: null, extraLabel: null, extraValue: null, extraSubtext: null, extraUsedPercent: null };
+          } else if (resetTxt && /limit|usage/i.test(bt)) {
+            quotaText = resetTxt;
+          }
+        } catch (_) {}
+        return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, pageError: '', typed: typed || phone, email, displayName: '', avatar, quotaText, quotaPct, quotaDetail, pendingHotkey });
       }
       if (signInBtn && !composer) return makeLoggedOut(false);
       return makeLoading();

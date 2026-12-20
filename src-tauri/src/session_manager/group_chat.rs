@@ -165,7 +165,15 @@ impl SessionManager {
     } else if provider_id.is_cli() {
       "CLI"
     } else {
-      "AI"
+      match provider_id.as_str() {
+        "chatgpt" => "ChatGPT",
+        "claude" => "Claude",
+        "geminiweb" | "gemini" => "Gemini",
+        "deepseek" => "DeepSeek",
+        "kimi" => "Kimi",
+        "perplexity" => "Perplexity",
+        _ => "AI",
+      }
     }
   }
 
