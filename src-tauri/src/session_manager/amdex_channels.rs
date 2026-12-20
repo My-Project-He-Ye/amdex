@@ -625,12 +625,13 @@ impl SessionManager {
     self.emit_snapshot(app, &snap);
     Ok(snap)
   }
-  /// AMDEX VPN: built-in Tor engine. Spawns the bundled tor.exe with a country
-  /// exit-node preference, then routes accounts through its SOCKS5 proxy.
+  /// AMDEX VPN — ONE method, zero effort: Tor with automatic bridges.
+  /// Tries direct Tor first, then Snowflake bridges (the censorship-proof
+  /// transport Tor Browser uses). The user only picks a country.
   pub async fn vpn_connect(self: &Arc<Self>, app: &AppHandle, country: String) -> Result<String, String> {
     kill_all_engines().await;
     let cc = country.trim().to_lowercase();
-    let tor = find_tor_binary(app).ok_or_else(|| "Tor engine is not bundled in this build.".to_string())?;
+    let tor = find_tor_binary(app).ok_or_else(|| "VPN engine is not bundled in this build.".to_string())?;
     let data_dir = app
       .path()
       .app_data_dir()
@@ -638,141 +639,114 @@ impl SessionManager {
       .join("tor-data");
     std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
     let torrc = data_dir.join("torrc");
-    let mut conf = format!(
-      "SocksPort 127.0.0.1:9050\nDataDirectory {}\nClientOnly 1\nAvoidDiskWrites 1\nLog notice file {}\n",
-      data_dir.display(),
-      data_dir.join("tor.log").display()
-    );
-    if let Some(geoip) = tor.parent().map(|d| d.join("geoip")).filter(|f| f.exists()) {
-      conf.push_str(&format!("GeoIPFile {}\n", geoip.display()));
+    let snowflake = tor
+      .parent()
+      .map(|d| d.join("pluggable_transports").join("snowflake-client.exe"))
+      .filter(|f| f.exists());
+    let ice = "stun:stun.l.google.com:19302,stun:stun.antisip.com:3478,stun:stun.bluesip.net:3478,stun:stun.dus.net:3478,stun:stun.epygi.com:3478,stun:stun.sonetel.com:3478,stun:stun.uls.co.za:3478,stun:stun.voipgate.com:3478,stun:stun.voys.nl:3478";
+    let bridge_fastly = format!("snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 fingerprint=2B280B23E1107BB62ABFC40DDCC8824814F80A72 url=https://snowflake-broker.torproject.net.global.prod.fastly.net/ front=cdn.sstatic.net ice={ice} utls-imitate=hellorandomizedalpn");
+    let bridge_azure = format!("snowflake 192.0.2.4:80 8838024498816A039FCBBAB14E6F40A0843051FA fingerprint=8838024498816A039FCBBAB14E6F40A0843051FA url=https://snowflake-broker.azureedge.net/ fronts=ajax.aspnetcdn.com ice={ice} utls-imitate=hellorandomizedalpn");
+
+    // (label, extra torrc lines, verify tries)
+    let mut attempts: Vec<(&str, String, u32)> = vec![("Direct", String::new(), 40)];
+    if let Some(sf) = &snowflake {
+      let plugin = format!("UseBridges 1\nClientTransportPlugin snowflake exec {}\n", sf.display());
+      attempts.push(("Snowflake bridge", format!("{plugin}Bridge {bridge_fastly}\nBridge {bridge_azure}\n"), 70));
     }
-    if let Some(geoip6) = tor.parent().map(|d| d.join("geoip6")).filter(|f| f.exists()) {
-      conf.push_str(&format!("GeoIPv6File {}\n", geoip6.display()));
-    }
-    if cc.len() == 2 {
-      conf.push_str(&format!("ExitNodes {{{cc}}}\nStrictNodes 1\n"));
-    }
-    std::fs::write(&torrc, conf).map_err(|e| e.to_string())?;
-    // stop any previous tor
-    {
-      let mut guard = TOR_CHILD.lock().unwrap();
-      if let Some(mut child) = guard.take() {
-        let _ = child.kill();
-        let _ = child.wait();
-      }
-    }
-    let mut cmd = std::process::Command::new(&tor);
-    cmd.arg("-f").arg(&torrc);
-    cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-      use std::os::windows::process::CommandExt;
-      cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-    }
-    let child = cmd.spawn().map_err(|e| format!("Could not start Tor: {e}"))?;
-    {
-      let mut guard = TOR_CHILD.lock().unwrap();
-      *guard = Some(child);
-    }
-    // wait for SOCKS port
-    let mut ready = false;
-    for _ in 0..240 {
-      tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-      if std::net::TcpStream::connect("127.0.0.1:9050").is_ok() {
-        ready = true;
-        break;
-      }
-      let alive = {
-        let mut guard = TOR_CHILD.lock().unwrap();
-        match guard.as_mut() {
-          Some(c) => c.try_wait().map(|s| s.is_none()).unwrap_or(false),
-          None => false,
-        }
-      };
-      if !alive {
-        break;
-      }
-    }
-    if !ready {
-      let tail = std::fs::read_to_string(data_dir.join("tor.log"))
-        .map(|t| t.lines().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | "))
-        .unwrap_or_default();
-      return Err(format!("Tor did not start in time. {tail}"));
-    }
-    // The SOCKS port opens long before Tor circuits exist. Verify real traffic
-    // before routing any pane, otherwise pages die with tunnel errors.
-    let mut verified = self.vpn_verify_traffic(45).await;
-    if verified.is_err() && cc.len() == 2 {
-      // Strict country exits can be unreachable: retry with country as a preference.
-      let mut conf2 = format!(
-        "SocksPort 127.0.0.1:9050\nDataDirectory {}\nClientOnly 1\nAvoidDiskWrites 1\nLog notice file {}\nExitNodes {{{cc}}}\nStrictNodes 0\n",
+
+    let mut last_err = String::new();
+    for (label, extra, tries) in &attempts {
+      let mut conf = format!(
+        "SocksPort 127.0.0.1:9050\nDataDirectory {}\nClientOnly 1\nAvoidDiskWrites 1\nLog notice file {}\n",
         data_dir.display(),
         data_dir.join("tor.log").display()
       );
       if let Some(geoip) = tor.parent().map(|d| d.join("geoip")).filter(|f| f.exists()) {
-        conf2.push_str(&format!("GeoIPFile {}\n", geoip.display()));
+        conf.push_str(&format!("GeoIPFile {}\n", geoip.display()));
       }
       if let Some(geoip6) = tor.parent().map(|d| d.join("geoip6")).filter(|f| f.exists()) {
-        conf2.push_str(&format!("GeoIPv6File {}\n", geoip6.display()));
+        conf.push_str(&format!("GeoIPv6File {}\n", geoip6.display()));
       }
-      let _ = std::fs::write(&torrc, conf2);
-      {
-        let mut guard = TOR_CHILD.lock().unwrap();
-        if let Some(mut child) = guard.take() {
-          let _ = child.kill();
-          let _ = child.wait();
-        }
+      if cc.len() == 2 {
+        conf.push_str(&format!("ExitNodes {{{cc}}}\nStrictNodes 0\n"));
       }
-      let mut cmd2 = std::process::Command::new(&tor);
-      cmd2.arg("-f").arg(&torrc);
-      cmd2.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+      conf.push_str(extra);
+      std::fs::write(&torrc, conf).map_err(|e| e.to_string())?;
+      kill_all_engines().await;
+      let mut cmd = std::process::Command::new(&tor);
+      cmd.arg("-f").arg(&torrc);
+      cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
       #[cfg(windows)]
       {
         use std::os::windows::process::CommandExt;
-        cmd2.creation_flags(0x08000000);
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
       }
-      if let Ok(child) = cmd2.spawn() {
-        let mut guard = TOR_CHILD.lock().unwrap();
-        *guard = Some(child);
+      match cmd.spawn() {
+        Ok(child) => {
+          let mut guard = TOR_CHILD.lock().unwrap();
+          *guard = Some(child);
+        }
+        Err(e) => {
+          last_err = format!("Tor start nahi hua: {e}");
+          continue;
+        }
       }
-      for _ in 0..60 {
+      // Wait for the SOCKS port, then verify REAL traffic before routing panes.
+      let mut ready = false;
+      for _ in 0..120 {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         if std::net::TcpStream::connect("127.0.0.1:9050").is_ok() {
+          ready = true;
+          break;
+        }
+        let alive = {
+          let mut guard = TOR_CHILD.lock().unwrap();
+          match guard.as_mut() {
+            Some(c) => c.try_wait().map(|st| st.is_none()).unwrap_or(false),
+            None => false,
+          }
+        };
+        if !alive {
           break;
         }
       }
-      verified = self.vpn_verify_traffic(45).await;
-    }
-    let ip = match verified {
-      Ok(ip) => ip,
-      Err(_) => {
-        // Never leave panes pointing at a dead tunnel.
-        {
-          let mut guard = TOR_CHILD.lock().unwrap();
-          if let Some(mut child) = guard.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-          }
-        }
-        {
-          let mut locked = self.inner.lock().await;
-          locked.store.settings.vpn_enabled = false;
-          let _ = locked.persist_metadata();
-        }
-        let _ = self.clear_vpn_routing(app).await;
-        return Err("Tor circuit nahi bana (network slow/blocked). ⚡ WARP try karein — wo 1-click aur tez hai.".to_string());
+      if !ready {
+        last_err = format!("{label}: engine start nahi hua");
+        continue;
       }
-    };
-    // persist + route accounts through Tor
+      match self.vpn_verify_traffic(*tries).await {
+        Ok(ip) => {
+          {
+            let mut locked = self.inner.lock().await;
+            locked.store.settings.vpn_country = cc.clone();
+            locked.store.settings.vpn_engine = "tor".to_string();
+            locked.store.settings.vpn_enabled = true;
+            let _ = locked.persist_metadata();
+          }
+          self.apply_vpn_routing(app).await?;
+          return Ok(format!(
+            "AMDEX VPN connected ({}) · {ip}",
+            if cc.is_empty() { "any country".to_string() } else { cc.to_uppercase() }
+          ));
+        }
+        Err(e) => {
+          last_err = format!("{label}: {e}");
+          continue;
+        }
+      }
+    }
+    // All paths failed: never leave panes on a dead tunnel.
+    kill_all_engines().await;
     {
       let mut locked = self.inner.lock().await;
-      locked.store.settings.vpn_country = cc.clone();
-      locked.store.settings.vpn_engine = "tor".to_string();
-      locked.store.settings.vpn_enabled = true;
+      locked.store.settings.vpn_enabled = false;
       let _ = locked.persist_metadata();
     }
-    self.apply_vpn_routing(app).await?;
-    Ok(format!("AMDEX VPN connected ({}) · {ip}", if cc.is_empty() { "any country".to_string() } else { cc.to_uppercase() }))
+    let _ = self.clear_vpn_routing(app).await;
+    let tail = std::fs::read_to_string(data_dir.join("tor.log"))
+      .map(|t| t.lines().rev().take(2).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | "))
+      .unwrap_or_default();
+    Err(format!("VPN connect nahi ho saka. {last_err} {tail} — 🩺 VPN Doctor dabayein."))
   }
 
   pub async fn vpn_disconnect(self: &Arc<Self>, app: &AppHandle) -> Result<String, String> {

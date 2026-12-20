@@ -36,9 +36,13 @@ jobs:
           New-Item -ItemType Directory -Force src-tauri/resources/tor | Out-Null
           Copy-Item tor/tor.exe src-tauri/resources/tor/ -Force
           Copy-Item tor/*.dll src-tauri/resources/tor/ -Force -ErrorAction SilentlyContinue
-          Copy-Item tor/geoip src-tauri/resources/tor/ -Force -ErrorAction SilentlyContinue
-          Copy-Item tor/geoip6 src-tauri/resources/tor/ -Force -ErrorAction SilentlyContinue
-          Get-ChildItem src-tauri/resources/tor | Select-Object Name, Length
+          Copy-Item data/geoip src-tauri/resources/tor/ -Force -ErrorAction SilentlyContinue
+          Copy-Item data/geoip6 src-tauri/resources/tor/ -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force src-tauri/resources/tor/pluggable_transports | Out-Null
+          Copy-Item tor/pluggable_transports/snowflake-client.exe src-tauri/resources/tor/pluggable_transports/ -Force -ErrorAction SilentlyContinue
+          Copy-Item tor/pluggable_transports/lyrebird.exe src-tauri/resources/tor/pluggable_transports/ -Force -ErrorAction SilentlyContinue
+          Copy-Item tor/pluggable_transports/conjure-client.exe src-tauri/resources/tor/pluggable_transports/ -Force -ErrorAction SilentlyContinue
+          Get-ChildItem -Recurse src-tauri/resources/tor | Select-Object Name, Length
 
       - name: Download VPN engines (sing-box + wgcf)
         shell: pwsh

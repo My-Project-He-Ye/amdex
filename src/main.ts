@@ -9224,6 +9224,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         <div class="setting-row"><span class="setting-label">Your current IP</span><span id="modal-ip-current" style="font-weight:700">Checking…</span></div>
         <div class="setting-row"><span class="setting-label">Via AMDEX proxy</span><span id="modal-ip-proxy" style="font-weight:700">—</span></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button id="modal-vpn-connect-big" type="button" class="btn primary" style="font-size:15px;padding:10px 22px">🛡️ VPN Connect Karo</button>
           <button id="modal-ip-refresh" type="button" class="btn">Refresh IP</button>
           <button id="modal-vpn-doctor" type="button" class="btn">🩺 VPN Doctor</button>
           <button data-vpn-country="us" type="button" class="btn primary">🇺🇸 USA</button>
@@ -9235,17 +9236,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <button data-vpn-country="sg" type="button" class="btn">🇸🇬 Singapore</button>
           <button data-vpn-country="" type="button" class="btn">🌍 Any country</button>
           <button id="modal-vpn-off" type="button" class="btn">⏹ Disconnect VPN</button>
-          <button id="modal-loc-warp" type="button" class="btn">⚡ WARP app route</button>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-          <button id="modal-vpn-warp" type="button" class="btn primary">⚡ WARP — Recommended (1-click, no account)</button>
-          <button id="modal-vpn-proton" type="button" class="btn">🇺🇸 Proton Free country VPN</button>
-        </div>
-        <div id="modal-vpn-wg-box" style="display:none;margin-top:8px">
-          <div class="modal-hint"><b>Proton se asli country IP (3 steps):</b><br/>Step 1 — Neeche wala button dabayein, Proton ki site browser mein khulegi. Free account banayein / login karein.<br/>Step 2 — Proton site par: <b>Downloads → WireGuard</b> → country chunein (USA/Netherlands/Japan) → <b>Create</b> → config download/copy karein.<br/>Step 3 — Wo config text yahan paste karke <b>Connect</b> dabayein. Config sirf is PC par rehti hai.<br/><button id="modal-vpn-proton-open" type="button" class="btn" style="margin-top:6px">🌐 Step 1: Proton site kholein</button></div>
-          <textarea id="modal-vpn-wg-config" class="modal-input" rows="6" style="width:100%" placeholder="[Interface]&#10;PrivateKey = ...&#10;[Peer]&#10;PublicKey = ...&#10;Endpoint = ...">${escapeHtml(state.settings.vpnWgConfig ?? "")}</textarea>
-          <button id="modal-vpn-wg-connect" type="button" class="btn primary" style="margin-top:6px">Connect WireGuard VPN</button>
-        </div>
         <div id="modal-ip-status" class="modal-hint"></div>
         <div class="setting-row"><span class="setting-label">VPN use karein in apps ke liye:</span></div>
         <div id="modal-vpn-apps" style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 8px">
@@ -9254,7 +9244,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               <input type="checkbox" data-vpn-prov="${pid}" ${(state.settings.vpnProviders ?? "chatgpt,claude,geminiweb,deepseek,kimi,perplexity,muse,telegramweb").split(",").includes(pid) ? "checked" : ""} /> ${label}
             </label>`).join("")}
         </div>
-        <div class="modal-hint">Tor is free and needs no account; it can be slower and Google may show a captcha sometimes. Changes apply instantly when the VPN is on.</div>
+        <div class="modal-hint">Ek hi method hai: bada button dabayein, app khud pehle direct phir bridge se connect karegi — aapko kuch nahi karna. Country chip dabane se usi mulk ka IP milega. Koi account nahi, bilkul free.</div>
         <div class="settings-section-title">${tHtml("Connection Helper (proxy for blocked services)")}</div>
         <div class="modal-hint">${tHtml("If Telegram or another service is blocked on your network, route it through a proxy. Free option: install the Cloudflare WARP app (1.1.1.1), turn on Proxy mode (port 40000), then use the WARP preset below.")}</div>
         <label class="setting-row" for="modal-helper-proxy">
@@ -24954,7 +24944,21 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       if (status) status.textContent = String(e);
     }
   });
-  document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventListener("click", async () => {
+    document.querySelector("#modal-vpn-connect-big")?.addEventListener("click", async () => {
+    const status = document.querySelector<HTMLElement>("#modal-ip-status");
+    if (status) status.textContent = "🛡️ Connect ho raha hai… pehle direct, phir bridge — 1 minute tak lag sakta hai, sabr karein.";
+    try {
+      const cc = (snapshot as any)?.settings?.vpnCountry ?? "";
+      const msg = await invoke<string>("vpn_connect", { country: cc });
+      if (status) status.textContent = msg;
+      amdexSound("ding");
+      void refreshIp();
+    } catch (e) {
+      if (status) status.textContent = String(e);
+    }
+    rerenderPreservingScroll();
+  });
+document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventListener("click", async () => {
     const cc = (btn as HTMLElement).dataset.vpnCountry || "";
     ipStatus("Connecting AMDEX VPN (Tor)… first connect can take ~15 seconds.");
     try {

@@ -15966,3 +15966,8 @@ html.amdex-perf body::before, html.amdex-perf .amdex-greet::after, html.amdex-pe
 html.amdex-perf [data-switch-uuid], html.amdex-perf .group-msg, html.amdex-perf .modal-card,
 html.amdex-perf .settings-modal-card, html.amdex-perf .presence-dot { animation: none !important; }
 html.amdex-perf [data-switch-uuid] { transform: none !important; }
+
+/* 1.9.13 — buttery buttons */
+.btn, .mini-btn, .wx-hdr-btn { will-change: transform; transform: translateZ(0); transition: transform .22s cubic-bezier(.34,1.56,.64,1), box-shadow .22s ease, filter .18s ease !important; }
+.btn:hover, .mini-btn:hover, .wx-hdr-btn:hover { transform: translateY(-2px) scale(1.03) translateZ(0); }
+#modal-vpn-connect-big { box-shadow: 0 10px 26px rgba(139,92,246,.40), inset 0 1px 0 rgba(255,255,255,.4) !important; }
