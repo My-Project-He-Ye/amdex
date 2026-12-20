@@ -441,7 +441,7 @@ impl SessionManager {
     }
     // wait for SOCKS port
     let mut ready = false;
-    for _ in 0..40 {
+    for _ in 0..240 {
       tokio::time::sleep(std::time::Duration::from_millis(500)).await;
       if std::net::TcpStream::connect("127.0.0.1:9050").is_ok() {
         ready = true;
@@ -459,7 +459,10 @@ impl SessionManager {
       }
     }
     if !ready {
-      return Err("Tor did not start in time. Check your connection and try again.".to_string());
+      let tail = std::fs::read_to_string(data_dir.join("tor.log"))
+        .map(|t| t.lines().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | "))
+        .unwrap_or_default();
+      return Err(format!("Tor did not start in time. {tail}"));
     }
     // persist + route accounts through Tor
     {
@@ -535,14 +538,26 @@ impl SessionManager {
         .collect();
       locked.store.settings.helper_proxy_url = "socks5://127.0.0.1:9050".to_string();
       locked.store.settings.helper_proxy_scope = "custom".to_string();
+      let mut changed: Vec<AccountKey> = Vec::new();
       for acc in locked.store.accounts.iter_mut() {
         let pid = acc.provider_id.as_str().to_string();
         if picked.iter().any(|p| p == &pid) {
+          if acc.proxy_url.as_deref() != Some("socks5://127.0.0.1:9050") {
+            changed.push(AccountKey { provider_id: acc.provider_id.clone(), uuid: acc.uuid.clone() });
+          }
           acc.proxy_url = Some("socks5://127.0.0.1:9050".to_string());
           acc.proxy_pool_id = None;
           acc.proxy_pool_node_id = None;
         } else if acc.proxy_url.as_deref() == Some("socks5://127.0.0.1:9050") {
+          changed.push(AccountKey { provider_id: acc.provider_id.clone(), uuid: acc.uuid.clone() });
           acc.proxy_url = None;
+        }
+      }
+      // WebView2 keeps the proxy from creation time: restart changed panes so
+      // the new route applies immediately.
+      for key in changed {
+        if let Some(entry) = locked.warm_pool.remove(&key) {
+          Self::close_warm_entry(app, entry);
         }
       }
       locked.persist_metadata()?;
@@ -559,9 +574,16 @@ impl SessionManager {
         locked.store.settings.helper_proxy_url = String::new();
         locked.store.settings.helper_proxy_scope = "off".to_string();
       }
+      let mut changed: Vec<AccountKey> = Vec::new();
       for acc in locked.store.accounts.iter_mut() {
         if acc.proxy_url.as_deref() == Some("socks5://127.0.0.1:9050") {
+          changed.push(AccountKey { provider_id: acc.provider_id.clone(), uuid: acc.uuid.clone() });
           acc.proxy_url = None;
+        }
+      }
+      for key in changed {
+        if let Some(entry) = locked.warm_pool.remove(&key) {
+          Self::close_warm_entry(app, entry);
         }
       }
       locked.persist_metadata()?;
