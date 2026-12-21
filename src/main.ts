@@ -31186,8 +31186,9 @@ function amdexShowHome(): void {
     const st: any = snapshot as any;
     const accs: any[] = st?.accounts ?? [];
     const grps: any[] = st?.groupChats ?? [];
-    const accChips = accs.map((a) => `<button type="button" class="amdex-home-chip" data-home-acc="${escapeHtml(a.uuid)}" data-home-pid="${escapeHtml(a.providerId)}">${amdexProvChip(a.providerId)}<span>${escapeHtml(localizeAccountAlias(a.alias))}</span>${amdexIsAccLocked(a.providerId, a.uuid) ? "<span>🔒</span>" : ""}</button>`).join("");
-    const grpChips = grps.map((g) => `<button type="button" class="amdex-home-chip" data-home-grp="${escapeHtml(g.id)}"><span>👥 ${escapeHtml(g.name)}</span>${amdexIsGroupLocked(g.id) ? "<span>🔒</span>" : ""}</button>`).join("");
+    const stealthOn = localStorage.getItem("amdex-lock-stealth") === "on";
+    const accChips = accs.filter((a) => !(stealthOn && amdexIsAccLocked(a.providerId, a.uuid) && !amdexSessionUnlocked.has(`acc:${a.providerId}:${a.uuid}`))).map((a) => `<button type="button" class="amdex-home-chip" data-home-acc="${escapeHtml(a.uuid)}" data-home-pid="${escapeHtml(a.providerId)}">${amdexProvChip(a.providerId)}<span>${escapeHtml(localizeAccountAlias(a.alias))}</span>${amdexIsAccLocked(a.providerId, a.uuid) ? "<span>🔒</span>" : ""}</button>`).join("");
+    const grpChips = grps.filter((g) => !(stealthOn && amdexIsGroupLocked(g.id) && !amdexSessionUnlocked.has(`grp:${g.id}`))).map((g) => `<button type="button" class="amdex-home-chip" data-home-grp="${escapeHtml(g.id)}"><span>👥 ${escapeHtml(g.name)}</span>${amdexIsGroupLocked(g.id) ? "<span>🔒</span>" : ""}</button>`).join("");
     const ov = document.createElement("div");
     ov.className = "amdex-home-overlay";
     ov.innerHTML = `<div class="amdex-home-card">
@@ -31327,7 +31328,7 @@ function amdexInitLockSystem(): void {
             amdexSessionUnlocked.add(`acc:${key}`);
             rerenderPreservingScroll();
           }, false);
-        } else if (snapshot) { snapshot.notice = "🔒 Account lock ho gaya — kholne par PIN manga jayega."; rerenderPreservingScroll(); }
+        } else if (snapshot) { snapshot.notice = localStorage.getItem("amdex-lock-stealth") === "on" ? "🔒 Account lock ho gaya aur Stealth Mode ki wajah se list se chhup gaya hai. Account mehfooz hai, delete nahi hua. Wapas dekhne ke liye Settings → Lock System mein Stealth Mode off karein." : "🔒 Account lock ho gaya — kholne par PIN manga jayega."; rerenderPreservingScroll(); }
       }
       return;
     }
@@ -31346,7 +31347,7 @@ function amdexInitLockSystem(): void {
             amdexSessionUnlocked.add(`grp:${id}`);
             rerenderPreservingScroll();
           }, false);
-        } else if (snapshot) { snapshot.notice = "🔒 Group lock ho gaya — kholne par PIN manga jayega."; rerenderPreservingScroll(); }
+        } else if (snapshot) { snapshot.notice = localStorage.getItem("amdex-lock-stealth") === "on" ? "🔒 Group lock ho gaya aur Stealth Mode ki wajah se list se chhup gaya hai. Group mehfooz hai, delete nahi hua. Wapas dekhne ke liye Settings → Lock System mein Stealth Mode off karein." : "🔒 Group lock ho gaya — kholne par PIN manga jayega."; rerenderPreservingScroll(); }
       }
       return;
     }
