@@ -1350,7 +1350,7 @@ impl SessionManager {
         xiaodou_sms_pre_cookies: HashMap::new(),
         notice: loaded.startup_notice,
         modal_active: false,
-        panes_locked_hidden: true,
+        panes_locked_hidden: false,
         webview_shown_once: std::sync::Mutex::new(std::collections::HashSet::new()),
         desktop_drawer_open: false,
         desktop_left_pane_width: LEFT_PANE_WIDTH,

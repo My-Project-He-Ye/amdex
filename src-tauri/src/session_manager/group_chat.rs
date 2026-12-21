@@ -478,6 +478,7 @@ impl SessionManager {
     let next_seq = self.current_seq.fetch_add(1, Ordering::SeqCst) + 1;
     let (snap, group_name) = {
       let mut locked = self.inner.lock().await;
+      locked.panes_locked_hidden = false;
       let cleaned_id = group_id
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());

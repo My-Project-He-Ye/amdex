@@ -768,11 +768,14 @@ impl SessionManager {
     is_cold_start: bool,
   ) -> Result<ManagerSnapshot, String> {
     {
-      let locked = self.inner.lock().await;
+      let mut locked = self.inner.lock().await;
+      // A user-initiated switch always means: show this screen.
+      locked.panes_locked_hidden = false;
       if locked.active_group_id.is_none() {
         if let Some(slot) = &locked.active_slot {
           if slot.committed && slot.account_key == key && !is_cold_start {
             #[cfg(desktop)]
+            Self::apply_desktop_layout_locked(app, &locked);
             return Ok(Self::snapshot_from_locked(&locked));
           }
         }
@@ -862,6 +865,7 @@ impl SessionManager {
 
       let plan = {
         let mut locked = self.inner.lock().await;
+        locked.panes_locked_hidden = false;
         if !locked.conflicts.is_empty() {
           return Err("A UUID ownership conflict exists; staying on the manager page".to_string());
         }
