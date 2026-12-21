@@ -642,7 +642,7 @@ fn extract_balanced_json_candidates(text: &str) -> Vec<(usize, usize, &str)> {
         if in_str {
           if escaped {
             escaped = false;
-          } else if ch == '\\" {
+          } else if ch == '\\' {
             escaped = true;
           } else if ch == '"' {
             in_str = false;
