@@ -4790,7 +4790,7 @@ impl SessionManager {
       .iter_mut()
       .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)?;
 
-    let revert_placeholder = target.auto_alias && target.alias == "Logged-in account";
+    let revert_placeholder = target.auto_alias && matches!(target.alias.as_str(), "Logged-in account" | "已登录账号");
     let store_changed = revert_placeholder
       || !(target.auth_state == AuthState::LoggedOut
         && target.quota_detail.is_none()
@@ -5039,7 +5039,7 @@ impl SessionManager {
       } else if let Some(raw_soft) = soft_identity_opt {
         let cleaned = raw_soft.trim();
         if !cleaned.is_empty() && cleaned.len() <= 80 {
-          let should_apply_soft = target.alias == "Account to log in"
+          let should_apply_soft = matches!(target.alias.as_str(), "Account to log in" | "待登录账号" | "已登录账号")
             || (cleaned != "Logged-in account" && target.alias != cleaned);
           if should_apply_soft {
             target.alias = cleaned.to_string();

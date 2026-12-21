@@ -785,7 +785,7 @@ mod tests {
     assert!(!prompt.contains("@gmail.com"));
     assert!(!prompt.contains("Muse"));
     assert!(!prompt.contains("Cue"));
-    assert!(prompt.contains("Collaborator A (strength: 结构设计）"));
+    assert!(prompt.contains("Collaborator A (strength: 结构设计)"));
     assert!(prompt.contains("CollaboratorB"));
     assert!(prompt.contains("@A:"));
     assert!(prompt.contains("帮我做一份Rust学习计划"));

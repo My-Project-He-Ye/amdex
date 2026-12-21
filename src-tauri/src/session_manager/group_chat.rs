@@ -4034,6 +4034,7 @@ impl SessionManager {
         continue;
       }
       if let Some(rest) = t.strip_prefix("- View") {
+        let rest = rest.trim_start();
         if let Some(pos) = rest.find(": ") {
           if rest[..pos].chars().all(|c| c.is_ascii_digit()) {
             out_lines.push(format!("- {}", &rest[pos + 2..]));

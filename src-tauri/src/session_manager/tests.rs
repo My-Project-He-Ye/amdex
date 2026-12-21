@@ -469,11 +469,11 @@
       .await
       .unwrap();
     assert!(p1.contains("Please focus on answering from the '审查并发与边界条件' perspective."));
-    assert!(p1.contains("参考背景：\n核心约束：低内存，禁止写注释"));
-    assert!(p1.contains("回答要求：\n- 《简洁输出》：只输出结论与风险"));
+    assert!(p1.contains("Reference background:\n核心约束：低内存，禁止写注释"));
+    assert!(p1.contains("Answer requirements:\n- 《简洁输出》：只输出结论与风险"));
     assert!(!p1.contains("不应注入此条技能"));
     assert!(!p1.contains("[上文纪要]"));
-    assert!(p1.contains("问题：\n请评审"));
+    assert!(p1.contains("Question:\n请评审"));
     assert!(!p1.contains("@架构师-小明"));
     assert!(!p1.contains("协同"));
     assert!(!p1.contains("分工"));
@@ -513,7 +513,7 @@
       .build_turn_prompt_for_member(&group_id, &k2, 22, "msg-a-2", "msg-u-1", "重连后继续", None, 0)
       .await
       .unwrap();
-    assert!(p3.contains("参考背景：\n核心约束：低内存，禁止写注释"));
+    assert!(p3.contains("Reference background:\n核心约束：低内存，禁止写注释"));
 
     let new_skill = vec![GroupSharedSkill {
       id: "sk1".to_string(),
@@ -542,7 +542,7 @@
       .build_turn_prompt_for_member(&group_id, &k2, 11, "msg-a-2", "msg-u-1", "检查新上下文", None, 0)
       .await
       .unwrap();
-    assert!(p4.contains("参考背景：\n新上下文：已通过压力测试"));
+    assert!(p4.contains("Reference background:\n新上下文：已通过压力测试"));
 
     {
       let mut locked = mgr.inner.lock().await;
@@ -561,8 +561,8 @@
       )
       .await
       .unwrap();
-    assert!(p5.contains("[阶段要求]\n请做交叉评审"));
-    assert!(p5.contains("[背景资料]\n新上下文：已通过压力测试"));
+    assert!(p5.contains("[Stage requirement]\n请做交叉评审"));
+    assert!(p5.contains("[Background material]\n新上下文：已通过压力测试"));
     assert!(p5.contains("- 资深架构-大明: 建议保持上限 2 并发以控制内存"));
     assert!(p5.contains("- 离职成员-旧名: 历史保留正文内容"));
 
@@ -721,7 +721,7 @@
       .await
       .unwrap();
     assert!(sys.contains("[Background material]\n背景约束：低功耗"));
-    assert!(usr.contains("[接力标记说明]"));
+    assert!(usr.contains("[Relay marker instructions]"));
     assert!(full.contains("ClaudeCLI"));
 
     let wf_snap = mgr
@@ -1432,7 +1432,7 @@
     );
     assert_eq!(
       SessionManager::format_popup_title(&Url::parse("https://muse.ai/login").unwrap()),
-      "登录认证 · muse.ai"
+      "Login authentication · muse.ai"
     );
 
     assert!(SessionManager::is_probable_download_url(
@@ -2195,7 +2195,7 @@
       .build_turn_prompt_for_member(&group_id, &k_hark, 1, "a2-hark", "u2-ask", "@Hark1 请看下", None, 0)
       .await
       .unwrap();
-    assert!(p_delta.contains("New replies from other members"));
+    assert!(p_delta.contains("Recent replies from other group members:"));
     assert!(p_delta.contains("- Muse1: "));
     assert!(p_delta.contains("- alice: 邮箱成员建议补充超时重试"));
     assert!(!p_delta.contains("@example.com"));
@@ -2213,7 +2213,7 @@
       )
       .await
       .unwrap();
-    assert!(p_mention.contains("Muse1 刚才的回复："));
+    assert!(p_mention.contains("Muse1 just replied:"));
     assert!(p_mention.contains("结尾关键结论-M701"));
     assert!(!p_mention.contains("- Muse1: "));
     assert!(p_mention.contains("- alice: 邮箱成员建议补充超时重试"));
@@ -2260,7 +2260,7 @@
       .build_turn_prompt_for_member(&group_id, &k_hark, 1, "a2-hark", "u2-ask", "@Hark1 评价一下", None, 0)
       .await
       .unwrap();
-    assert!(p_quote.contains("引用内容（Muse1）："));
+    assert!(p_quote.contains("Quoted content (Muse1):"));
     assert!(p_quote.contains("结尾关键结论-M701"));
     assert!(!p_quote.contains("alice"));
 
@@ -2282,7 +2282,7 @@
     assert!(p_first_round.contains("Other participants: alice、Hark1"));
     assert!(p_first_round.contains("Answer the user's question directly"));
     assert!(!p_first_round.contains("@example.com"));
-    assert!(p_first_round.contains("问题：\n首轮提问正文"));
+    assert!(p_first_round.contains("Question:\n首轮提问正文"));
 
     let _ = std::fs::remove_dir_all(&temp_dir);
   }
