@@ -499,6 +499,7 @@ pub(crate) struct InnerState {
   xiaodou_sms_pre_cookies: HashMap<String, Vec<platform::ImportedCookieSpec>>,
   pub(crate) notice: Option<String>,
   modal_active: bool,
+  panes_locked_hidden: bool,
   #[cfg_attr(not(desktop), allow(dead_code))]
   desktop_drawer_open: bool,
   #[cfg_attr(not(desktop), allow(dead_code))]
@@ -1348,6 +1349,7 @@ impl SessionManager {
         xiaodou_sms_pre_cookies: HashMap::new(),
         notice: loaded.startup_notice,
         modal_active: false,
+        panes_locked_hidden: true,
         desktop_drawer_open: false,
         desktop_left_pane_width: LEFT_PANE_WIDTH,
         desktop_top_offset: DESKTOP_WEBVIEW_TOP_OFFSET,
@@ -3796,8 +3798,8 @@ impl SessionManager {
       let keep_visible = Some(&entry.webview_label) == active_committed_label.as_ref()
         || (stage_loading_behind && Some(&entry.webview_label) == active_loading_label.as_ref())
         || extra_rects.contains_key(&entry.account_key);
-      let keep_group_behind =
-        group_work_behind && locked.in_flight_group_members.contains_key(&entry.account_key);
+      let keep_group_behind = !locked.panes_locked_hidden
+        && group_work_behind && locked.in_flight_group_members.contains_key(&entry.account_key);
       let keep_group_offscreen_win = !keep_visible
         && group_work_offscreen_win
         && locked.in_flight_group_members.contains_key(&entry.account_key);
@@ -3857,12 +3859,12 @@ impl SessionManager {
         .is_some_and(|s| extra_rects.contains_key(&s.account_key));
       if !active_in_extra {
         if let Some(acc_wv) = app.get_webview(&active_label) {
-          if locked.modal_active || right_phys <= 1 || wv_height_phys <= 1 {
+          if locked.modal_active || locked.panes_locked_hidden || right_phys <= 1 || wv_height_phys <= 1 {
             if locked.should_hide_webview(&active_label) {
               let _ = acc_wv.hide();
             }
-            Self::set_right_webview_input_frozen(&acc_wv, locked.modal_active);
-            if locked.modal_active && extra_rects.is_empty() {
+            Self::set_right_webview_input_frozen(&acc_wv, locked.modal_active || locked.panes_locked_hidden);
+            if (locked.modal_active || locked.panes_locked_hidden) && extra_rects.is_empty() {
               if let Some(mgr_wv) = app.get_webview("manager") {
                 platform::raise_desktop_webview_to_front(&mgr_wv);
                 let _ = mgr_wv.set_focus();
@@ -3933,7 +3935,9 @@ impl SessionManager {
           if locked.should_apply_extra_zoom(&entry.webview_label, target_zoom, base_zoom) {
             let _ = wv.set_zoom(target_zoom);
           }
-          if locked.should_apply_webview_bounds(&entry.webview_label, rect) {
+          if locked.panes_locked_hidden {
+            let _ = wv.hide();
+          } else if locked.should_apply_webview_bounds(&entry.webview_label, rect) {
             let _ = wv.set_bounds(tauri::Rect {
               position: tauri::PhysicalPosition::new(rect.0, rect.1).into(),
               size: tauri::PhysicalSize::new(rect.2, rect.3).into(),
@@ -3962,7 +3966,7 @@ impl SessionManager {
           }
         }
       }
-      if extra_rects.is_empty() && (!has_active_committed || locked.modal_active) {
+      if extra_rects.is_empty() && (!has_active_committed || locked.modal_active || locked.panes_locked_hidden) {
         if let Some(mgr_wv) = app.get_webview("manager") {
           platform::raise_desktop_webview_to_front(&mgr_wv);
           let _ = mgr_wv.set_focus();

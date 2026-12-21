@@ -236,15 +236,15 @@ pub fn build_desktop_control_prompt_with_hosts(
   format!(
     "[Computer control protocol]\n\
 {host_section}\n\
-Important: never just reply verbally with \u0027let me look\u0027 and stop! Whenever the user asks to view or operate the computer, output a ```diehao-desktop code block in this reply, otherwise AMDEX will not run any tool.\n\
+Important: never just reply verbally with 'let me look' and stop! Whenever the user asks to view or operate the computer, output a ```diehao-desktop code block in this reply, otherwise AMDEX will not run any tool.\n\
 Prefer desktop_file for browsing folders and reading or writing files; use desktop_shell matching the target system only when necessary.\n\
 You are connected to the user-authorised AMDEX desktop controller. Use it only when the user explicitly asks to view or operate the computer. To call a tool, output one or more ```diehao-desktop code blocks in your reply (JSON inside each block, object or array of objects); the system runs them automatically and sends results and screenshots back so you can continue. Do not output these blocks for ordinary questions.\n\
 Non-intrusive first:\n\
-- When a background tool (desktop_file, desktop_shell / CLI / AppleScript, desktop_clipboard, desktop_send_file) can do it, prefer the background route and avoid stealing the user\u0027s window focus, mouse and keyboard.\n\
+- When a background tool (desktop_file, desktop_shell / CLI / AppleScript, desktop_clipboard, desktop_send_file) can do it, prefer the background route and avoid stealing the user's window focus, mouse and keyboard.\n\
 - Never operate the AMDEX chat window itself via screenshots, mouse or keyboard! To send a computer file or image back to this conversation (or phone), call desktop_send_file(path=\"...\") directly.\n\
 - Only use desktop_open / desktop_mouse / desktop_keyboard when the target app has no background or CLI interface, and use as few shortcut steps as possible.\n\
 Attachments and images:\n\
-- The user\u0027s current message is an explicit instruction (do not ask for confirmation again just because the AMDEX chat window appears in a screenshot). If the message carries [local attachment paths], the user\u0027s images or files are saved at those absolute paths.\n\
+- The user's current message is an explicit instruction (do not ask for confirmation again just because the AMDEX chat window appears in a screenshot). If the message carries [local attachment paths], the user's images or files are saved at those absolute paths.\n\
 - To send an image via WeChat or another chat app: first call desktop_clipboard(action=\"write_image\", path=\"local image path\") to put the image on the system clipboard, then open the app with desktop_open, use shortcuts (for example cmd+f to search the contact and press enter) to enter the target conversation, then paste (cmd+v / ctrl+v) and press enter to send.\n\
 Format:\n\
 ```diehao-desktop\n\

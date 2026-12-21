@@ -86,7 +86,7 @@ pub fn build_commander_system_instruction(
       .join("\n");
 
     return format!(
-      "Please break the following request into parallel work tasks and assign them to the colleagues around me:\n\nRequest: {goal_trim}\n\nColleagues who can help:\n{roster}\n\nOrganise the split as follows:\n1. In this step, only break down and assign the tasks; do not write the full finished output for them.\n2. Write each person\u0027s specific task and output requirements line by line in this format:\n{example_lines}\n3. Only reply briefly and directly if the user is just greeting (for example \u0027hello\u0027) with no actual request."
+      "Please break the following request into parallel work tasks and assign them to the colleagues around me:\n\nRequest: {goal_trim}\n\nColleagues who can help:\n{roster}\n\nOrganise the split as follows:\n1. In this step, only break down and assign the tasks; do not write the full finished output for them.\n2. Write each person's specific task and output requirements line by line in this format:\n{example_lines}\n3. Only reply briefly and directly if the user is just greeting (for example 'hello') with no actual request."
     );
   }
 
@@ -126,7 +126,7 @@ pub fn build_commander_system_instruction(
     .join("\n");
 
   format!(
-    "Act as the task coordinator for this collaboration (round {round}/{max_rounds}). Break the goal below into parallel sub-tasks and assign them to team members.\n\nUser goal:\n{goal_trim}\n\nCollaborators you can assign:\n{roster}\n\nRules:\n1. Focus on breaking down and assigning; do not write the full final output for the collaborators.\n2. Write one instruction line per assigned collaborator in this format (keep the full member identifier after @ unchanged; do not replace it with letters like A/B):\n{example_lines}\n3. Only reply briefly and directly if the user is just greeting (for example \u0027hello\u0027) with no real task."
+    "Act as the task coordinator for this collaboration (round {round}/{max_rounds}). Break the goal below into parallel sub-tasks and assign them to team members.\n\nUser goal:\n{goal_trim}\n\nCollaborators you can assign:\n{roster}\n\nRules:\n1. Focus on breaking down and assigning; do not write the full final output for the collaborators.\n2. Write one instruction line per assigned collaborator in this format (keep the full member identifier after @ unchanged; do not replace it with letters like A/B):\n{example_lines}\n3. Only reply briefly and directly if the user is just greeting (for example 'hello') with no real task."
   )
 }
 

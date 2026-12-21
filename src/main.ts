@@ -28143,6 +28143,7 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
         }
       }
       if (saved && modal === currentModal) {
+        if (currentModal.kind === "add") amdexOpenGate();
         await setModal({ kind: "none" });
       }
     } else if (currentModal.kind === "settings") {
@@ -28251,6 +28252,7 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
         }
       }
       if (saved && modal === currentModal) {
+        amdexOpenGate();
         await setModal({ kind: "none" });
       }
     } else if (currentModal.kind === "group-knowledge") {
@@ -30979,7 +30981,7 @@ function amdexClosePanels(except?: string): void {
     document.querySelector(".wx-plus-menu")?.remove();
   }
   if (removed && !document.querySelector(".amdex-pin-overlay")) {
-    void invoke("set_panes_visible", { visible: true }).catch(() => {});
+    amdexShowPanes();
   }
 }
 
@@ -30987,7 +30989,7 @@ function amdexSkillsPanel(): void {
   amdexClosePanels("skills");
   const reopening = Boolean(document.querySelector(".amdex-skills-overlay"));
   document.querySelector(".amdex-skills-overlay")?.remove();
-  if (!reopening) void invoke("set_panes_visible", { visible: false }).catch(() => {});
+  if (!reopening) amdexHidePanes();
   const custom: Array<{ name: string; prompt: string }> = (() => {
     try { return JSON.parse(localStorage.getItem("amdex-custom-skills") ?? "[]") as Array<{ name: string; prompt: string }>; } catch { return []; }
   })();
@@ -31060,7 +31062,7 @@ function amdexSkillsPanel(): void {
   document.body.appendChild(wrap);
   wrap.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest("[data-skills-close]") || t === wrap) { wrap.remove(); void invoke("set_panes_visible", { visible: true }).catch(() => {}); return; }
+    if (t.closest("[data-skills-close]") || t === wrap) { wrap.remove(); amdexShowPanes(); return; }
     const tab = t.closest<HTMLElement>("[data-skills-tab]");
     if (tab) {
       wrap.querySelectorAll<HTMLElement>("[data-skills-tab]").forEach((b) => b.classList.toggle("primary", b === tab));
@@ -31068,7 +31070,7 @@ function amdexSkillsPanel(): void {
       return;
     }
     const use = t.closest<HTMLElement>("[data-skill-use]");
-    if (use?.dataset.skillUse) { wrap.remove(); void invoke("set_panes_visible", { visible: true }).catch(() => {}); amdexUseSkill(use.dataset.skillUse); return; }
+    if (use?.dataset.skillUse) { wrap.remove(); amdexShowPanes(); amdexUseSkill(use.dataset.skillUse); return; }
     const del = t.closest<HTMLElement>("[data-skill-del]");
     if (del) {
       custom.splice(Number(del.dataset.skillDel), 1);
@@ -31155,10 +31157,70 @@ async function amdexCheckPin(pin: string): Promise<boolean> {
   if (!hash) return false;
   return (await amdexSha256(pin)) === hash;
 }
+// AMDEX startup gate (Boss rule): nothing opens until Boss clicks an account/group.
+let amdexStartupGate = true;
+function amdexShowPanes(): void {
+  if (amdexStartupGate) return;
+  amdexShowPanes();
+}
+function amdexHidePanes(): void {
+  amdexHidePanes();
+}
+function amdexOpenGate(): void {
+  if (!amdexStartupGate) return;
+  amdexStartupGate = false;
+  document.querySelector(".amdex-home-overlay")?.remove();
+  amdexShowPanes();
+}
+function amdexShowHome(): void {
+  const ensure = () => {
+    if (!amdexStartupGate) return;
+    const stage = document.querySelector<HTMLElement>(".wx-stage");
+    if (!stage || stage.querySelector(".amdex-home-overlay")) return;
+    const st: any = snapshot as any;
+    const accs: any[] = st?.accounts ?? [];
+    const grps: any[] = st?.groupChats ?? [];
+    const accChips = accs.map((a) => `<button type="button" class="amdex-home-chip" data-home-acc="${escapeHtml(a.uuid)}" data-home-pid="${escapeHtml(a.providerId)}">${amdexProvChip(a.providerId)}<span>${escapeHtml(localizeAccountAlias(a.alias))}</span>${amdexIsAccLocked(a.providerId, a.uuid) ? "<span>🔒</span>" : ""}</button>`).join("");
+    const grpChips = grps.map((g) => `<button type="button" class="amdex-home-chip" data-home-grp="${escapeHtml(g.id)}"><span>👥 ${escapeHtml(g.name)}</span>${amdexIsGroupLocked(g.id) ? "<span>🔒</span>" : ""}</button>`).join("");
+    const ov = document.createElement("div");
+    ov.className = "amdex-home-overlay";
+    ov.innerHTML = `<div class="amdex-home-card">
+      <img src="/logos/amdex.png" alt="AMDEX" class="amdex-home-logo" />
+      <div class="amdex-home-title">Assalam-o-Alaikum, Boss!</div>
+      <div class="amdex-home-sub">Koi account khula nahi hai. Jo account ya group chahiye, us par click karein — tabhi khulega.</div>
+      ${accChips ? `<div class="amdex-home-sec">Accounts</div><div class="amdex-home-chips">${accChips}</div>` : ""}
+      ${grpChips ? `<div class="amdex-home-sec">Groups</div><div class="amdex-home-chips">${grpChips}</div>` : ""}
+      <div class="amdex-home-credit">✦ Built by Ahmad ✦</div>
+    </div>`;
+    ov.addEventListener("click", (e) => {
+      const t = e.target as HTMLElement;
+      const accBtn = t.closest<HTMLElement>("[data-home-acc]");
+      if (accBtn?.dataset.homeAcc) {
+        const row = document.querySelector<HTMLElement>(`[data-switch-uuid="${accBtn.dataset.homeAcc}"]`);
+        if (row) { row.click(); return; }
+        amdexOpenGate();
+        return;
+      }
+      const grpBtn = t.closest<HTMLElement>("[data-home-grp]");
+      if (grpBtn?.dataset.homeGrp) {
+        const row = document.querySelector<HTMLElement>(`[data-select-group-id="${grpBtn.dataset.homeGrp}"]`);
+        if (row) { row.click(); return; }
+        amdexOpenGate();
+      }
+    });
+    stage.appendChild(ov);
+  };
+  ensure();
+  const timer = window.setInterval(() => {
+    if (!amdexStartupGate) { window.clearInterval(timer); return; }
+    ensure();
+  }, 600);
+  window.setTimeout(() => window.clearInterval(timer), 10 * 60 * 1000);
+}
 function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancellable = true): void {
   amdexClosePanels("pin");
   document.querySelector(".amdex-pin-overlay")?.remove();
-  void invoke("set_panes_visible", { visible: false }).catch(() => {});
+  amdexHidePanes();
   let entered = "";
   let attempts = 0;
   let cooldownUntil = 0;
@@ -31188,7 +31250,7 @@ function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancella
     if (await amdexCheckPin(entered)) {
       if (!targetLen) localStorage.setItem("amdex-lock-len", String(entered.length));
       wrap.remove();
-      void invoke("set_panes_visible", { visible: true }).catch(() => {});
+      amdexShowPanes();
       amdexSound("pop");
       onOk();
       return;
@@ -31207,7 +31269,7 @@ function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancella
   };
   wrap.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest("[data-pin-cancel]")) { wrap.remove(); void invoke("set_panes_visible", { visible: true }).catch(() => {}); return; }
+    if (t.closest("[data-pin-cancel]")) { wrap.remove(); amdexShowPanes(); return; }
     const b = t.closest<HTMLElement>("[data-pin]");
     if (!b?.dataset.pin) return;
     if (Date.now() < cooldownUntil) { if (msg) msg.textContent = "Thoda rukiye…"; return; }
@@ -31221,7 +31283,9 @@ function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancella
 }
 async function amdexLockAppNow(): Promise<void> {
   amdexSessionUnlocked.clear();
-  await invoke("set_panes_visible", { visible: false }).catch(() => {});
+  amdexStartupGate = true;
+  amdexHidePanes();
+  amdexShowHome();
   amdexPinPad("AMDEX Locked", "PIN daalein — aapke accounts aur chats mehfooz hain.", () => {
     if (snapshot) { snapshot.notice = "🔓 Welcome back, Boss!"; rerenderPreservingScroll(); }
   }, false);
@@ -31300,6 +31364,7 @@ function amdexInitLockSystem(): void {
         });
         return;
       }
+      amdexOpenGate();
     }
     const grpRow = t.closest<HTMLElement>("[data-select-group-id]");
     if (grpRow && !t.closest("[data-lock-group],[data-move-group-id]")) {
@@ -31312,6 +31377,7 @@ function amdexInitLockSystem(): void {
         });
         return;
       }
+      amdexOpenGate();
     }
   }, true);
   // Idle auto-lock
@@ -31327,9 +31393,12 @@ function amdexInitLockSystem(): void {
       void amdexLockAppNow();
     }
   }, 15000);
+  // Startup gate: no account/group opens until Boss clicks one.
+  amdexStartupGate = true;
+  amdexHidePanes();
+  amdexShowHome();
   // App lock at startup
   if (localStorage.getItem("amdex-lock-app") === "on" && amdexHasPin()) {
-    void invoke("set_panes_visible", { visible: false }).catch(() => {});
     amdexPinPad("AMDEX Locked", "Khush aamdeed — PIN daalein.", () => {}, false);
   }
 }
@@ -31376,7 +31445,7 @@ function amdexWhatsNew(): void {
 function amdexShowWhatsNew(): void {
   amdexClosePanels("whatsnew");
   document.querySelector(".amdex-whatsnew-overlay")?.remove();
-  void invoke("set_panes_visible", { visible: false }).catch(() => {});
+  amdexHidePanes();
   const overlay = document.createElement("div");
   overlay.className = "amdex-whatsnew-overlay";
   overlay.innerHTML = `
@@ -31385,6 +31454,7 @@ function amdexShowWhatsNew(): void {
       <div class="amdex-whatsnew-logo">✦</div>
       <h2>What's new in AMDEX</h2>
       <div class="amdex-whatsnew-scroll"><ul>
+        <li>🏠 <b>Home first</b> — no account opens until you click it. Locked accounts ask PIN first</li>
         <li>✦ <b>New Add Account flow</b> — name it, create it, login opens. No extra fields</li>
         <li>🎛️ <b>Settings, beautifully organised</b> — Security, Accounts, Tools, Look, Guards</li>
         <li>🌐 <b>English everywhere</b> — no Chinese text anywhere in the app</li>
@@ -31441,7 +31511,7 @@ function amdexShowWhatsNew(): void {
   const closeCard = () => {
     overlay.classList.add("hide");
     window.setTimeout(() => overlay.remove(), 350);
-    void invoke("set_panes_visible", { visible: true }).catch(() => {});
+    amdexShowPanes();
     amdexSound("ding");
   };
   overlay.querySelector(".amdex-whatsnew-ok")?.addEventListener("click", closeCard);

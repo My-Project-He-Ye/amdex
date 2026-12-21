@@ -399,7 +399,8 @@ impl SessionManager {
   /// Lock system: hide/show all account panes (native webviews sit above DOM overlays).
   pub async fn set_panes_visible(&self, app: &AppHandle, visible: bool) -> Result<(), String> {
     let labels: Vec<String> = {
-      let locked = self.inner.lock().await;
+      let mut locked = self.inner.lock().await;
+      locked.panes_locked_hidden = !visible;
       locked.warm_pool.values().map(|e| e.webview_label.clone()).collect()
     };
     for label in labels {
