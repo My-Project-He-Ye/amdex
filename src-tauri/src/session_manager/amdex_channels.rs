@@ -398,14 +398,34 @@ impl SessionManager {
 
   /// Lock system: hide/show all account panes (native webviews sit above DOM overlays).
   pub async fn set_panes_visible(&self, app: &AppHandle, visible: bool) -> Result<(), String> {
-    let labels: Vec<String> = {
+    let (labels, reload_label): (Vec<String>, Option<String>) = {
       let mut locked = self.inner.lock().await;
+      let was_hidden = locked.panes_locked_hidden;
       locked.panes_locked_hidden = !visible;
-      locked.warm_pool.values().map(|e| e.webview_label.clone()).collect()
+      let labels = locked.warm_pool.values().map(|e| e.webview_label.clone()).collect();
+      let reload_label = if visible && was_hidden {
+        locked.active_slot.as_ref().and_then(|slot| {
+          let pid = slot.account_key.provider_id.as_str();
+          if pid == "whatsapp" || pid == "telegramweb" || pid == "instagram" {
+            locked.warm_pool.get(&slot.account_key).map(|e| e.webview_label.clone())
+          } else {
+            None
+          }
+        })
+      } else {
+        None
+      };
+      Self::apply_desktop_layout_locked(app, &locked);
+      (labels, reload_label)
     };
     for label in labels {
       if let Some(wv) = app.get_webview(&label) {
         if visible { let _ = wv.show(); } else { let _ = wv.hide(); }
+      }
+    }
+    if let Some(label) = reload_label {
+      if let Some(wv) = app.get_webview(&label) {
+        let _ = wv.eval("try{location.reload()}catch(e){}");
       }
     }
     Ok(())

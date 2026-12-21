@@ -9163,13 +9163,13 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
         </div>
         <div class="setting-row amdex-about-row">
-          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.27</b> — ✦ Built by Ahmad ✦</span>
+          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.28</b> — ✦ Built by Ahmad ✦</span>
         </div>
         <div class="setting-row">
           <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
         </div>
         <div class="setting-row amdex-about-row">
-          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.27</b> — ✦ Built by Ahmad ✦</span>
+          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.28</b> — ✦ Built by Ahmad ✦</span>
         </div>
         <div class="setting-row">
           <span class="setting-label">VPN engine status</span>
@@ -28143,7 +28143,13 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
         }
       }
       if (saved && modal === currentModal) {
-        if (currentModal.kind === "add") amdexOpenGate();
+        if (currentModal.kind === "add") {
+          amdexOpenGate();
+          const created = (snapshot?.accounts ?? []).filter((a) => a.providerId === currentModal.providerId).sort((x, y) => String(y.uuid).localeCompare(String(x.uuid)))[0]
+            ?? (snapshot?.accounts ?? []).find((a) => a.providerId === currentModal.providerId && a.alias === alias);
+          const target = (snapshot?.accounts ?? []).find((a) => a.providerId === currentModal.providerId && a.alias === alias) ?? created;
+          if (target) void callCommand("switch_account", { providerId: target.providerId, uuid: target.uuid }, null);
+        }
         await setModal({ kind: "none" });
       }
     } else if (currentModal.kind === "settings") {
@@ -31249,6 +31255,7 @@ function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancella
     if (targetLen && entered.length < targetLen) return;
     if (await amdexCheckPin(entered)) {
       if (!targetLen) localStorage.setItem("amdex-lock-len", String(entered.length));
+      document.removeEventListener("keydown", onKey, true);
       wrap.remove();
       amdexShowPanes();
       amdexSound("pop");
@@ -31267,9 +31274,17 @@ function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancella
       if (msg) msg.textContent = "3 ghalat koshishein — 30 second rukiye.";
     } else if (msg) msg.textContent = `Ghalat PIN — dobara try karein (${3 - attempts} koshishein baqi)`;
   };
+  const onKey = (e: KeyboardEvent) => {
+    if (!document.body.contains(wrap)) { document.removeEventListener("keydown", onKey, true); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^[0-9]$/.test(e.key)) { e.preventDefault(); if (Date.now() >= cooldownUntil && entered.length < 6) { entered += e.key; render(); if (entered.length >= 4) void tryUnlock(); } }
+    else if (e.key === "Backspace") { e.preventDefault(); entered = entered.slice(0, -1); render(); }
+    else if (e.key === "Escape" && cancellable) { e.preventDefault(); document.removeEventListener("keydown", onKey, true); wrap.remove(); amdexShowPanes(); }
+  };
+  document.addEventListener("keydown", onKey, true);
   wrap.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest("[data-pin-cancel]")) { wrap.remove(); amdexShowPanes(); return; }
+    if (t.closest("[data-pin-cancel]")) { document.removeEventListener("keydown", onKey, true); wrap.remove(); amdexShowPanes(); return; }
     const b = t.closest<HTMLElement>("[data-pin]");
     if (!b?.dataset.pin) return;
     if (Date.now() < cooldownUntil) { if (msg) msg.textContent = "Thoda rukiye…"; return; }
@@ -31428,13 +31443,23 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.27";
+  const VERSION = "1.9.28";
   // AMDEX: remove the dead local Built-in Brain agent once (it needed a local server Boss does not run).
   if (localStorage.getItem("amdex-brain-cleaned") !== "1") {
-    localStorage.setItem("amdex-brain-cleaned", "1");
-    const locals = ((snapshot as any)?.externalAgents ?? []).filter((e: any) => String(e?.baseUrl ?? "").includes("127.0.0.1:3425") || String(e?.baseUrl ?? "").includes("127.0.0.1:11434"));
-    for (const e of locals) { void callCommand("delete_external_agent", { id: e.id }).catch(() => {}); }
-    if (locals.length > 0 && snapshot) { snapshot.notice = "🧹 Purana Built-in Brain hata diya — wo local server mangta tha jo aap ke paas nahi. API Agents ab saaf hain."; }
+    const brainTimer = window.setInterval(() => {
+      const agents = (snapshot as any)?.externalAgents;
+      if (!Array.isArray(agents)) return;
+      window.clearInterval(brainTimer);
+      localStorage.setItem("amdex-brain-cleaned", "1");
+      const locals = agents.filter((e: any) => {
+        const url = String(e?.baseUrl ?? e?.base_url ?? "").toLowerCase();
+        const name = `${e?.name ?? ""} ${e?.label ?? ""} ${e?.model ?? ""}`.toLowerCase();
+        return url.includes(":3425") || url.includes(":11434") || name.includes("local brain") || name.includes("built-in brain");
+      });
+      for (const e of locals) { void callCommand("delete_external_agent", { id: e.id }).catch(() => {}); }
+      if (locals.length > 0 && snapshot) { snapshot.notice = "🧹 Purana Built-in Brain hata diya — wo local server mangta tha jo aap ke paas nahi. API Agents ab saaf hain."; rerenderPreservingScroll(); }
+    }, 800);
+    window.setTimeout(() => window.clearInterval(brainTimer), 30000);
   }
   const credit = document.querySelector<HTMLElement>(".amdex-credit");
   if (credit) credit.textContent = "✦ Built by Ahmad ✦";
@@ -31454,6 +31479,8 @@ function amdexShowWhatsNew(): void {
       <div class="amdex-whatsnew-logo">✦</div>
       <h2>What's new in AMDEX</h2>
       <div class="amdex-whatsnew-scroll"><ul>
+        <li>🔧 <b>Inner screens fixed</b> — account pages now open properly every time</li>
+        <li>⌨️ <b>Keyboard PIN</b> — type your lock PIN with the keyboard too</li>
         <li>🏠 <b>Home first</b> — no account opens until you click it. Locked accounts ask PIN first</li>
         <li>✦ <b>New Add Account flow</b> — name it, create it, login opens. No extra fields</li>
         <li>🎛️ <b>Settings, beautifully organised</b> — Security, Accounts, Tools, Look, Guards</li>
