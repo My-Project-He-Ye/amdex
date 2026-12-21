@@ -750,7 +750,7 @@ mod tests {
 1. **@A（Muse）**：
 - 搭建 Rust CLI 骨架
 - 设计目录结构
-- **协作者B**：搜集主流 Rust 学习路径与踩坑点
+- **CollaboratorB**: 搜集主流 Rust 学习路径与踩坑点
 
 请按分工推进。"#;
 
@@ -785,7 +785,7 @@ mod tests {
     assert!(!prompt.contains("@gmail.com"));
     assert!(!prompt.contains("Muse"));
     assert!(!prompt.contains("Cue"));
-    assert!(prompt.contains("CollaboratorA（擅长：结构设计）"));
+    assert!(prompt.contains("Collaborator A (strength: 结构设计）"));
     assert!(prompt.contains("CollaboratorB"));
     assert!(prompt.contains("@A:"));
     assert!(prompt.contains("帮我做一份Rust学习计划"));

@@ -811,6 +811,6 @@ mod tests {
       extracted_text: Some(long_txt),
     };
     let res = extract_attachment_text(&att).expect("prefer extracted_text");
-    assert!(res.contains("内容过长已截断"));
+    assert!(res.contains("content too long and truncated"));
   }
 }

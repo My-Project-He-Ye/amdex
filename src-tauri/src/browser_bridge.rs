@@ -642,7 +642,7 @@ fn extract_balanced_json_candidates(text: &str) -> Vec<(usize, usize, &str)> {
         if in_str {
           if escaped {
             escaped = false;
-          } else if ch == '\\' {
+          } else if ch == '\\" {
             escaped = true;
           } else if ch == '"' {
             in_str = false;
@@ -2455,7 +2455,7 @@ async fn run_universal_react_loop(
       if format_retries < 2 && step < max_steps {
         format_retries += 1;
         history_logs.push(
-          "Format error: the last reply contained only explanation text and no valid JSON action. Next, output a single pure JSON object on its own line, e.g. {\'type\':\'click\',\'elementId\':\'e11\'}, otherwise it cannot run.".to_string(),
+          "Format error: the last reply contained only explanation text and no valid JSON action. Next, output a single pure JSON object on its own line, e.g. {\"type\":\"click\",\"elementId\":\"e11\"}, otherwise it cannot run.".to_string(),
         );
         continue;
       }
@@ -2799,7 +2799,7 @@ mod tests {
 
   #[test]
   fn parse_browser_action_supports_fenced_and_raw_json() {
-    let fenced = "First I click the search box.\n```browser_action\n{\'type\':\'click\',\'elementId\':\'e3\'}\n```";
+    let fenced = "First I click the search box.\n```browser_action\n{\"type\":\"click\",\"elementId\":\"e3\"}\n```";
     let (thought, act) = parse_browser_action(fenced).expect("should parse fenced");
     assert_eq!(thought, "First I click the search box.");
     assert_eq!(
@@ -2809,7 +2809,7 @@ mod tests {
       }
     );
 
-    let raw = "Typing the keyword {\'type\':\'type\',\'elementId\':\'e5\',\'text\':\'hello\',\'pressEnter\':true}";
+    let raw = "Typing the keyword {\"type\":\"type\",\"elementId\":\"e5\",\"text\":\"hello\",\"pressEnter\":true}";
     let (thought2, act2) = parse_browser_action(raw).expect("should parse trailing json");
     assert_eq!(thought2, "Typing the keyword");
     assert_eq!(
@@ -2929,7 +2929,7 @@ mod tests {
       .requires_approval
     );
 
-    let key_act = "Press ESC to close the popup\n```browser_action\n{\'type\':\'press_key\',\'key\':\'Escape\',\'modifiers\':[\'Shift\']}\n```";
+    let key_act = "Press ESC to close the popup\n```browser_action\n{\"type\":\"press_key\",\"key\":\"Escape\",\"modifiers\":[\"Shift\"]}\n```";
     let (_, parsed_key) = parse_browser_action(key_act).expect("should parse press_key");
     assert_eq!(
       parsed_key,
@@ -2939,7 +2939,7 @@ mod tests {
       }
     );
 
-    let save_act = "Save to notebook\n{\'type\':\'save_note\',\'title\':\'Test note\',\'content\':\'Body text\',\'tags\':[\'web\']}";
+    let save_act = "Save to notebook\n{\"type\":\"save_note\",\"title\":\"Test note\",\"content\":\"Body text\",\"tags\":[\"web\"]}";
     let (_, parsed_save) = parse_browser_action(save_act).expect("should parse save_note");
     assert_eq!(
       parsed_save,

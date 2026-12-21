@@ -2569,7 +2569,7 @@ mod tests {
 
     let encrypted = encrypt_sync_bundle(&payload, "pass1234").expect("encrypt ok");
     let err = decrypt_sync_bundle(&encrypted, "wrong999").unwrap_err();
-    assert!(err.contains("口令错误"));
+    assert!(err.contains("Wrong sync passphrase"));
     let dec = decrypt_sync_bundle(&encrypted, "pass1234").expect("decrypt ok");
     assert_eq!(dec.accounts.len(), 1);
     assert_eq!(dec.accounts[0].alias, "work@example.com");
@@ -2603,7 +2603,7 @@ mod tests {
     assert_eq!(pass, "123456");
 
     let err = parse_lan_target("8.8.8.8:8080", "123456").unwrap_err();
-    assert!(err.contains("内网"));
+    assert!(err.contains("LAN"));
   }
 
   #[test]

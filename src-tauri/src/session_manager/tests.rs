@@ -468,7 +468,7 @@
       )
       .await
       .unwrap();
-    assert!(p1.contains("请侧重从「审查并发与边界条件」视角回答。"));
+    assert!(p1.contains("Please focus on answering from the '审查并发与边界条件' perspective."));
     assert!(p1.contains("参考背景：\n核心约束：低内存，禁止写注释"));
     assert!(p1.contains("回答要求：\n- 《简洁输出》：只输出结论与风险"));
     assert!(!p1.contains("不应注入此条技能"));
@@ -720,7 +720,7 @@
       .build_turn_prompt_for_member("g-hybrid-1", &api_key, 0, "m1", "u1", "开始评审", None, 0)
       .await
       .unwrap();
-    assert!(sys.contains("[背景资料]\n背景约束：低功耗"));
+    assert!(sys.contains("[Background material]\n背景约束：低功耗"));
     assert!(usr.contains("[接力标记说明]"));
     assert!(full.contains("ClaudeCLI"));
 
@@ -751,7 +751,7 @@
     );
     assert_eq!(
       sanitized,
-      "核心约束：低内存\n已有结论（议题：可以帮我做什么）\n- 观点1: 回复一\n- 观点2: 回复二\n- 备注: 保留"
+      "核心约束：低内存\nExisting conclusions (topic: 可以帮我做什么)\n- View 1: 回复一\n- View 2: 回复二\n- 备注: 保留"
     );
     let mut muse_healthy = make_test_account(
       ProviderId::muse(),
@@ -945,7 +945,7 @@
       5_000,
     )
     .unwrap_err();
-    assert!(err.contains("耗尽") || err.contains("待授权"));
+    assert!(err.contains("out of quota") || err.contains("authorisation"));
 
     drop(locked);
     let _ = std::fs::remove_dir_all(&temp_dir);
@@ -1086,7 +1086,7 @@
     let hark_ctx = SessionManager::sanitize_shared_context_for_hark(
       "[本轮结论汇总 · API方案]\n- a@gmail.com: 使用 REST\n- 约束: 低内存",
     );
-    assert!(hark_ctx.contains("背景要点（API方案）："));
+    assert!(hark_ctx.contains("Background points (API方案):"));
     assert!(hark_ctx.contains("- 使用 REST"));
     assert!(!hark_ctx.contains("观点1"));
   }
@@ -1339,7 +1339,7 @@
       &key,
       vid,
       None,
-      Some("已登录账号".to_string()),
+      Some("Logged-in account".to_string()),
       None,
       None,
       None,
@@ -1347,7 +1347,7 @@
     );
     assert!(became_auth1);
     assert!(snap1.is_some());
-    assert_eq!(locked.store.accounts[0].alias, "已登录账号");
+    assert_eq!(locked.store.accounts[0].alias, "Logged-in account");
     assert!(locked.store.accounts[0].auto_alias);
 
     // 2. Display name replaces generic "已登录账号" while still keeping auto_alias = true.
@@ -1383,13 +1383,13 @@
     assert!(!locked.store.accounts[0].auto_alias);
 
     // 4. Logout on a soft-fallback placeholder reverts "已登录账号" -> "待登录账号".
-    locked.store.accounts[0].alias = "已登录账号".to_string();
+    locked.store.accounts[0].alias = "Logged-in account".to_string();
     locked.store.accounts[0].auto_alias = true;
     let snap_out = SessionManager::apply_logged_out_state_locked(&mut locked, &key, vid)
       .expect("logout should emit snapshot");
     let out_acc = &snap_out.accounts[0];
     assert_eq!(out_acc.auth_state, AuthState::LoggedOut);
-    assert_eq!(out_acc.alias, "待登录账号");
+    assert_eq!(out_acc.alias, "Account to log in");
     assert!(out_acc.auto_alias);
 
     drop(locked);
@@ -1404,7 +1404,7 @@
     );
     assert_eq!(
       SessionManager::format_notification_preview("   ", true, false),
-      "[收到图片/附件回复]"
+      "[Image/attachment reply received]"
     );
     let long = "啊".repeat(90);
     let out = SessionManager::format_notification_preview(&long, false, false);
@@ -1428,7 +1428,7 @@
     assert_eq!(SessionManager::format_popup_title(&shim), "l.meta.ai");
     assert_eq!(
       SessionManager::format_popup_title(&Url::parse("https://accounts.google.com/o/oauth2").unwrap()),
-      "登录认证 · accounts.google.com"
+      "Login authentication · accounts.google.com"
     );
     assert_eq!(
       SessionManager::format_popup_title(&Url::parse("https://muse.ai/login").unwrap()),
@@ -2195,7 +2195,7 @@
       .build_turn_prompt_for_member(&group_id, &k_hark, 1, "a2-hark", "u2-ask", "@Hark1 请看下", None, 0)
       .await
       .unwrap();
-    assert!(p_delta.contains("群内其他成员最近回复："));
+    assert!(p_delta.contains("New replies from other members"));
     assert!(p_delta.contains("- Muse1: "));
     assert!(p_delta.contains("- alice: 邮箱成员建议补充超时重试"));
     assert!(!p_delta.contains("@example.com"));
@@ -2358,7 +2358,7 @@
       },
     ];
     let prompt = SessionManager::build_a2a_relay_prompt("ChatGPT", "配图已生成", &deliverables);
-    assert!(prompt.contains("[上一跳交付物]"));
+    assert!(prompt.contains("[Previous step deliverable]"));
     assert!(prompt.contains("[image] 图片 1: /tmp/poster.png"));
     assert!(prompt.contains("[url] https://example.com/ref"));
   }

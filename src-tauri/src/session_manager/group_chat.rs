@@ -268,8 +268,10 @@ impl SessionManager {
           let inner = &after[open_len..open_len + close_rel];
           if !inner.is_empty() && inner.chars().count() <= 80 && !inner.contains('\n') {
             if inner == "all members"
+              || inner == "全体成员"
               || inner == "全体"
               || inner == "所有人"
+              || inner == "大家"
               || inner.eq_ignore_ascii_case("all")
             {
               return (true, Vec::new());
@@ -3888,6 +3890,7 @@ impl SessionManager {
       let t = line.trim();
       if let Some(inner) = t
         .strip_prefix("[Round conclusion summary")
+        .or_else(|| t.strip_prefix("[本轮结论汇总"))
         .and_then(|s| s.strip_suffix(']'))
       {
         idx = 0;
@@ -3895,7 +3898,7 @@ impl SessionManager {
         out_lines.push(if topic.is_empty() {
           "Existing conclusions".to_string()
         } else {
-          format!("Existing conclusions (topic: {topic}）")
+          format!("Existing conclusions (topic: {topic})")
         });
         continue;
       }
@@ -4025,7 +4028,7 @@ impl SessionManager {
       }
       if let Some(inner) = t
         .strip_prefix("Existing conclusions (topic: ")
-        .and_then(|s| s.strip_suffix('）'))
+        .and_then(|s| s.strip_suffix(')').or_else(|| s.strip_suffix('）')))
       {
         out_lines.push(format!("Background points ({inner}):"));
         continue;

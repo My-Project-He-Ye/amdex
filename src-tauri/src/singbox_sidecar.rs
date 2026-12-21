@@ -3577,7 +3577,7 @@ proxies:
     let nodes = parse_subscription_content(&encoded_sub).unwrap();
     assert_eq!(nodes.len(), 5);
     assert_eq!(nodes[0].name, "JapanWS");
-    assert_eq!(nodes[1].name, "HongKongSS");
+    assert_eq!(nodes[1].name, "香港SS");
     assert_eq!(nodes[2].name, "US-Reality");
     assert_eq!(nodes[3].protocol, "hysteria2");
     assert_eq!(nodes[4].protocol, "anytls");

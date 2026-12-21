@@ -2241,7 +2241,7 @@ mod tests {
     let long_txt: String = "段落\n".repeat(650);
     let chunks = split_text_chunks(&long_txt, 500, 3);
     assert_eq!(chunks.len(), 3);
-    assert!(chunks.last().unwrap().contains("已截断"));
+    assert!(chunks.last().unwrap().contains("truncated"));
 
     assert!(matches!(parse_im_command("/help"), Some(ImCommand::Help)));
     assert!(matches!(parse_im_command("／help"), Some(ImCommand::Help)));
