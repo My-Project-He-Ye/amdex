@@ -28,7 +28,19 @@ pub enum ResolvedMemberTransport {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn normalize_external_agent_input(
+pub /// Friendly, easy-English AI errors (Boss should never see raw API text).
+fn friendly_ai_error(detail: &str) -> String {
+  let d = detail.to_lowercase();
+  if d.contains("10061") || d.contains("connection refused") || d.contains("actively refused") {
+    return "Built-in Brain is OFF: it needs a local AI server (like Ollama) running on this PC. No problem — your ChatGPT, Claude and Gemini accounts work without it. Please chat with those accounts.".to_string();
+  }
+  if d.contains("timed out") || d.contains("timeout") {
+    return "The AI took too long to reply. Please check your internet (or turn the VPN on) and try again.".to_string();
+  }
+  format!("AI request failed. Please try again. (detail: {detail})")
+}
+
+fn normalize_external_agent_input(
   id: Option<&str>,
   kind: ExternalAgentKind,
   name: &str,
@@ -491,17 +503,14 @@ where
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(120))
         .build()
-        .map_err(|e| format!("初始化 HTTP/1.1 API 客户端失败: {e}"))?;
+        .map_err(|e| format!("Could not start the AI connection: {e}"))?;
       build_req(&fresh_cli)
         .send()
         .await
-        .map_err(|e| format!("请求模型 API 失败: {}", crate::protocol_client::format_reqwest_error(&e)))?
+        .map_err(|e| friendly_ai_error(&crate::protocol_client::format_reqwest_error(&e)))?
     }
     Err(e) => {
-      return Err(format!(
-        "请求模型 API 失败: {}",
-        crate::protocol_client::format_reqwest_error(&e)
-      ));
+      return Err(friendly_ai_error(&crate::protocol_client::format_reqwest_error(&e)));
     }
   };
 
@@ -857,18 +866,15 @@ where
           .connect_timeout(Duration::from_secs(15))
           .timeout(Duration::from_secs(120))
           .build()
-          .map_err(|e| format!("初始化 HTTP/1.1 API 客户端失败: {e}"))?;
+          .map_err(|e| format!("Could not start the AI connection: {e}"))?;
         client = fresh_cli;
         build_step_req(&client)
           .send()
           .await
-          .map_err(|e| format!("请求模型 API 失败: {}", crate::protocol_client::format_reqwest_error(&e)))?
+          .map_err(|e| friendly_ai_error(&crate::protocol_client::format_reqwest_error(&e)))?
       }
       Err(e) => {
-        return Err(format!(
-          "请求模型 API 失败: {}",
-          crate::protocol_client::format_reqwest_error(&e)
-        ));
+        return Err(friendly_ai_error(&crate::protocol_client::format_reqwest_error(&e)));
       }
     };
     let status = resp.status();

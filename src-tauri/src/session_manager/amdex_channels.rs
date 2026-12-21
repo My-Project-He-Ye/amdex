@@ -317,6 +317,20 @@ impl SessionManager {
     Ok(ip.to_string())
   }
 
+  async fn ensure_warp_profile_text(&self, app: &AppHandle) -> Result<String, String> {
+    let wgcf = find_vpn_binary(app, "wgcf.exe").ok_or_else(|| "no wgcf".to_string())?;
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("vpn").join("warp");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let profile = dir.join("wgcf-profile.conf");
+    if !profile.exists() {
+      for args in [["register", "--accept-tos"].as_slice(), ["generate"].as_slice()] {
+        let out = std::process::Command::new(&wgcf).args(args).current_dir(&dir).output().map_err(|e| e.to_string())?;
+        if !out.status.success() { return Err("wgcf failed".to_string()); }
+      }
+    }
+    std::fs::read_to_string(&profile).map_err(|e| e.to_string())
+  }
+
   /// Proxy Chain backup: WARP sing-box on port 9051 (best effort).
   async fn start_backup_warp(self: &Arc<Self>, app: &AppHandle) -> Result<(), String> {
     let wgcf = find_vpn_binary(app, "wgcf.exe").ok_or_else(|| "no wgcf".to_string())?;
@@ -833,6 +847,30 @@ impl SessionManager {
         }
       }
     }
+    // Final attempt: WARP (fast, works where Tor is blocked).
+    kill_all_engines().await;
+    if let Ok(profile_text) = self.ensure_warp_profile_text(app).await {
+      if let Ok(base) = parse_wg_config(&profile_text) {
+        for port_try in [2408u16, 500, 4500, 1701] {
+          let mut wg = base.clone();
+          wg["server_port"] = serde_json::json!(port_try);
+          kill_all_engines().await;
+          if self.start_singbox(app, wg, 9050).await.is_err() { continue; }
+          if let Ok(ip) = self.vpn_verify_traffic(10).await {
+            {
+              let mut locked = self.inner.lock().await;
+              locked.store.settings.vpn_country = cc.clone();
+              locked.store.settings.vpn_engine = "warp".to_string();
+              locked.store.settings.vpn_enabled = true;
+              let _ = locked.persist_metadata();
+            }
+            ACTIVE_PROXY_PORT.store(9050, std::sync::atomic::Ordering::SeqCst);
+            self.apply_vpn_routing(app).await?;
+            return Ok(format!("AMDEX VPN connected (WARP) · {ip}"));
+          }
+        }
+      }
+    }
     // All paths failed: never leave panes on a dead tunnel.
     kill_all_engines().await;
     {
@@ -950,7 +988,9 @@ impl SessionManager {
         // ride the VPN or it cannot connect from Pakistan at all.
         let messaging_on_tor = tor_engine && matches!(pid.as_str(), "whatsapp" | "instagram");
         if !messaging_on_tor && picked.iter().any(|p| p == &pid) {
-          if acc.proxy_url.as_deref() != Some("socks5://127.0.0.1:9050") {
+          // Telegram panes are always restarted on route apply: a pane that
+          // loaded direct (timeout page) must reload through the VPN.
+          if pid == "telegramweb" || acc.proxy_url.as_deref() != Some("socks5://127.0.0.1:9050") {
             changed.push(AccountKey { provider_id: acc.provider_id.clone(), uuid: acc.uuid.clone() });
           }
           acc.proxy_url = Some("socks5://127.0.0.1:9050".to_string());

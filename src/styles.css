@@ -16095,3 +16095,23 @@ html.amdex-perf #group-send-btn, html.amdex-perf .send-btn{ animation:none; }
   border-radius: 12px !important; padding: 6px 10px !important;
 }
 .amdex-credit{ font-weight:700 !important; letter-spacing:.4px; }
+
+/* 1.9.18 — visible new look */
+.amdex-whatsnew-credit{ text-align:center; margin-top:12px; font-weight:700; color:#7c3aed; letter-spacing:.4px; }
+.wx-sidebar, .sidebar, .wx-rail{
+  background: linear-gradient(180deg, rgba(99,102,241,.16), rgba(236,72,153,.10) 55%, rgba(245,158,11,.10)) !important;
+  backdrop-filter: blur(14px) !important;
+}
+.wx-rail-btn, .rail-btn{ transform: scale(1.12); }
+.wx-contact-row, .account-row{
+  background: linear-gradient(180deg, rgba(255,255,255,.92), rgba(243,239,255,.88)) !important;
+  border-radius: 16px !important; margin: 5px 6px !important;
+  box-shadow: 0 6px 16px rgba(99,102,241,.13), inset 0 1px 0 #fff !important;
+}
+html[data-theme="dark"] .wx-contact-row, html[data-theme="dark"] .account-row{
+  background: linear-gradient(180deg, rgba(52,48,86,.95), rgba(38,34,66,.95)) !important;
+}
+.wx-topbar, .topbar, .wx-header{
+  background: linear-gradient(92deg, rgba(99,102,241,.20), rgba(168,85,247,.16), rgba(236,72,153,.14)) !important;
+  backdrop-filter: blur(12px) !important;
+}

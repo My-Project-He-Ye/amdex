@@ -30212,24 +30212,36 @@ async function refreshVpnChip(): Promise<void> {
   } catch { /* chip stays */ }
 }
 function amdexWhatsNew(): void {
-  const VERSION = "1.9.17";
+  // One-time switch to the bright new look so the change is visible.
+  try {
+    if (localStorage.getItem("amdex-light-migrated") !== "1") {
+      localStorage.setItem("amdex-light-migrated", "1");
+      themeMode = "light";
+      localStorage.setItem(THEME_STORAGE_KEY, "light");
+      applyTheme();
+      rerenderPreservingScroll();
+    }
+  } catch { /* ignore */ }
+  const VERSION = "1.9.18";
   const credit = document.querySelector<HTMLElement>(".amdex-credit");
-  if (credit && !credit.textContent?.includes("v" + VERSION)) credit.textContent = (credit.textContent ?? "") + " · v" + VERSION;
+  if (credit) credit.textContent = "✦ Built by Ahmad ✦";
   if (localStorage.getItem("amdex-seen-version") === VERSION) return;
   const overlay = document.createElement("div");
   overlay.className = "amdex-whatsnew-overlay";
   overlay.innerHTML = `
     <div class="amdex-whatsnew-card">
       <div class="amdex-whatsnew-logo">✦</div>
-      <h2>AMDEX ${VERSION} — naya kya hai?</h2>
+      <h2>What's new in AMDEX</h2>
       <ul>
-        <li>🔁 <b>Proxy Chain</b> — ek proxy band ho to app khud doosri par switch ho jati hai</li>
-        <li>✈️ <b>Telegram fix</b> — ab VPN ke saath Telegram chalegi</li>
-        <li>🛡️ <b>Ek-button VPN</b> — direct na chale to khud bridge se connect</li>
-        <li>🔘 <b>3D buttons</b> — dabane par dhaste hain, shine + ripple</li>
-        <li>↕️ <b>Accounts uper/neeche</b> — baray ▲▼ buttons, ek click</li>
+        <li>🛡️ <b>VPN</b> — one button, connects by itself</li>
+        <li>✈️ <b>Telegram</b> — now works with the VPN</li>
+        <li>🔁 <b>Backup proxy</b> — if one stops, the other starts</li>
+        <li>🔘 <b>New 3D buttons</b> — soft, smooth, fun to press</li>
+        <li>↕️ <b>Move accounts</b> — up/down with ▲▼ buttons</li>
+        <li>☀️ <b>New bright look</b> — clean and easy on the eyes</li>
       </ul>
-      <button type="button" class="btn primary amdex-whatsnew-ok">Shukriya, chalayein! 🚀</button>
+      <button type="button" class="btn primary amdex-whatsnew-ok">Start 🚀</button>
+      <div class="amdex-whatsnew-credit">✦ Built by Ahmad ✦</div>
     </div>`;
   document.body.appendChild(overlay);
   overlay.querySelector(".amdex-whatsnew-ok")?.addEventListener("click", () => {
