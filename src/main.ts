@@ -16146,6 +16146,9 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
           <button id="group-board-btn" class="wx-hdr-btn" type="button" title="Board of Directors: each AI plays a role">🎩 Board</button>
           <button id="group-notes-btn" class="wx-hdr-btn" type="button" title="Ask using your Notebook as context">🧠 Ask Notes</button>
           <button id="group-auto-btn" class="wx-hdr-btn" type="button" title="Smart route: simple question to fast AI, hard to all">🤖 Auto</button>
+          <button id="group-battle-btn" class="wx-hdr-btn" type="button" title="Battle Arena: do AI jawabon mein se behtar chunein, jeetne wale ki rating barhegi">⚔️ Battle</button>
+          <button id="group-fork-btn" class="wx-hdr-btn" type="button" title="Time-Travel Fork: is guftagu ki nayi branch banayein, purani mehfooz rahegi">⏳ Fork</button>
+          <button id="group-league-btn" class="wx-hdr-btn" type="button" title="AI League: kis AI ki rating sab se zyada hai">🏆 League</button>
       </div>
     </div>
   `;
@@ -19621,6 +19624,97 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     } finally { wowBusy = false; }
   });
 
+  type EloRec = { rating: number; wins: number; losses: number };
+  const loadElo = (): Record<string, EloRec> => {
+    try { return JSON.parse(localStorage.getItem("amdex-elo") ?? "{}") as Record<string, EloRec>; } catch { return {}; }
+  };
+  const eloOf = (elo: Record<string, EloRec>, name: string): EloRec => elo[name] ?? { rating: 1200, wins: 0, losses: 0 };
+  const showLeague = () => {
+    const elo = loadElo();
+    const rows = Object.entries(elo).sort((a, b) => b[1].rating - a[1].rating);
+    document.querySelector(".amdex-league-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-league-overlay amdex-skills-overlay";
+    wrap.innerHTML = `<div class="amdex-skills-card">
+      <div class="amdex-skills-head"><h2>🏆 AI League</h2><button type="button" class="btn mini-btn" data-league-close="1">✕ Band karein</button></div>
+      <p class="amdex-skills-sub">Battle mein jeetne par rating barhti hai, haarne par ghatti hai — bilkul chess ki tarah. Rating 1200 se shuru hoti hai.</p>
+      ${rows.length === 0 ? "<p>Abhi koi battle nahi hua. Group mein sawal bhejein, phir ⚔️ Battle dabayein.</p>" : rows.map(([name, r], i) => `
+        <div class="amdex-skill-card"><div class="amdex-skill-ic">${i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : "⭐"}</div>
+        <div class="amdex-skill-body"><b>${escapeHtml(name)}</b><span>Rating ${Math.round(r.rating)} · Jeet ${r.wins} · Haar ${r.losses}</span></div></div>`).join("")}
+    </div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-league-close]") || e.target === wrap) wrap.remove(); });
+  };
+
+  document.querySelector("#group-league-btn")?.addEventListener("click", () => showLeague());
+
+  document.querySelector("#group-battle-btn")?.addEventListener("click", () => {
+    const round = latestRound();
+    if (!round || round.replies.length < 2) {
+      if (snapshot) { snapshot.notice = "⚔️ Battle ke liye pehle group mein sawal bhejein aur kam az kam 2 jawab aane dein."; rerenderPreservingScroll(); }
+      return;
+    }
+    const pool = [...round.replies].sort(() => Math.random() - 0.5).slice(0, 2);
+    const [a, b] = pool.map((m) => ({ name: resolveGroupMessageSenderName(state, m), text: m.content.trim() }));
+    document.querySelector(".amdex-battle-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-battle-overlay amdex-skills-overlay";
+    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(920px,96vw)">
+      <div class="amdex-skills-head"><h2>⚔️ Battle Arena</h2><button type="button" class="btn mini-btn" data-battle-close="1">✕</button></div>
+      <p class="amdex-skills-sub">Sawal: <b>${escapeHtml(round.question.slice(0, 200))}</b><br/>Kaun sa jawab behtar hai? Jeetne wale ki League rating barhegi.</p>
+      <div class="amdex-battle-grid">
+        <div class="amdex-battle-side"><h3>🅰️ ${escapeHtml(a.name)}</h3><div class="amdex-battle-text">${escapeHtml(a.text.slice(0, 2500))}</div>
+        <button type="button" class="btn primary" data-battle-win="a">🏆 ${escapeHtml(a.name)} jeeta</button></div>
+        <div class="amdex-battle-side"><h3>🅱️ ${escapeHtml(b.name)}</h3><div class="amdex-battle-text">${escapeHtml(b.text.slice(0, 2500))}</div>
+        <button type="button" class="btn primary" data-battle-win="b">🏆 ${escapeHtml(b.name)} jeeta</button></div>
+      </div></div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-battle-close]") || t === wrap) { wrap.remove(); return; }
+      const win = t.closest<HTMLElement>("[data-battle-win]")?.dataset.battleWin;
+      if (!win) return;
+      const elo = loadElo();
+      const ra = eloOf(elo, a.name); const rb = eloOf(elo, b.name);
+      const ea = 1 / (1 + Math.pow(10, (rb.rating - ra.rating) / 400));
+      const sa = win === "a" ? 1 : 0;
+      ra.rating += 32 * (sa - ea); rb.rating += 32 * ((1 - sa) - (1 - ea));
+      if (sa === 1) { ra.wins += 1; rb.losses += 1; } else { rb.wins += 1; ra.losses += 1; }
+      elo[a.name] = ra; elo[b.name] = rb;
+      localStorage.setItem("amdex-elo", JSON.stringify(elo));
+      wrap.remove();
+      amdexSound("pop");
+      if (snapshot) { snapshot.notice = `🏆 ${win === "a" ? a.name : b.name} jeet gaya! Rating ab ${Math.round(win === "a" ? ra.rating : rb.rating)}. 🏆 League mein poori list dekhein.`; rerenderPreservingScroll(); }
+    });
+  });
+
+  document.querySelector("#group-fork-btn")?.addEventListener("click", async () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    if (!g || wowBusy) return;
+    wowBusy = true;
+    try {
+      const forkName = `⏳ Fork — ${g.name}`;
+      const ok = await callCommand("create_group_chat", { name: forkName, members: g.members });
+      if (!ok) { if (snapshot) { snapshot.notice = "Fork nahi ban saka — dobara try karein."; rerenderPreservingScroll(); } return; }
+      const rounds: string[] = [];
+      let curQ = "";
+      for (const m of g.messages) {
+        if (m.role === "user") { curQ = m.content.trim().slice(0, 300); }
+        else if (m.content.trim()) rounds.push(`Q: ${curQ}\nA (${resolveGroupMessageSenderName(state, m)}): ${m.content.trim().slice(0, 400)}`);
+      }
+      const context = rounds.slice(-6).join("\n\n---\n\n");
+      let newGid = "";
+      for (let i = 0; i < 20 && !newGid; i += 1) {
+        await new Promise((r) => setTimeout(r, 400));
+        newGid = (snapshot?.groupChats ?? []).find((x) => x.name === forkName)?.id ?? "";
+      }
+      if (newGid) {
+        await sendWow(newGid, `TIME-TRAVEL FORK — This is a new branch of our earlier conversation. Earlier discussion (for context only):\n\n${context || "(no earlier rounds yet)"}\n\nFrom now on, continue fresh from here. Acknowledge in one short line that you remember the context, then wait for my next question.`);
+      }
+      if (snapshot) { snapshot.notice = `⏳ Fork ban gaya: "${forkName}" — groups list mein milega. Purani guftagu mehfooz hai, nayi branch alag chalegi.`; rerenderPreservingScroll(); }
+    } finally { wowBusy = false; }
+  });
+
   document.querySelector("#group-mission-btn")?.addEventListener("click", async () => {
     const gid = state.activeGroupId;
     if (!gid || wowBusy) return;
@@ -20358,7 +20452,16 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         if (h >= 5 && h < 11) return "[Focus Governor: morning — give a clear, energetic, well-structured answer.]\n\n";
         return "";
       })();
-      const combinedContent = governorPrefix + [raw, attachBlock].filter(Boolean).join("\n\n");
+      const memoryPrefix = (() => {
+        if (localStorage.getItem("amdex-memory-on") === "off") return "";
+        try {
+          const facts = JSON.parse(localStorage.getItem("amdex-memory-facts") ?? "[]") as string[];
+          const clean = facts.map((f) => f.trim()).filter(Boolean).slice(0, 12);
+          if (clean.length === 0) return "";
+          return `[AMDEX Memory — remember these facts about the user in every reply: ${clean.join("; ")}]\n\n`;
+        } catch { return ""; }
+      })();
+      const combinedContent = memoryPrefix + governorPrefix + [raw, attachBlock].filter(Boolean).join("\n\n");
       const uploadAttachments = await buildUploadAttachmentsWithPdfText(binFiles);
       const group = state.groupChats.find((g) => g.id === gid);
       const chosen = (groupTargets[gid] ?? []).filter((t) =>
@@ -30287,6 +30390,7 @@ function amdexSkillsPanel(): void {
       <div class="amdex-skills-tabs">
         <button type="button" class="btn mini-btn primary" data-skills-tab="skills">⭐ Skills</button>
         <button type="button" class="btn mini-btn" data-skills-tab="plugins">🔌 Plugins</button>
+        <button type="button" class="btn mini-btn" data-skills-tab="yaad">🧠 Yaad</button>
       </div>
       <div data-skills-pane="skills">
         <p class="amdex-skills-sub">Skill chunein → <b>Use</b> dabayein → message box mein tayyar prompt aa jayega. Bas [brackets] mein apni detail likh kar Send karein.</p>
@@ -30299,6 +30403,17 @@ function amdexSkillsPanel(): void {
           <input id="amdex-skill-name" class="modal-input" placeholder="Skill ka naam (masalan: Meri Email)" />
           <textarea id="amdex-skill-prompt" class="modal-input" rows="2" placeholder="Prompt likhein… [brackets] mein wo jagah jahan detail badlegi"></textarea>
           <button type="button" class="btn primary" data-skill-add="1">Save skill</button>
+        </div>
+      </div>
+      <div data-skills-pane="yaad" style="display:none">
+        <p class="amdex-skills-sub">AMDEX aapke baare mein yaad rakhega — har AI ko ye baatein khud bata di jayengi, taake jawab aapke kaam ke hon. Masalan: "Main guest posting ka kaam karta hoon", "Mujhe Roman Urdu mein jawab pasand hai".</p>
+        <div class="amdex-skill-add">
+          <input id="amdex-fact-input" class="modal-input" placeholder="Ek baat likhein jo AMDEX yaad rakhe…" />
+          <button type="button" class="btn primary" data-fact-add="1">🧠 Yaad karwao</button>
+          <button type="button" class="btn mini-btn" data-fact-toggle="1">${localStorage.getItem("amdex-memory-on") === "off" ? "Yaad: OFF (ON karein)" : "Yaad: ON ✓ (OFF karein)"}</button>
+        </div>
+        <div class="amdex-skills-grid" style="margin-top:12px">
+          ${(() => { try { return (JSON.parse(localStorage.getItem("amdex-memory-facts") ?? "[]") as string[]).map((f, i) => `<div class="amdex-skill-card"><div class="amdex-skill-ic">🧠</div><div class="amdex-skill-body"><span>${escapeHtml(f)}</span></div><button type="button" class="btn mini-btn danger" data-fact-del="${i}">✕</button></div>`).join(""); } catch { return ""; } })()}
         </div>
       </div>
       <div data-skills-pane="plugins" style="display:none">
@@ -30340,6 +30455,33 @@ function amdexSkillsPanel(): void {
       custom.push({ name, prompt });
       localStorage.setItem("amdex-custom-skills", JSON.stringify(custom));
       amdexSkillsPanel();
+      return;
+    }
+    if (t.closest("[data-fact-add]")) {
+      const v = (wrap.querySelector<HTMLInputElement>("#amdex-fact-input")?.value ?? "").trim();
+      if (!v) return;
+      let facts: string[] = [];
+      try { facts = JSON.parse(localStorage.getItem("amdex-memory-facts") ?? "[]") as string[]; } catch { facts = []; }
+      facts.push(v);
+      localStorage.setItem("amdex-memory-facts", JSON.stringify(facts));
+      amdexSkillsPanel();
+      document.querySelector<HTMLElement>('[data-skills-tab="yaad"]')?.click();
+      return;
+    }
+    const fdel = t.closest<HTMLElement>("[data-fact-del]");
+    if (fdel) {
+      let facts: string[] = [];
+      try { facts = JSON.parse(localStorage.getItem("amdex-memory-facts") ?? "[]") as string[]; } catch { facts = []; }
+      facts.splice(Number(fdel.dataset.factDel), 1);
+      localStorage.setItem("amdex-memory-facts", JSON.stringify(facts));
+      amdexSkillsPanel();
+      document.querySelector<HTMLElement>('[data-skills-tab="yaad"]')?.click();
+      return;
+    }
+    if (t.closest("[data-fact-toggle]")) {
+      localStorage.setItem("amdex-memory-on", localStorage.getItem("amdex-memory-on") === "off" ? "on" : "off");
+      amdexSkillsPanel();
+      document.querySelector<HTMLElement>('[data-skills-tab="yaad"]')?.click();
       return;
     }
     const pl = t.closest<HTMLElement>("[data-plugin-key]");
@@ -30400,6 +30542,9 @@ function amdexWhatsNew(): void {
         <li>🎨 <b>Layout styles</b> — accounts Left / Right / Top / Bottom (Settings)</li>
         <li>🗑️ <b>Remove account</b> — red trash button on every account</li>
         <li>🧩 <b>Skills & Plugins</b> — ready-made skills, one click (bottom-left button)</li>
+        <li>⚔️ <b>Battle Arena + AI League</b> — AIs fight, winner's rating grows</li>
+        <li>⏳ <b>Time-Travel Fork</b> — copy a chat into a new branch, old one stays safe</li>
+        <li>🧠 <b>AMDEX Yaad</b> — tell it facts once, every AI remembers you</li>
       </ul>
       <button type="button" class="btn primary amdex-whatsnew-ok">Start 🚀</button>
       <div class="amdex-whatsnew-credit">✦ Built by Ahmad ✦</div>

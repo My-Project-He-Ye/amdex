@@ -16189,3 +16189,14 @@ html[data-theme="dark"] .amdex-skill-card{ background: rgba(255,255,255,.06); }
 .amdex-skill-body b{ font-size:14px; }
 .amdex-skill-body span{ font-size:12px; opacity:.75; }
 .amdex-skill-add{ margin-top:16px; display:flex; flex-direction:column; gap:8px; }
+
+/* 1.9.18 — Battle Arena */
+.amdex-battle-grid{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media (max-width:700px){ .amdex-battle-grid{ grid-template-columns:1fr; } }
+.amdex-battle-side{
+  border-radius:18px; padding:14px; display:flex; flex-direction:column; gap:10px;
+  background: linear-gradient(180deg, rgba(99,102,241,.10), rgba(236,72,153,.07));
+  border:1px solid rgba(99,102,241,.25);
+}
+.amdex-battle-side h3{ margin:0; font-size:15px; }
+.amdex-battle-text{ flex:1; max-height:300px; overflow:auto; white-space:pre-wrap; font-size:13px; line-height:1.5; }
