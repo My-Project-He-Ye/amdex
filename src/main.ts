@@ -4755,6 +4755,7 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
           }
           return ``;
         })()}
+        <button id="settings-btn-top" class="lg-topbar-chip" title="Settings" type="button">⚙️ Settings</button>
         <button id="sync-btn" class="glass-icon-pill ${syncInd?.dotClass === "online" ? "active" : ""}" title="${escapeHtml(syncInd ? syncInd.tooltip : t("多端加密同步"))}" type="button">${ICON_SYNC}</button>
         ${updateState.result?.hasUpdate ? `<button id="check-update-btn" class="lg-topbar-chip active" title="${tHtml("发现新版本")}" type="button">${tHtml("更新")}</button>` : ""}
         ${winControls}
@@ -5309,7 +5310,7 @@ function renderDesktopContactsTab(
                                 <span class="amdex-grip row-grip" title="Drag to reorder">⠿</span>
                                 <div class="wx-contact-meta">
                                   <div class="wx-contact-name-row">
-                                    <span class="wx-contact-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
+                                    ${amdexProvChip(acc.providerId)}<span class="wx-contact-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
                                   </div>
                                   <div class="wx-contact-sub ${presence.state === "limited" ? "limited" : isAlertSub ? "warn" : ""}">${escapeHtml(subParts.join(" · ") || t("点击打开会话"))}</div>
                                   ${renderSidebarQuotaStrip(acc, sidebarQuota)}
@@ -5462,7 +5463,8 @@ function renderDesktopContactsTab(
   const dateStr = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   return `
     <div class="amdex-greet">
-      <div class="amdex-greet-title">${greet}, Boss! 👋</div>
+      <div class="amdex-greet-title"><img src="/logos/amdex.svg" alt="AMDEX" class="amdex-id-logo" /> Assalam-o-Alaikum, Boss! 👋</div>
+      <div class="amdex-greet-sub">${greet} — AMDEX tayyar hai, aaj ka kaam shuru karein.</div>
       <div class="amdex-greet-line">${dilLine}</div>
       <div class="amdex-greet-chips">
         <span class="amdex-chip">📅 ${dateStr}</span>
@@ -8110,6 +8112,7 @@ function currentProvider(state: ManagerSnapshot): ProviderInfo {
 
 function renderUpdateModal(): string {
   const res = updateState.result;
+  const amdexBrand = `<div class="amdex-update-brand"><img src="/logos/amdex.svg" alt="AMDEX" class="amdex-id-logo-lg" /><span>AMDEX</span><small>✦ Built by Ahmad ✦</small></div>`;
   const curVer = res ? res.currentVersion : "...";
   const hasUpdate = Boolean(res?.hasUpdate);
   const title = hasUpdate
@@ -8117,7 +8120,7 @@ function renderUpdateModal(): string {
     : t("检查更新");
 
   const versionRow = res
-    ? `
+    ? `${amdexBrand}
       <div class="update-version-row">
         <span class="update-version-pill">${tHtml("当前 v{0}", escapeHtml(curVer))}</span>
         ${
@@ -9078,8 +9081,18 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <button id="modal-amdex-lock-now" type="button" class="btn">🔒 Lock Now</button>
         </div>
         <div class="setting-row">
+          <span class="setting-label">🧩 Skills & Plugins — ready skills, plugins aur Yaad</span>
+          <button id="modal-amdex-skills" type="button" class="btn">🧩 Kholein</button>
+        </div>
+        <div class="setting-row">
           <span class="setting-label">🆕 What's New — is version mein kya naya hai</span>
           <button id="modal-amdex-whatsnew" type="button" class="btn">🆕 Dekhein</button>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
+        </div>
+        <div class="setting-row amdex-about-row">
+          <span class="setting-label"><img src="/logos/amdex.svg" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.20</b> — ✦ Built by Ahmad ✦</span>
         </div>
         <div class="setting-row">
           <span class="setting-label">🎨 Layout style — accounts kahan hon? (default: Left)</span>
@@ -21687,6 +21700,9 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   document.querySelector("#settings-btn")?.addEventListener("click", () => {
     void openSettingsModal();
   });
+  document.querySelector("#settings-btn-top")?.addEventListener("click", () => {
+    void openSettingsModal();
+  });
   document.querySelectorAll<HTMLElement>("[data-open-im-settings]").forEach((btn) => {
     btn.addEventListener("click", () => {
       void openSettingsModal("integrations");
@@ -25862,9 +25878,17 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
   document.querySelector("#modal-amdex-pin-save")?.addEventListener("click", async () => {
     const pin = (document.querySelector<HTMLInputElement>("#modal-amdex-pin-new")?.value ?? "").trim();
     if (!/^\d{4,6}$/.test(pin)) { if (snapshot) { snapshot.notice = "🔐 PIN 4 se 6 digits ka hona chahiye (sirf numbers)."; rerenderPreservingScroll(); } return; }
-    localStorage.setItem("amdex-lock-hash", await amdexSha256(pin));
-    if (snapshot) { snapshot.notice = "🔐 PIN save ho gaya — ab accounts/groups par 🔓 dabakar lock lagayein."; rerenderPreservingScroll(); }
-    amdexSound("pop");
+    const savePin = async () => {
+      localStorage.setItem("amdex-lock-hash", await amdexSha256(pin));
+      localStorage.setItem("amdex-lock-len", String(pin.length));
+      if (snapshot) { snapshot.notice = "🔐 PIN save ho gaya — ab accounts/groups par 🔓 dabakar lock lagayein."; rerenderPreservingScroll(); }
+      amdexSound("pop");
+    };
+    if (amdexHasPin()) {
+      amdexPinPad("Purana PIN", "PIN badalne ke liye pehle purana PIN daalein.", () => { void savePin(); });
+    } else {
+      await savePin();
+    }
   });
   document.querySelector<HTMLInputElement>("#modal-amdex-lock-app")?.addEventListener("change", (ev) => {
     localStorage.setItem("amdex-lock-app", (ev.target as HTMLInputElement).checked ? "on" : "off");
@@ -25879,6 +25903,7 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
     rerenderPreservingScroll();
   });
   document.querySelector("#modal-amdex-whatsnew")?.addEventListener("click", () => { amdexShowWhatsNew(); });
+  document.querySelector("#modal-amdex-skills")?.addEventListener("click", () => { amdexSkillsPanel(); });
   document.querySelector("#modal-amdex-lock-now")?.addEventListener("click", () => {
     if (!amdexHasPin()) { if (snapshot) { snapshot.notice = "🔐 Pehle PIN banayein."; rerenderPreservingScroll(); } return; }
     void amdexLockAppNow();
@@ -30965,8 +30990,10 @@ async function refreshVpnChip(): Promise<void> {
     const st = await invoke<string>("vpn_status");
     if (st.startsWith("on")) {
       const cc = st.split(":")[1] || "";
+      const wasOn = chip.classList.contains("on");
       chip.textContent = `🛡 VPN ${cc ? cc.toUpperCase() : "ON"}`;
       chip.classList.add("on");
+      if (!wasOn) { amdexSound("ding"); chip.classList.add("amdex-chip-glow"); window.setTimeout(() => chip.classList.remove("amdex-chip-glow"), 1600); }
     } else {
       chip.textContent = "🛡 VPN Off";
       chip.classList.remove("on");
@@ -31002,7 +31029,9 @@ function amdexUseSkill(prompt: string): void {
 }
 
 function amdexSkillsPanel(): void {
+  const reopening = Boolean(document.querySelector(".amdex-skills-overlay"));
   document.querySelector(".amdex-skills-overlay")?.remove();
+  if (!reopening) void invoke("set_panes_visible", { visible: false }).catch(() => {});
   const custom: Array<{ name: string; prompt: string }> = (() => {
     try { return JSON.parse(localStorage.getItem("amdex-custom-skills") ?? "[]") as Array<{ name: string; prompt: string }>; } catch { return []; }
   })();
@@ -31026,7 +31055,7 @@ function amdexSkillsPanel(): void {
   wrap.innerHTML = `
     <div class="amdex-skills-card">
       <div class="amdex-skills-head">
-        <h2>🧩 Skills & Plugins</h2>
+        <h2><img src="/logos/amdex.svg" alt="AMDEX" class="amdex-id-logo" /> 🧩 Skills & Plugins</h2>
         <button type="button" class="btn mini-btn" data-skills-close="1">✕ Band karein</button>
       </div>
       <div class="amdex-skills-tabs">
@@ -31075,7 +31104,7 @@ function amdexSkillsPanel(): void {
   document.body.appendChild(wrap);
   wrap.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest("[data-skills-close]") || t === wrap) { wrap.remove(); return; }
+    if (t.closest("[data-skills-close]") || t === wrap) { wrap.remove(); void invoke("set_panes_visible", { visible: true }).catch(() => {}); return; }
     const tab = t.closest<HTMLElement>("[data-skills-tab]");
     if (tab) {
       wrap.querySelectorAll<HTMLElement>("[data-skills-tab]").forEach((b) => b.classList.toggle("primary", b === tab));
@@ -31153,6 +31182,11 @@ function amdexLockedSet(kind: "accounts" | "groups"): Set<string> {
 function amdexSaveLockedSet(kind: "accounts" | "groups", set: Set<string>): void {
   localStorage.setItem(`amdex-locked-${kind}`, JSON.stringify([...set]));
 }
+function amdexProvChip(pid: string): string {
+  const cfg = PROVIDER_LOGOS[pid];
+  if (!cfg) return "";
+  return `<span class="amdex-prov-chip" title="${escapeHtml(pid)}"><img src="${escapeHtml(cfg.src)}" alt="" /></span>`;
+}
 function amdexIsAccLocked(pid: string, uuid: string): boolean {
   return amdexLockedSet("accounts").has(`${pid}:${uuid}`);
 }
@@ -31174,29 +31208,35 @@ function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancella
   const wrap = document.createElement("div");
   wrap.className = "amdex-pin-overlay";
   wrap.innerHTML = `<div class="amdex-pin-card">
-    <div class="amdex-pin-ic">🔐</div>
+    <div class="amdex-pin-ic"><img src="/logos/amdex.svg" alt="AMDEX" class="amdex-pin-logo" /></div>
+    <div class="amdex-pin-brand">AMDEX</div>
     <h2>${title}</h2><p>${subtitle}</p>
-    <div class="amdex-pin-dots">${"<span></span>".repeat(6)}</div>
+    <div class="amdex-pin-dots">${"<span></span>".repeat(parseInt(localStorage.getItem("amdex-lock-len") ?? "0", 10) || 6)}</div>
     <div class="amdex-pin-msg"></div>
     <div class="amdex-pin-grid">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-pin="${n}">${n}</button>`).join("")}
       <button type="button" data-pin="clear">C</button><button type="button" data-pin="0">0</button><button type="button" data-pin="back">⌫</button>
     </div>
     ${cancellable ? `<button type="button" class="btn mini-btn" data-pin-cancel="1">Cancel</button>` : ""}
+    <div class="amdex-pin-credit">✦ Built by Ahmad ✦</div>
   </div>`;
   document.body.appendChild(wrap);
   const dots = wrap.querySelectorAll(".amdex-pin-dots span");
   const msg = wrap.querySelector<HTMLElement>(".amdex-pin-msg");
   const render = () => dots.forEach((d, i) => d.classList.toggle("on", i < entered.length));
+  const targetLen = parseInt(localStorage.getItem("amdex-lock-len") ?? "0", 10);
   const tryUnlock = async () => {
     if (entered.length < 4) return;
+    if (targetLen && entered.length < targetLen) return;
     if (await amdexCheckPin(entered)) {
+      if (!targetLen) localStorage.setItem("amdex-lock-len", String(entered.length));
       wrap.remove();
       void invoke("set_panes_visible", { visible: true }).catch(() => {});
       amdexSound("pop");
       onOk();
       return;
     }
+    if (!targetLen && entered.length < 6) { render(); return; }
     attempts += 1;
     entered = "";
     render();
@@ -31334,7 +31374,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.19";
+  const VERSION = "1.9.20";
   const credit = document.querySelector<HTMLElement>(".amdex-credit");
   if (credit) credit.textContent = "✦ Built by Ahmad ✦";
   // Boss order (2026-12-21): NO startup card blocking the app. What's New lives in Settings now.
@@ -31352,6 +31392,13 @@ function amdexShowWhatsNew(): void {
       <div class="amdex-whatsnew-logo">✦</div>
       <h2>What's new in AMDEX</h2>
       <div class="amdex-whatsnew-scroll"><ul>
+        <li>🧊 <b>3D pyara look</b> — soft 3D depth + buttery smoothness everywhere</li>
+        <li>🏷️ <b>Official icons</b> — WhatsApp/ChatGPT/Claude icon beside every account</li>
+        <li>🧩 <b>Skills in Settings</b> — panel now opens fully on top</li>
+        <li>🔐 <b>Lock fixed</b> — 6-digit PIN works fully, old PIN asked before change</li>
+        <li>⚙️ <b>Settings on top</b> — one tap away</li>
+        <li>✨ <b>Maza Pack</b> — welcome banner, happy sounds, smooth motion</li>
+        <li>✦ <b>AMDEX identity everywhere</b> — logo + Built by Ahmad</li>
         <li>🚪 <b>No startup card</b> — app opens straight to your accounts</li>
         <li>🛡️ <b>VPN</b> — one button, connects by itself</li>
         <li>✈️ <b>Telegram</b> — now works with the VPN</li>
@@ -31570,13 +31617,7 @@ function initAmdexZoomAndVpnChip(): void {
   }, true);
   amdexApplyLayout();
   amdexInitLockSystem();
-  const skillsBtn = document.createElement("button");
-  skillsBtn.type = "button";
-  skillsBtn.className = "amdex-skills-fab";
-  skillsBtn.textContent = "🧩 Skills";
-  skillsBtn.title = "Skills & Plugins";
-  skillsBtn.addEventListener("click", () => amdexSkillsPanel());
-  document.body.appendChild(skillsBtn);
+  // Boss order: Skills button lives in Settings now (no floating button).
   document.addEventListener("click", (e) => {
     const lb = (e.target as HTMLElement).closest<HTMLElement>("[data-amdex-layout]");
     if (lb?.dataset.amdexLayout) {

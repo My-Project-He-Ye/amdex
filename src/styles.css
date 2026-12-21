@@ -16248,3 +16248,82 @@ html.amdex-stealth .amdex-locked-row{ display:none !important; }
   background: rgba(99,102,241,.12); color:#4f46e5;
 }
 .amdex-whatsnew-x:hover{ background: rgba(99,102,241,.25); }
+
+/* ===== 1.9.20 — Solid menus, identity, 3D smoothness, Maza ===== */
+.wx-plus-menu, .dropdown-menu, .context-menu, .mention-menu, .slash-menu{
+  background:#ffffff !important; backdrop-filter:none !important;
+  border:1px solid rgba(99,102,241,.20) !important;
+  box-shadow: 0 18px 44px rgba(30,27,75,.24), 0 2px 8px rgba(30,27,75,.10) !important;
+  border-radius:16px !important; z-index: 9990 !important;
+  animation: amdex-pop-in .22s cubic-bezier(.34,1.56,.64,1) both;
+}
+@keyframes amdex-pop-in{ from{ opacity:0; transform: translateY(6px) scale(.97);} to{ opacity:1; transform:none;} }
+.wx-plus-menu button, .dropdown-menu button{ transition: background .15s ease, transform .15s ease; }
+.wx-plus-menu button:hover, .dropdown-menu button:hover{ background: rgba(99,102,241,.08) !important; transform: translateX(2px); }
+
+/* Built by Ahmad — golden shine pill */
+.amdex-credit{
+  background: linear-gradient(110deg,#fff7e6,#ffe9b8 40%,#fff7e6 60%,#ffd98a);
+  background-size: 220% 100%;
+  border:1px solid rgba(245,158,11,.45);
+  color:#92400e !important; font-weight:800; letter-spacing:.4px;
+  box-shadow: 0 4px 14px rgba(245,158,11,.25), inset 0 1px 0 rgba(255,255,255,.9);
+  animation: amdex-shine 3.2s ease-in-out infinite;
+}
+@keyframes amdex-shine{ 0%,100%{ background-position: 0% 0;} 50%{ background-position: 100% 0;} }
+
+/* Identity marks */
+.amdex-id-logo{ width:22px; height:22px; vertical-align:-5px; border-radius:6px; }
+.amdex-id-logo-lg{ width:40px; height:40px; border-radius:10px; }
+.amdex-pin-logo{ width:52px; height:52px; border-radius:14px; filter: drop-shadow(0 10px 22px rgba(0,0,0,.35)); }
+.amdex-pin-brand{ font-weight:900; letter-spacing:4px; font-size:15px; margin-top:2px; }
+.amdex-pin-credit{ margin-top:12px; font-size:12px; font-weight:800; color:#fcd34d; letter-spacing:.5px; }
+.amdex-update-brand{ display:flex; align-items:center; gap:10px; justify-content:center; margin-bottom:10px; font-weight:900; letter-spacing:2px; }
+.amdex-update-brand small{ font-weight:800; color:#b45309; letter-spacing:.3px; }
+.amdex-about-row{ background: linear-gradient(110deg, rgba(245,158,11,.10), rgba(236,72,153,.08)); border-radius:12px; }
+
+/* Official provider icon chip beside account name */
+.amdex-prov-chip{
+  display:inline-flex; align-items:center; justify-content:center;
+  width:24px; height:24px; border-radius:8px; flex:0 0 auto; margin-right:6px;
+  background:#fff; border:1px solid rgba(99,102,241,.16);
+  box-shadow: 0 2px 6px rgba(30,27,75,.12), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.amdex-prov-chip img{ width:17px; height:17px; object-fit:contain; }
+.wx-contact-name-row{ display:flex; align-items:center; }
+
+/* 3D smoothness pass */
+.wx-contact-row, .wx-chat-row, .group-row{
+  transition: transform .18s cubic-bezier(.34,1.4,.64,1), box-shadow .18s ease, background .18s ease;
+}
+.wx-contact-row:hover, .wx-chat-row:hover, .group-row:hover{
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(30,27,75,.10), inset 0 1px 0 rgba(255,255,255,.85);
+}
+.wx-contact-row.active, .wx-chat-row.active{
+  box-shadow: 0 8px 20px rgba(99,102,241,.18), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.amdex-skills-card, .amdex-pin-card, .amdex-whatsnew-card{
+  animation: amdex-rise-in .35s cubic-bezier(.34,1.4,.64,1) both;
+}
+@keyframes amdex-rise-in{ from{ opacity:0; transform: translateY(14px) scale(.98);} to{ opacity:1; transform:none;} }
+.btn, .wx-tool-chip, .lg-topbar-chip{ transition: transform .15s cubic-bezier(.34,1.56,.64,1), box-shadow .15s ease, background .15s ease; }
+.btn:active, .wx-tool-chip:active, .lg-topbar-chip:active{ transform: scale(.96); }
+.amdex-chip-glow{ box-shadow: 0 0 0 3px rgba(34,197,94,.35), 0 0 18px rgba(34,197,94,.55) !important; }
+
+/* Greet banner polish */
+.amdex-greet{
+  background: linear-gradient(120deg, rgba(99,102,241,.10), rgba(236,72,153,.08), rgba(245,158,11,.10));
+  border:1px solid rgba(99,102,241,.16);
+  box-shadow: 0 8px 22px rgba(99,102,241,.10), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.amdex-greet-sub{ font-size:12.5px; opacity:.75; margin-top:2px; }
+
+/* Stage identity watermark */
+.wx-stage{ position:relative; }
+.wx-stage::after{
+  content:""; position:absolute; right:14px; bottom:12px; width:44px; height:44px;
+  background: url("/logos/amdex.svg") center/contain no-repeat;
+  opacity:.14; pointer-events:none; z-index:1;
+}
+html.amdex-perf .amdex-credit, html.amdex-perf .amdex-skills-card, html.amdex-perf .amdex-pin-card{ animation:none !important; }
