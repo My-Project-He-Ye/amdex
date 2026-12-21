@@ -358,6 +358,25 @@ impl SessionManager {
   }
 
   /// Proxy Chain health: keep panes on a working proxy; fail over automatically.
+  /// Zoom the inner web page of one account pane (Boss: app zooms but pane didn't).
+  pub async fn set_pane_zoom(&self, app: &AppHandle, provider_id: &str, uuid: &str, factor: f64) -> Result<(), String> {
+    let label = {
+      let locked = self.inner.lock().await;
+      locked
+        .warm_pool
+        .values()
+        .find(|e| e.account_key.provider_id.as_str() == provider_id && e.account_key.uuid == uuid)
+        .map(|e| e.webview_label.clone())
+    };
+    let Some(label) = label else { return Ok(()); };
+    if let Some(wv) = app.get_webview(&label) {
+      let f = factor.clamp(0.4, 2.5);
+      let js = format!("document.documentElement.style.zoom = '{f}'; if (document.body) document.body.style.zoom = '{f}';");
+      let _ = wv.eval(&js);
+    }
+    Ok(())
+  }
+
   pub async fn proxy_chain_health(self: &Arc<Self>, app: &AppHandle) -> Result<String, String> {
     let enabled = { self.inner.lock().await.store.settings.vpn_enabled };
     if !enabled { return Ok("off".to_string()); }

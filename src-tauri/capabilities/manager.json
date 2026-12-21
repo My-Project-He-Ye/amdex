@@ -187,6 +187,7 @@
     "allow-save-whatsapp-settings",
     "allow-whatsapp-send-text",
     "allow-vpn-doctor",
-    "allow-proxy-chain-health"
+    "allow-proxy-chain-health",
+    "allow-set-pane-zoom"
   ]
 }

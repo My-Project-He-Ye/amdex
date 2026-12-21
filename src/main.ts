@@ -9093,6 +9093,10 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">🌗 Focus Governor (raat ko short jawab)</span>
           <input id="modal-amdex-governor" type="checkbox" ${localStorage.getItem("amdex-governor") === "on" ? "checked" : ""} />
         </label>
+        <label class="setting-row" for="modal-amdex-shield">
+          <span class="setting-label">🛡️ Privacy Shield (emails/numbers/keys AIs se chhupayein)</span>
+          <input id="modal-amdex-shield" type="checkbox" ${localStorage.getItem("amdex-shield") === "on" ? "checked" : ""} />
+        </label>
         <label class="setting-row" for="modal-amdex-perf">
           <span class="setting-label">⚡ Performance Mode (slow laptop ke liye — blur/animation off, app fast)</span>
           <input id="modal-amdex-perf" type="checkbox" ${localStorage.getItem("amdex-perf") === "on" ? "checked" : ""} />
@@ -16153,6 +16157,8 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
           <button id="group-gate-btn" class="wx-hdr-btn" type="button" title="Quality Gate: client ko bhejne se pehle kaam ki professional checking">✅ Quality Gate</button>
           <button id="group-context-btn" class="wx-hdr-btn" type="button" title="Context Sync: project ki maloomat har AI tak, sirf nayi changes">📦 Context Sync</button>
           <button id="group-perf-btn" class="wx-hdr-btn" type="button" title="AI Performance: kaun sa AI kis kaam mein best hai — asal data se">📊 AI Performance</button>
+          <button id="group-recall-btn" class="wx-hdr-btn" type="button" title="Recall: saari AI guftaguon mein search + decisions nikaalein">🔎 Recall</button>
+          <button id="group-handoff-btn" class="wx-hdr-btn" type="button" title="Handoff: kaam ek AI se doosre AI ko mukammal summary ke saath dein">🔁 Handoff</button>
       </div>
     </div>
   `;
@@ -19823,6 +19829,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         <textarea id="amdex-gate-work" class="modal-input" rows="6" placeholder="Tayyar kaam yahan paste karein (article, list, email, report…)">${escapeHtml(composerText())}</textarea>
         <b>2) Shartein (har line mein ek shart) — khaali chhodein to AIs khud shartein bana kar check karenge</b>
         <textarea id="amdex-gate-criteria" class="modal-input" rows="4" placeholder="Masalan:&#10;Har website ka traffic likha ho&#10;Koi duplicate domain na ho&#10;Har price verified ho"></textarea>
+        <b>3) Mana alfaaz (comma se alag karein — ye lafz kaam mein nahi hone chahiyein)</b>
+        <input id="amdex-gate-banned" class="modal-input" placeholder="Masalan: cheap, guaranteed, best ever" />
         <button type="button" class="btn primary" data-gate-run="1">✅ Checking shuru karein</button>
       </div></div>`;
     document.body.appendChild(wrap);
@@ -19831,6 +19839,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       if (t.closest("[data-gate-close]") || t === wrap) { wrap.remove(); return; }
       if (!t.closest("[data-gate-run]") || wowBusy) return;
       const work = (wrap.querySelector<HTMLTextAreaElement>("#amdex-gate-work")?.value ?? "").trim();
+      const bannedRaw = (wrap.querySelector<HTMLInputElement>("#amdex-gate-banned")?.value ?? "").trim();
       const criteriaRaw = (wrap.querySelector<HTMLTextAreaElement>("#amdex-gate-criteria")?.value ?? "").trim();
       if (!work) return;
       wrap.remove();
@@ -19863,7 +19872,14 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           return `<div class="amdex-skill-card" style="align-items:flex-start"><div class="amdex-skill-ic">${status.split(" ")[0]}</div><div class="amdex-skill-body"><b>Shart ${n}${criteriaList[n - 1] ? `: ${escapeHtml(criteriaList[n - 1])}` : ""} — ${status}</b><span>PASS ${rec.pass} · FAIL ${rec.fail} · REVIEW ${rec.review}<br/>${rec.evidence.slice(0, 3).map(escapeHtml).join("<br/>")}</span></div></div>`;
         }).join("");
         const verdict = blockedVotes > readyVotes || [...tally.values()].some((r) => r.fail > 0 && r.fail >= r.pass) ? "🚫 BLOCKED — pehle FAIL wali shartein theek karein" : "✅ DELIVERY READY — client ko bheja ja sakta hai";
-        const body = `<div class="amdex-battle-side" style="margin-bottom:12px"><h3>${verdict}</h3><div class="amdex-battle-text">AI votes — Ready: ${readyVotes} · Blocked: ${blockedVotes} · Auditors: ${replies.length}</div></div><div style="display:flex;flex-direction:column;gap:8px">${rows || "<p>AIs ne structured jawab nahi diya — neeche raw reports save kar lein.</p>"}</div>`;
+        const words = work.split(/\s+/).filter(Boolean).length;
+        const lines = work.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const dupLines = lines.length - new Set(lines.map((l) => l.toLowerCase())).size;
+        const linkCount = (work.match(/https?:\/\/[^\s)]+/g) ?? []).length;
+        const banned = bannedRaw.split(",").map((b) => b.trim().toLowerCase()).filter(Boolean);
+        const bannedHits = banned.filter((b) => work.toLowerCase().includes(b));
+        const localChecks = `<div class="amdex-battle-side" style="margin-bottom:12px"><h3>🔎 Fori checks (bina AI ke)</h3><div class="amdex-battle-text">Alfaaz: ${words} · Lines: ${lines.length} · Duplicate lines: ${dupLines} · Links: ${linkCount}${banned.length ? `<br/>Mana alfaaz: ${bannedHits.length ? `❌ mile: ${bannedHits.map(escapeHtml).join(", ")}` : "✅ koi nahi mila"}` : ""}</div></div>`;
+        const body = `<div class="amdex-battle-side" style="margin-bottom:12px"><h3>${verdict}</h3><div class="amdex-battle-text">AI votes — Ready: ${readyVotes} · Blocked: ${blockedVotes} · Auditors: ${replies.length}</div></div>${localChecks}<div style="display:flex;flex-direction:column;gap:8px">${rows || "<p>AIs ne structured jawab nahi diya — neeche raw reports save kar lein.</p>"}</div>`;
         const text = `QUALITY GATE REPORT\nVerdict: ${verdict}\n\n` + replies.map((r) => `— ${resolveGroupMessageSenderName(state, r)} —\n${r.content.trim()}`).join("\n\n");
         showResultCard("✅ Quality Gate Report", body, `✅ Quality Gate — ${g.name}`, text);
       } finally { wowBusy = false; }
@@ -19984,6 +20000,116 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       localStorage.setItem("amdex-perf-stats", JSON.stringify(st));
       wrap.remove();
       if (snapshot) { snapshot.notice = `📊 ${bestBtn.dataset.perfBest} ka ${cat} record update ho gaya. 📊 AI Performance mein poora record dekhein.`; rerenderPreservingScroll(); }
+    });
+  });
+
+  document.querySelector("#group-recall-btn")?.addEventListener("click", () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    document.querySelector(".amdex-recall-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-recall-overlay amdex-skills-overlay";
+    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(840px,96vw)">
+      <div class="amdex-skills-head"><h2>🔎 Recall</h2><button type="button" class="btn mini-btn" data-recall-close="1">✕ Band karein</button></div>
+      <p class="amdex-skills-sub">Saari AI guftaguon aur Notebook mein ek saath search karein — "kis editor se $65 tay hua tha?" jaisi baatein foran milein gi.</p>
+      <div style="display:flex;gap:8px"><input id="amdex-recall-q" class="modal-input" placeholder="Search karein… (masalan: $65, publisher, deadline)" style="flex:1" />
+      <button type="button" class="btn primary" data-recall-search="1">🔎 Search</button></div>
+      <div id="amdex-recall-results" style="display:flex;flex-direction:column;gap:8px;margin-top:12px"></div>
+      <div class="amdex-skill-add"><b>📌 Is guftagu ke decisions</b>
+      <button type="button" class="btn" data-recall-decisions="1">📌 Decisions, prices aur commitments nikaalein</button></div>
+    </div>`;
+    document.body.appendChild(wrap);
+    const doSearch = () => {
+      const q = (wrap.querySelector<HTMLInputElement>("#amdex-recall-q")?.value ?? "").trim().toLowerCase();
+      const box = wrap.querySelector<HTMLElement>("#amdex-recall-results");
+      if (!box || !q) return;
+      const hits: string[] = [];
+      for (const gc of state.groupChats ?? []) {
+        for (const m of gc.messages) {
+          if (m.content.toLowerCase().includes(q)) {
+            const idx = m.content.toLowerCase().indexOf(q);
+            const snip = m.content.slice(Math.max(0, idx - 80), idx + 160);
+            hits.push(`<div class="amdex-skill-card" style="align-items:flex-start"><div class="amdex-skill-ic">💬</div><div class="amdex-skill-body"><b>${escapeHtml(gc.name)}</b><span>${escapeHtml(snip)}…</span></div></div>`);
+            if (hits.length >= 25) break;
+          }
+        }
+        if (hits.length >= 25) break;
+      }
+      for (const n of state.notes ?? []) {
+        if ((n.title + " " + n.content).toLowerCase().includes(q)) {
+          hits.push(`<div class="amdex-skill-card" style="align-items:flex-start"><div class="amdex-skill-ic">📓</div><div class="amdex-skill-body"><b>${escapeHtml(n.title)}</b><span>${escapeHtml(n.content.slice(0, 200))}…</span></div></div>`);
+          if (hits.length >= 25) break;
+        }
+      }
+      box.innerHTML = hits.length ? hits.join("") : "<p>Kuch nahi mila — doosra lafz try karein.</p>";
+    };
+    wrap.addEventListener("click", async (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-recall-close]") || t === wrap) { wrap.remove(); return; }
+      if (t.closest("[data-recall-search]")) { doSearch(); return; }
+      if (t.closest("[data-recall-decisions]") && g && !wowBusy) {
+        wrap.remove();
+        wowBusy = true;
+        try {
+          if (snapshot) { snapshot.notice = "📌 Decisions nikaale ja rahe hain…"; rerenderPreservingScroll(); }
+          const history = g.messages.filter((m) => m.content.trim()).slice(-30).map((m) => `${m.role === "user" ? "User" : resolveGroupMessageSenderName(state, m)}: ${m.content.trim().slice(0, 500)}`).join("\n\n");
+          const before = latestRound()?.lastId ?? "";
+          await sendWow(g.id, `DECISION RECALL — Read this conversation history and extract ONLY concrete records:\n1. DECISIONS: what was decided (with numbers/prices if any).\n2. COMMITMENTS: who promised what, by when.\n3. OPEN QUESTIONS: still unresolved.\n4. KEY FACTS: prices, names, dates, links worth remembering.\nIf a section is empty write "—". Be exact, quote numbers precisely.\n\nHISTORY:\n${history.slice(0, 9000)}`, [g.members[0]]);
+          const replies = await waitForNewReplies(g.id, before, 1, 180000);
+          if (replies.length === 0) { if (snapshot) { snapshot.notice = "📌 Decisions nahi nikle — dobara try karein."; rerenderPreservingScroll(); } return; }
+          showResultCard("📌 Decisions & Commitments", `<div class="amdex-battle-text">${escapeHtml(replies[0].content.trim())}</div>`, `📌 Decisions — ${g.name}`, replies[0].content.trim());
+        } finally { wowBusy = false; }
+      }
+    });
+    wrap.querySelector<HTMLInputElement>("#amdex-recall-q")?.addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+  });
+
+  document.querySelector("#group-handoff-btn")?.addEventListener("click", () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    if (!g || wowBusy || g.members.length < 2) {
+      if (snapshot) { snapshot.notice = "🔁 Handoff ke liye group mein kam az kam 2 AI accounts chahiyein."; rerenderPreservingScroll(); }
+      return;
+    }
+    document.querySelector(".amdex-handoff-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-handoff-overlay amdex-skills-overlay";
+    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(700px,96vw)">
+      <div class="amdex-skills-head"><h2>🔁 Handoff</h2><button type="button" class="btn mini-btn" data-handoff-close="1">✕ Band karein</button></div>
+      <p class="amdex-skills-sub">Ek AI ka limit khatam ho jaye ya kaam doosre AI ko dena ho — AMDEX mukammal summary bana kar kaam aage barha dega. Kuch bhi zaya nahi hoga.</p>
+      <div style="display:flex;flex-direction:column;gap:8px">
+      ${g.members.map((m) => `<div class="amdex-skill-card"><div class="amdex-skill-ic">🤖</div><div class="amdex-skill-body"><b>${escapeHtml(resolveMemberMeta(state, m).alias)}</b><span>Kaam is AI ko dein</span></div><button type="button" class="btn primary mini-btn" data-handoff-to="${escapeHtml(m.providerId)}:${escapeHtml(m.uuid)}">🔁 Handoff</button></div>`).join("")}
+      </div></div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", async (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-handoff-close]") || t === wrap) { wrap.remove(); return; }
+      const to = t.closest<HTMLElement>("[data-handoff-to]")?.dataset.handoffTo;
+      if (!to || wowBusy) return;
+      const target = g.members.find((m) => `${m.providerId}:${m.uuid}` === to);
+      if (!target) return;
+      wrap.remove();
+      wowBusy = true;
+      try {
+        const targetName = resolveMemberMeta(state, target).alias;
+        if (snapshot) { snapshot.notice = `🔁 Handoff summary ban rahi hai — kaam ${targetName} ko diya jayega…`; rerenderPreservingScroll(); }
+        const history = g.messages.filter((m) => m.content.trim()).slice(-20).map((m) => `${m.role === "user" ? "User" : resolveGroupMessageSenderName(state, m)}: ${m.content.trim().slice(0, 600)}`).join("\n\n");
+        const writer = g.members.find((m) => m !== target) ?? g.members[0];
+        const before = latestRound()?.lastId ?? "";
+        await sendWow(g.id, `HANDOFF SUMMARY — Write a complete handoff brief so another AI can continue this work without losing anything:\n1. GOAL: what we are trying to achieve.\n2. DECISIONS MADE: with exact numbers/prices.\n3. CURRENT STATE: latest draft/result (include it in full if short).\n4. OPEN QUESTIONS: what remains.\n5. NEXT STEP: the immediate next action.\n\nCONVERSATION:\n${history.slice(0, 9000)}`, [writer]);
+        const replies = await waitForNewReplies(g.id, before, 1, 180000);
+        if (replies.length === 0) { if (snapshot) { snapshot.notice = "🔁 Summary nahi bani — dobara try karein."; rerenderPreservingScroll(); } return; }
+        const forkName = `🔁 Handoff — ${targetName}`;
+        const ok = await callCommand("create_group_chat", { name: forkName, members: g.members });
+        if (!ok) { if (snapshot) { snapshot.notice = "🔁 Naya group nahi ban saka — summary upar wali guftagu mein mehfooz hai."; rerenderPreservingScroll(); } return; }
+        let newGid = "";
+        for (let i = 0; i < 20 && !newGid; i += 1) {
+          await new Promise((r) => setTimeout(r, 400));
+          newGid = (snapshot?.groupChats ?? []).find((x) => x.name === forkName)?.id ?? "";
+        }
+        if (newGid) {
+          await sendWow(newGid, `HANDOFF — You are continuing work started by another AI. Here is the complete brief:\n\n${replies[0].content.trim().slice(0, 8000)}\n\nConfirm in one line that you have everything, then do the NEXT STEP from the brief.`, [target]);
+        }
+        if (snapshot) { snapshot.notice = `🔁 Handoff mukammal — "${forkName}" group mein ${targetName} kaam aage barha raha hai.`; rerenderPreservingScroll(); }
+      } finally { wowBusy = false; }
     });
   });
 
@@ -20733,7 +20859,27 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           return `[AMDEX Memory — remember these facts about the user in every reply: ${clean.join("; ")}]\n\n`;
         } catch { return ""; }
       })();
-      const combinedContent = memoryPrefix + governorPrefix + [raw, attachBlock].filter(Boolean).join("\n\n");
+      const shielded = (() => {
+        const text = memoryPrefix + governorPrefix + [raw, attachBlock].filter(Boolean).join("\n\n");
+        if (localStorage.getItem("amdex-shield") !== "on") return text;
+        let n = 0;
+        const map: Record<string, string> = {};
+        const hide = (re: RegExp, tag: string) => text.replace(re, (m) => { n += 1; const ph = `[${tag}_${n}]`; map[ph] = m; return ph; });
+        let out = hide(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "EMAIL");
+        out = out.replace(/\b(?:sk|pk|ghp|xox[baprs])[-_][A-Za-z0-9-_]{12,}\b/g, (m) => { n += 1; const ph = `[KEY_${n}]`; map[ph] = m; return ph; });
+        out = out.replace(/(?:\+?\d[\d\s\-()]{8,}\d)/g, (m) => { const digits = m.replace(/\D/g, ""); if (digits.length < 10 || digits.length > 15) return m; n += 1; const ph = `[PHONE_${n}]`; map[ph] = m; return ph; });
+        if (n > 0) {
+          try {
+            const audit = JSON.parse(localStorage.getItem("amdex-shield-audit") ?? "[]") as unknown[];
+            audit.push({ at: new Date().toISOString(), hidden: Object.keys(map), group: gid });
+            localStorage.setItem("amdex-shield-audit", JSON.stringify(audit.slice(-100)));
+            localStorage.setItem("amdex-shield-map", JSON.stringify(map));
+          } catch { /* ignore */ }
+          setTimeout(() => { if (snapshot) { snapshot.notice = `🛡️ Privacy Shield: ${n} private cheezein (email/number/key) AIs se chhupa di gayi hain.`; rerenderPreservingScroll(); } }, 600);
+        }
+        return out;
+      })();
+      const combinedContent = shielded;
       const uploadAttachments = await buildUploadAttachmentsWithPdfText(binFiles);
       const group = state.groupChats.find((g) => g.id === gid);
       const chosen = (groupTargets[gid] ?? []).filter((t) =>
@@ -25524,6 +25670,10 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
       a.click();
     }
     rerenderPreservingScroll();
+  });
+  document.querySelector<HTMLInputElement>("#modal-amdex-shield")?.addEventListener("change", (ev) => {
+    localStorage.setItem("amdex-shield", (ev.target as HTMLInputElement).checked ? "on" : "off");
+    if (snapshot) { snapshot.notice = (ev.target as HTMLInputElement).checked ? "🛡️ Privacy Shield ON — ab emails/numbers/keys AIs ko nahi jayenge." : "Privacy Shield OFF."; rerenderPreservingScroll(); }
   });
   document.querySelector<HTMLInputElement>("#modal-amdex-sentinel")?.addEventListener("change", (ev) => {
     localStorage.setItem("amdex-sentinel", (ev.target as HTMLInputElement).checked ? "on" : "off");
@@ -30587,6 +30737,14 @@ function applyAmdexZoom(z: number): void {
   (document.documentElement.style as CSSStyleDeclaration & { zoom?: string }).zoom = String(clamped);
   const label = document.querySelector("#amdex-zoom-label");
   if (label) label.textContent = `${Math.round(clamped * 100)}%`;
+  void amdexZoomActivePane(clamped);
+}
+async function amdexZoomActivePane(factor: number): Promise<void> {
+  try {
+    const acc = (snapshot as any)?.activeAccount;
+    if (!acc?.providerId || !acc?.uuid) return;
+    await invoke("set_pane_zoom", { providerId: acc.providerId, uuid: acc.uuid, factor });
+  } catch { /* pane not ready yet */ }
 }
 async function refreshVpnChip(): Promise<void> {
   const chip = document.querySelector("#amdex-vpn-chip");
@@ -30691,6 +30849,7 @@ function amdexSkillsPanel(): void {
       <div data-skills-pane="plugins" style="display:none">
         <p class="amdex-skills-sub">Plugins app ko extra taqat dete hain. ON/OFF ek click mein.</p>
         <div class="amdex-skills-grid">
+          ${pluginRow("amdex-shield", "🛡️", "Privacy Shield", "Emails, phone numbers aur keys AIs se chhupayein — audit record ke saath")}
           ${pluginRow("amdex-sentinel", "👻", "Clipboard Sentinel", "Kuch copy karein to app khud poochhe: AI se karwaun?")}
           ${pluginRow("amdex-nightshift", "🌙", "Night Shift", "Roz raat ko AI khud briefing bana kar Notebook mein rakhe")}
           ${pluginRow("amdex-governor", "🎯", "Focus Governor", "Group chat mein jawab short aur focused rakhe")}
@@ -30820,6 +30979,10 @@ function amdexWhatsNew(): void {
         <li>✅ <b>Quality Gate</b> — professional checking before you deliver to a client</li>
         <li>📦 <b>Context Sync</b> — every AI stays updated, only new changes are sent</li>
         <li>📊 <b>AI Performance</b> — learn which AI is truly best at your work</li>
+        <li>🔍 <b>Inner screen zoom</b> — WhatsApp/Telegram/AI pages now zoom with the app</li>
+        <li>🛡️ <b>Privacy Shield</b> — emails & numbers hidden from AIs (Settings)</li>
+        <li>🔎 <b>Recall</b> — search every AI chat + extract decisions & prices</li>
+        <li>🔁 <b>Handoff</b> — pass work to another AI with a full brief, nothing lost</li>
         <li>⏳ <b>Time-Travel Fork</b> — copy a chat into a new branch, old one stays safe</li>
         <li>🧠 <b>AMDEX Yaad</b> — tell it facts once, every AI remembers you</li>
       </ul>
@@ -30968,6 +31131,8 @@ function initAmdexZoomAndVpnChip(): void {
   });
   void refreshVpnChip();
   window.setInterval(() => { void refreshVpnChip(); }, 30000);
+  // Inner pane zoom: reapply so WhatsApp/Telegram/AI pages zoom with the app
+  window.setInterval(() => { void amdexZoomActivePane(amdexZoom()); }, 3000);
 }
 
   // 1.9.14: button ripple + stagger index for list entrances

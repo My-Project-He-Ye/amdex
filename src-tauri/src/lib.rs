@@ -2259,6 +2259,21 @@ async fn vpn_disconnect(
 }
 
 #[tauri::command]
+async fn set_pane_zoom(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+  factor: f64,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can zoom panes".to_string());
+  }
+  mgr.set_pane_zoom(&app, &provider_id, &uuid, factor).await
+}
+
+#[tauri::command]
 async fn proxy_chain_health(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -4254,6 +4269,7 @@ pub fn run() {
       vpn_status,
       vpn_doctor,
       proxy_chain_health,
+      set_pane_zoom,
       test_connection,
       get_ip_info,
       save_telegram_settings,

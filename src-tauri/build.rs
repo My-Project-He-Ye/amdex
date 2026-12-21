@@ -10,6 +10,7 @@ const APP_COMMANDS: &[&str] = &[
   "vpn_status",
   "vpn_doctor",
   "proxy_chain_health",
+  "set_pane_zoom",
   "vpn_disconnect",
   "vpn_connect_wg",
   "vpn_connect_warp",
