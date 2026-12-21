@@ -16150,6 +16150,9 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
           <button id="group-negotiate-btn" class="wx-hdr-btn" type="button" title="Negotiation Copilot: vendor/client ka message box mein likhein, AIs strategy + tayyar jawab dein ge">🤝 Negotiate</button>
           <button id="group-docintel-btn" class="wx-hdr-btn" type="button" title="Document Intelligence: document ka text box mein dein, mukammal report milegi">📄 Doc Intel</button>
           <button id="group-workflow-btn" class="wx-hdr-btn" type="button" title="Workflows: multi-step AI pipelines — ek click mein poora kaam">🔗 Workflows</button>
+          <button id="group-gate-btn" class="wx-hdr-btn" type="button" title="Quality Gate: client ko bhejne se pehle kaam ki professional checking">✅ Quality Gate</button>
+          <button id="group-context-btn" class="wx-hdr-btn" type="button" title="Context Sync: project ki maloomat har AI tak, sirf nayi changes">📦 Context Sync</button>
+          <button id="group-perf-btn" class="wx-hdr-btn" type="button" title="AI Performance: kaun sa AI kis kaam mein best hai — asal data se">📊 AI Performance</button>
       </div>
     </div>
   `;
@@ -19802,6 +19805,185 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           showResultCard(`🔗 ${escapeHtml(wf.name)} — Final Result`, `<div class="amdex-battle-text">${escapeHtml(current)}</div>`, `🔗 Workflow — ${wf.name}`, log.join("\n\n---\n\n"));
         } finally { wowBusy = false; }
       }
+    });
+  });
+
+  // ===== Professional Intelligence Layer (ChatGPT-architect reviewed) =====
+  document.querySelector("#group-gate-btn")?.addEventListener("click", () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    if (!g || wowBusy) return;
+    document.querySelector(".amdex-gate-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-gate-overlay amdex-skills-overlay";
+    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(840px,96vw)">
+      <div class="amdex-skills-head"><h2>✅ Quality Gate</h2><button type="button" class="btn mini-btn" data-gate-close="1">✕ Band karein</button></div>
+      <p class="amdex-skills-sub">Client ko bhejne se pehle kaam ki professional checking. Har shart par har AI PASS / FAIL / REVIEW dega saboot ke saath — aakhir mein faisla: <b>Delivery Ready</b> ya <b>Blocked</b>.</p>
+      <div class="amdex-skill-add">
+        <b>1) Kaam / deliverable</b>
+        <textarea id="amdex-gate-work" class="modal-input" rows="6" placeholder="Tayyar kaam yahan paste karein (article, list, email, report…)">${escapeHtml(composerText())}</textarea>
+        <b>2) Shartein (har line mein ek shart) — khaali chhodein to AIs khud shartein bana kar check karenge</b>
+        <textarea id="amdex-gate-criteria" class="modal-input" rows="4" placeholder="Masalan:&#10;Har website ka traffic likha ho&#10;Koi duplicate domain na ho&#10;Har price verified ho"></textarea>
+        <button type="button" class="btn primary" data-gate-run="1">✅ Checking shuru karein</button>
+      </div></div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", async (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-gate-close]") || t === wrap) { wrap.remove(); return; }
+      if (!t.closest("[data-gate-run]") || wowBusy) return;
+      const work = (wrap.querySelector<HTMLTextAreaElement>("#amdex-gate-work")?.value ?? "").trim();
+      const criteriaRaw = (wrap.querySelector<HTMLTextAreaElement>("#amdex-gate-criteria")?.value ?? "").trim();
+      if (!work) return;
+      wrap.remove();
+      wowBusy = true;
+      try {
+        if (snapshot) { snapshot.notice = "✅ Quality Gate checking chal rahi hai — har AI har shart ko parkhega…"; rerenderPreservingScroll(); }
+        const criteriaBlock = criteriaRaw
+          ? `Check the deliverable against EXACTLY these criteria (numbered):\n${criteriaRaw.split(/\r?\n/).filter(Boolean).map((c, i) => `${i + 1}. ${c}`).join("\n")}`
+          : "First propose 6 professional acceptance criteria for this deliverable, then check against them (number your criteria 1-6).";
+        const before = latestRound()?.lastId ?? "";
+        await sendWow(g.id, `QUALITY GATE AUDIT — You are a strict professional QA auditor. ${criteriaBlock}\n\nFor EACH criterion reply in exactly this format:\nCRITERION <n>: PASS or FAIL or REVIEW — <one line of evidence from the deliverable>\n\nThen end with:\nVERDICT: DELIVERY READY or BLOCKED — <one line why>\n\nBe strict: if evidence is missing, it is not PASS.\n\nDELIVERABLE:\n${work.slice(0, 9000)}`);
+        const replies = await waitForNewReplies(g.id, before, 1, 240000);
+        if (replies.length === 0) { if (snapshot) { snapshot.notice = "✅ Checking mukammal nahi hui — accounts login check karke dobara try karein."; rerenderPreservingScroll(); } return; }
+        const tally = new Map<number, { pass: number; fail: number; review: number; evidence: string[] }>();
+        let readyVotes = 0; let blockedVotes = 0;
+        for (const r of replies) {
+          for (const m of r.content.matchAll(/CRITERION\s*(\d+)\s*:\s*(PASS|FAIL|REVIEW)\s*[—\-:]?\s*(.*)/gi)) {
+            const n = Number(m[1]); const v = m[2].toUpperCase();
+            const rec = tally.get(n) ?? { pass: 0, fail: 0, review: 0, evidence: [] };
+            if (v === "PASS") rec.pass += 1; else if (v === "FAIL") rec.fail += 1; else rec.review += 1;
+            if (m[3]) rec.evidence.push(`${resolveGroupMessageSenderName(state, r)}: ${m[3].slice(0, 160)}`);
+            tally.set(n, rec);
+          }
+          if (/VERDICT:\s*DELIVERY READY/i.test(r.content)) readyVotes += 1;
+          if (/VERDICT:\s*BLOCKED/i.test(r.content)) blockedVotes += 1;
+        }
+        const criteriaList = criteriaRaw ? criteriaRaw.split(/\r?\n/).filter(Boolean) : [];
+        const rows = [...tally.entries()].sort((a, b) => a[0] - b[0]).map(([n, rec]) => {
+          const status = rec.fail > 0 && rec.fail >= rec.pass ? "❌ FAIL" : rec.review > 0 && rec.pass === 0 ? "⚠️ REVIEW" : rec.pass > 0 ? "✅ PASS" : "⚠️ REVIEW";
+          return `<div class="amdex-skill-card" style="align-items:flex-start"><div class="amdex-skill-ic">${status.split(" ")[0]}</div><div class="amdex-skill-body"><b>Shart ${n}${criteriaList[n - 1] ? `: ${escapeHtml(criteriaList[n - 1])}` : ""} — ${status}</b><span>PASS ${rec.pass} · FAIL ${rec.fail} · REVIEW ${rec.review}<br/>${rec.evidence.slice(0, 3).map(escapeHtml).join("<br/>")}</span></div></div>`;
+        }).join("");
+        const verdict = blockedVotes > readyVotes || [...tally.values()].some((r) => r.fail > 0 && r.fail >= r.pass) ? "🚫 BLOCKED — pehle FAIL wali shartein theek karein" : "✅ DELIVERY READY — client ko bheja ja sakta hai";
+        const body = `<div class="amdex-battle-side" style="margin-bottom:12px"><h3>${verdict}</h3><div class="amdex-battle-text">AI votes — Ready: ${readyVotes} · Blocked: ${blockedVotes} · Auditors: ${replies.length}</div></div><div style="display:flex;flex-direction:column;gap:8px">${rows || "<p>AIs ne structured jawab nahi diya — neeche raw reports save kar lein.</p>"}</div>`;
+        const text = `QUALITY GATE REPORT\nVerdict: ${verdict}\n\n` + replies.map((r) => `— ${resolveGroupMessageSenderName(state, r)} —\n${r.content.trim()}`).join("\n\n");
+        showResultCard("✅ Quality Gate Report", body, `✅ Quality Gate — ${g.name}`, text);
+      } finally { wowBusy = false; }
+    });
+  });
+
+  document.querySelector("#group-context-btn")?.addEventListener("click", () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    if (!g || wowBusy) return;
+    const briefKey = `amdex-brief-${g.id}`;
+    const sentKey = `amdex-brief-sent-${g.id}`;
+    const brief = localStorage.getItem(briefKey) ?? "";
+    let sent: Record<string, string[]> = {};
+    try { sent = JSON.parse(localStorage.getItem(sentKey) ?? "{}") as Record<string, string[]>; } catch { sent = {}; }
+    const briefLines = brief.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    document.querySelector(".amdex-context-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-context-overlay amdex-skills-overlay";
+    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(820px,96vw)">
+      <div class="amdex-skills-head"><h2>📦 Context Sync</h2><button type="button" class="btn mini-btn" data-ctx-close="1">✕ Band karein</button></div>
+      <p class="amdex-skills-sub">Project ki maloomat ek jagah likhein. Sync karne par har AI ko <b>sirf nayi changes</b> jayengi — purani baatein dobara nahi bhejni parengi, aur koi AI purani maloomat par kaam nahi karega.</p>
+      <div class="amdex-skill-add">
+        <b>Project brief (har line mein ek baat: budget, rules, decisions…)</b>
+        <textarea id="amdex-brief-text" class="modal-input" rows="6" placeholder="Masalan:&#10;Client budget: $200 per post&#10;Sirf DA 35+ websites&#10;Payment hamesha post live hone ke baad">${escapeHtml(brief)}</textarea>
+        <button type="button" class="btn" data-ctx-save="1">💾 Brief save karein</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+        ${g.members.map((m) => {
+          const alias = resolveMemberMeta(state, m).alias;
+          const key = `${m.providerId}:${m.uuid}`;
+          const known = new Set(sent[key] ?? []);
+          const delta = briefLines.filter((l) => !known.has(l));
+          return `<div class="amdex-skill-card"><div class="amdex-skill-ic">🤖</div><div class="amdex-skill-body"><b>${escapeHtml(alias)}</b><span>${known.size === 0 ? "Abhi tak kuch nahi bheja" : `${known.size} baatein pehle se maloom hain`} · Nayi changes: ${delta.length}</span></div>
+          <button type="button" class="btn primary mini-btn" data-ctx-sync="${escapeHtml(key)}" ${delta.length === 0 ? "disabled" : ""}>📦 Sync (${delta.length})</button></div>`;
+        }).join("")}
+      </div></div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", async (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-ctx-close]") || t === wrap) { wrap.remove(); return; }
+      if (t.closest("[data-ctx-save]")) {
+        localStorage.setItem(briefKey, wrap.querySelector<HTMLTextAreaElement>("#amdex-brief-text")?.value ?? "");
+        wrap.remove();
+        document.querySelector<HTMLElement>("#group-context-btn")?.click();
+        return;
+      }
+      const syncBtn = t.closest<HTMLElement>("[data-ctx-sync]");
+      if (!syncBtn?.dataset.ctxSync || wowBusy) return;
+      const key = syncBtn.dataset.ctxSync;
+      const member = g.members.find((m) => `${m.providerId}:${m.uuid}` === key);
+      if (!member) return;
+      const currentBrief = (wrap.querySelector<HTMLTextAreaElement>("#amdex-brief-text")?.value ?? brief);
+      localStorage.setItem(briefKey, currentBrief);
+      const lines = currentBrief.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const known = new Set(sent[key] ?? []);
+      const delta = lines.filter((l) => !known.has(l));
+      if (delta.length === 0) return;
+      wrap.remove();
+      wowBusy = true;
+      try {
+        await sendWow(g.id, `CONTEXT UPDATE — New project information for you. Remember this for all our work in this project:\n\n${delta.map((l) => `• ${l}`).join("\n")}\n\nReply with one short line confirming you understood, and mention the most important point.`, [member]);
+        sent[key] = [...known, ...delta];
+        localStorage.setItem(sentKey, JSON.stringify(sent));
+        if (snapshot) { snapshot.notice = `📦 ${resolveMemberMeta(state, member).alias} ko ${delta.length} nayi baatein bhej di gayi hain.`; rerenderPreservingScroll(); }
+      } finally { wowBusy = false; }
+    });
+  });
+
+  type PerfRec = { wins: number; played: number };
+  const loadPerf = (): Record<string, Record<string, PerfRec>> => {
+    try { return JSON.parse(localStorage.getItem("amdex-perf-stats") ?? "{}") as Record<string, Record<string, PerfRec>>; } catch { return {}; }
+  };
+  document.querySelector("#group-perf-btn")?.addEventListener("click", () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    if (!g) return;
+    const round = latestRound();
+    const stats = loadPerf();
+    const cats = ["Email", "SEO", "Code", "Research", "Writing", "General"];
+    const score = (r?: PerfRec) => (r && r.played > 0 ? Math.round((r.wins / r.played) * 100) : null);
+    const statRows = Object.entries(stats).map(([name, byCat]) => {
+      const parts = cats.filter((c) => byCat[c]).map((c) => `${c}: ${score(byCat[c])}% (${byCat[c].wins}/${byCat[c].played})`).join(" · ");
+      return `<div class="amdex-skill-card"><div class="amdex-skill-ic">📊</div><div class="amdex-skill-body"><b>${escapeHtml(name)}</b><span>${parts || "—"}</span></div></div>`;
+    }).join("");
+    const recs = cats.map((c) => {
+      let best = ""; let bestScore = -1;
+      for (const [name, byCat] of Object.entries(stats)) { const sc = score(byCat[c]); if (sc !== null && sc > bestScore) { bestScore = sc; best = name; } }
+      return best ? `${c} → <b>${escapeHtml(best)}</b> (${bestScore}%)` : "";
+    }).filter(Boolean).join(" · ");
+    document.querySelector(".amdex-perf-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-perf-overlay amdex-skills-overlay";
+    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(840px,96vw)">
+      <div class="amdex-skills-head"><h2>📊 AI Performance</h2><button type="button" class="btn mini-btn" data-perf-close="1">✕ Band karein</button></div>
+      <p class="amdex-skills-sub">Har round ke baad best jawab mark karein — AMDEX seekh jayega ke kaun sa AI kis kaam mein asal mein best hai. Phir naye kaam ke liye sahi AI ki sifarish khud milegi.</p>
+      ${round && round.replies.length > 0 ? `<b>Is round ka best jawab chunein:</b>
+      <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><span>Kaam ki qisam:</span>
+      <select id="amdex-perf-cat" class="modal-input" style="flex:0 0 160px">${cats.map((c) => `<option>${c}</option>`).join("")}</select></div>
+      <div style="display:flex;flex-direction:column;gap:8px">${round.replies.map((r) => `<div class="amdex-skill-card" style="align-items:flex-start"><div class="amdex-skill-ic">🤖</div><div class="amdex-skill-body"><b>${escapeHtml(resolveGroupMessageSenderName(state, r))}</b><span>${escapeHtml(r.content.trim().slice(0, 220))}…</span></div><button type="button" class="btn primary mini-btn" data-perf-best="${escapeHtml(resolveGroupMessageSenderName(state, r))}">⭐ Best hai</button></div>`).join("")}</div>` : "<p>Best mark karne ke liye pehle group mein sawal bhejein aur jawab aane dein.</p>"}
+      <b style="display:block;margin-top:16px">Performance record</b>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">${statRows || "<p>Abhi koi record nahi — pehla best jawab mark karein.</p>"}</div>
+      ${recs ? `<p class="amdex-skills-sub" style="margin-top:12px">💡 Sifarish: ${recs}</p>` : ""}
+    </div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-perf-close]") || t === wrap) { wrap.remove(); return; }
+      const bestBtn = t.closest<HTMLElement>("[data-perf-best]");
+      if (!bestBtn?.dataset.perfBest || !round) return;
+      const cat = wrap.querySelector<HTMLSelectElement>("#amdex-perf-cat")?.value ?? "General";
+      const st = loadPerf();
+      for (const r of round.replies) {
+        const name = resolveGroupMessageSenderName(state, r);
+        st[name] = st[name] ?? {};
+        st[name][cat] = st[name][cat] ?? { wins: 0, played: 0 };
+        st[name][cat].played += 1;
+        if (name === bestBtn.dataset.perfBest) st[name][cat].wins += 1;
+      }
+      localStorage.setItem("amdex-perf-stats", JSON.stringify(st));
+      wrap.remove();
+      if (snapshot) { snapshot.notice = `📊 ${bestBtn.dataset.perfBest} ka ${cat} record update ho gaya. 📊 AI Performance mein poora record dekhein.`; rerenderPreservingScroll(); }
     });
   });
 
@@ -30635,6 +30817,9 @@ function amdexWhatsNew(): void {
         <li>🔗 <b>Workflows</b> — AI assembly lines: draft → review → final, one click</li>
         <li>🤝 <b>Negotiation Copilot</b> — vendor message in, strategy + ready replies out</li>
         <li>📄 <b>Document Intelligence</b> — any document → full report with risks & actions</li>
+        <li>✅ <b>Quality Gate</b> — professional checking before you deliver to a client</li>
+        <li>📦 <b>Context Sync</b> — every AI stays updated, only new changes are sent</li>
+        <li>📊 <b>AI Performance</b> — learn which AI is truly best at your work</li>
         <li>⏳ <b>Time-Travel Fork</b> — copy a chat into a new branch, old one stays safe</li>
         <li>🧠 <b>AMDEX Yaad</b> — tell it facts once, every AI remembers you</li>
       </ul>
