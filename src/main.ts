@@ -4352,7 +4352,7 @@ async function openSpecialThanksModal(force = false): Promise<void> {
 }
 
 function renderAppLogoSvg(className: string): string {
-  return `<svg class="${className}" viewBox="0 0 512 512" aria-label="AMDEX" role="img"><defs><linearGradient id="amdex-lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366F1"/><stop offset=".55" stop-color="#A855F7"/><stop offset="1" stop-color="#EC4899"/></linearGradient></defs><rect x="20" y="20" width="472" height="472" rx="112" fill="url(#amdex-lg)"/><ellipse cx="256" cy="150" rx="190" ry="90" fill="#ffffff" opacity=".18"/><text x="256" y="352" font-family="Arial,Helvetica,sans-serif" font-size="300" font-weight="800" fill="#ffffff" text-anchor="middle">A</text><rect x="176" y="392" width="160" height="26" rx="13" fill="#F59E0B"/></svg>`;
+  return `<img class="${className}" src="/logos/amdex.png" alt="AMDEX" />`;
 }
 
 function normalizeCloudProviderUi(provider?: CloudSyncProvider | null): "self_hosted" | "webdav" {
@@ -5463,7 +5463,7 @@ function renderDesktopContactsTab(
   const dateStr = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   return `
     <div class="amdex-greet">
-      <div class="amdex-greet-title"><img src="/logos/amdex.svg" alt="AMDEX" class="amdex-id-logo" /> Assalam-o-Alaikum, Boss! 👋</div>
+      <div class="amdex-greet-title"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> Assalam-o-Alaikum, Boss! 👋</div>
       <div class="amdex-greet-sub">${greet} — AMDEX tayyar hai, aaj ka kaam shuru karein.</div>
       <div class="amdex-greet-line">${dilLine}</div>
       <div class="amdex-greet-chips">
@@ -8112,7 +8112,7 @@ function currentProvider(state: ManagerSnapshot): ProviderInfo {
 
 function renderUpdateModal(): string {
   const res = updateState.result;
-  const amdexBrand = `<div class="amdex-update-brand"><img src="/logos/amdex.svg" alt="AMDEX" class="amdex-id-logo-lg" /><span>AMDEX</span><small>✦ Built by Ahmad ✦</small></div>`;
+  const amdexBrand = `<div class="amdex-update-brand"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo-lg" /><span>AMDEX</span><small>✦ Built by Ahmad ✦</small></div>`;
   const curVer = res ? res.currentVersion : "...";
   const hasUpdate = Boolean(res?.hasUpdate);
   const title = hasUpdate
@@ -9092,7 +9092,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
         </div>
         <div class="setting-row amdex-about-row">
-          <span class="setting-label"><img src="/logos/amdex.svg" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.20</b> — ✦ Built by Ahmad ✦</span>
+          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.21</b> — ✦ Built by Ahmad ✦</span>
         </div>
         <div class="setting-row">
           <span class="setting-label">🎨 Layout style — accounts kahan hon? (default: Left)</span>
@@ -31055,7 +31055,7 @@ function amdexSkillsPanel(): void {
   wrap.innerHTML = `
     <div class="amdex-skills-card">
       <div class="amdex-skills-head">
-        <h2><img src="/logos/amdex.svg" alt="AMDEX" class="amdex-id-logo" /> 🧩 Skills & Plugins</h2>
+        <h2><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> 🧩 Skills & Plugins</h2>
         <button type="button" class="btn mini-btn" data-skills-close="1">✕ Band karein</button>
       </div>
       <div class="amdex-skills-tabs">
@@ -31208,7 +31208,7 @@ function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancella
   const wrap = document.createElement("div");
   wrap.className = "amdex-pin-overlay";
   wrap.innerHTML = `<div class="amdex-pin-card">
-    <div class="amdex-pin-ic"><img src="/logos/amdex.svg" alt="AMDEX" class="amdex-pin-logo" /></div>
+    <div class="amdex-pin-ic"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-pin-logo" /></div>
     <div class="amdex-pin-brand">AMDEX</div>
     <h2>${title}</h2><p>${subtitle}</p>
     <div class="amdex-pin-dots">${"<span></span>".repeat(parseInt(localStorage.getItem("amdex-lock-len") ?? "0", 10) || 6)}</div>
@@ -31374,7 +31374,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.20";
+  const VERSION = "1.9.21";
   const credit = document.querySelector<HTMLElement>(".amdex-credit");
   if (credit) credit.textContent = "✦ Built by Ahmad ✦";
   // Boss order (2026-12-21): NO startup card blocking the app. What's New lives in Settings now.
@@ -31392,6 +31392,7 @@ function amdexShowWhatsNew(): void {
       <div class="amdex-whatsnew-logo">✦</div>
       <h2>What's new in AMDEX</h2>
       <div class="amdex-whatsnew-scroll"><ul>
+        <li>✦ <b>New AMDEX logo</b> — glowing connected A, everywhere in the app</li>
         <li>🧊 <b>3D pyara look</b> — soft 3D depth + buttery smoothness everywhere</li>
         <li>🏷️ <b>Official icons</b> — WhatsApp/ChatGPT/Claude icon beside every account</li>
         <li>🧩 <b>Skills in Settings</b> — panel now opens fully on top</li>

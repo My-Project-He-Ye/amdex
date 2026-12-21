@@ -37,7 +37,7 @@
       }
       .amdex-splash { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; animation: amdexRise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
       .amdex-splash-glow { position: absolute; top: -30px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(168,85,247,0.35), transparent 70%); filter: blur(18px); animation: amdexPulse 2.2s ease-in-out infinite; }
-      .amdex-splash-logo { width: 118px; height: 118px; filter: drop-shadow(0 22px 38px rgba(99,102,241,0.35)); animation: amdexFloat 2.6s ease-in-out infinite; }
+      .amdex-splash-logo { width: 118px; height: 118px; border-radius: 26px; object-fit: cover; filter: drop-shadow(0 22px 38px rgba(99,102,241,0.35)); animation: amdexFloat 2.6s ease-in-out infinite; }
       .amdex-splash-name { font-size: 34px; font-weight: 900; letter-spacing: 6px; background: linear-gradient(90deg, #6366F1, #A855F7, #EC4899); -webkit-background-clip: text; background-clip: text; color: transparent; }
       .amdex-splash-tag { font-size: 14px; opacity: 0.72; }
       .amdex-splash-bar { width: 220px; height: 6px; border-radius: 999px; background: rgba(99,102,241,0.16); overflow: hidden; margin-top: 8px; }
@@ -88,18 +88,7 @@
       <div id="maam-boot-shell" class="maam-boot-shell">
         <div class="amdex-splash">
           <div class="amdex-splash-glow"></div>
-          <svg class="amdex-splash-logo" viewBox="0 0 512 512" aria-label="AMDEX" role="img">
-            <defs>
-              <linearGradient id="amdexGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#6366F1"/>
-                <stop offset="55%" stop-color="#A855F7"/>
-                <stop offset="100%" stop-color="#EC4899"/>
-              </linearGradient>
-            </defs>
-            <rect x="56" y="56" width="400" height="400" rx="110" fill="url(#amdexGrad)"/>
-            <path d="M256 140 L368 372 H308 L256 252 L204 372 H144 Z" fill="#FFFFFF"/>
-            <rect x="216" y="316" width="80" height="26" rx="13" fill="#F59E0B"/>
-          </svg>
+          <img class="amdex-splash-logo" src="/logos/amdex.png" alt="AMDEX" />
           <div class="amdex-splash-name">AMDEX</div>
           <div class="amdex-splash-tag">All your AI accounts. One workspace.<br/><span style="font-size:13px;opacity:.75">Powered by Ahmad</span></div>
           <div class="amdex-splash-bar"><div class="amdex-splash-fill"></div></div>

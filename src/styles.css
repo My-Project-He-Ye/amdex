@@ -16323,7 +16323,11 @@ html.amdex-stealth .amdex-locked-row{ display:none !important; }
 .wx-stage{ position:relative; }
 .wx-stage::after{
   content:""; position:absolute; right:14px; bottom:12px; width:44px; height:44px;
-  background: url("/logos/amdex.svg") center/contain no-repeat;
+  background: url("/logos/amdex.png") center/contain no-repeat;
   opacity:.14; pointer-events:none; z-index:1;
 }
 html.amdex-perf .amdex-credit, html.amdex-perf .amdex-skills-card, html.amdex-perf .amdex-pin-card{ animation:none !important; }
+
+/* 1.9.21 — new logo presentation */
+.glass-topbar-brand-img, .account-modal-logo{ border-radius:22%; object-fit:cover; }
+.amdex-id-logo, .amdex-id-logo-lg, .amdex-pin-logo{ object-fit:cover; }
