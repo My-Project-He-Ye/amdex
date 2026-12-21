@@ -16231,3 +16231,20 @@ html[data-theme="dark"] .amdex-skill-card{ background: rgba(255,255,255,.06); }
 .amdex-pin-grid button:active{ transform:scale(.95); background: rgba(245,158,11,.5); }
 html.amdex-stealth .amdex-locked-row{ display:none !important; }
 .amdex-locked-row .wx-contact-name, .amdex-locked-row .group-row-top{ opacity:.75; }
+
+/* 1.9.19 — What's New card fix: scrollable, close always reachable */
+.amdex-whatsnew-card{
+  position:relative; width:min(560px,94vw); max-height:88vh;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+.amdex-whatsnew-scroll{ overflow-y:auto; padding-right:4px; }
+.amdex-whatsnew-foot{
+  position:sticky; bottom:0; padding-top:12px; margin-top:8px;
+  background: inherit; text-align:center;
+}
+.amdex-whatsnew-x{
+  position:absolute; top:10px; right:12px; width:34px; height:34px;
+  border:none; border-radius:50%; cursor:pointer; font-size:15px;
+  background: rgba(99,102,241,.12); color:#4f46e5;
+}
+.amdex-whatsnew-x:hover{ background: rgba(99,102,241,.25); }

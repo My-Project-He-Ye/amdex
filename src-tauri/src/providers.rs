@@ -180,7 +180,7 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
     builtin_web_provider("kimi", "Kimi", "https://www.kimi.com/", &["kimi.com", "moonshot.cn", "accounts.google.com"]),
     builtin_web_provider("perplexity", "Perplexity", "https://www.perplexity.ai/", &["perplexity.ai", "accounts.google.com", "appleid.apple.com", "idmsa.apple.com"]),
     // AMDEX messaging accounts (official web sessions; user signs in themselves).
-    builtin_web_provider("whatsapp", "WhatsApp", "https://web.whatsapp.com/", &["web.whatsapp.com", "whatsapp.com"]),
+    builtin_web_provider("whatsapp", "WhatsApp", "https://web.whatsapp.com/?lang=en", &["web.whatsapp.com", "whatsapp.com"]),
     builtin_web_provider("telegramweb", "Telegram", "https://web.telegram.org/k/", &["web.telegram.org", "telegram.org", "oauth.telegram.org"]),
     builtin_web_provider("instagram", "Instagram", "https://www.instagram.com/", &["instagram.com", "www.instagram.com", "accountscenter.instagram.com"]),
 

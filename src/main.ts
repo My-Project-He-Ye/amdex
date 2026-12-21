@@ -9078,6 +9078,10 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <button id="modal-amdex-lock-now" type="button" class="btn">🔒 Lock Now</button>
         </div>
         <div class="setting-row">
+          <span class="setting-label">🆕 What's New — is version mein kya naya hai</span>
+          <button id="modal-amdex-whatsnew" type="button" class="btn">🆕 Dekhein</button>
+        </div>
+        <div class="setting-row">
           <span class="setting-label">🎨 Layout style — accounts kahan hon? (default: Left)</span>
           <span class="amdex-seg">
             <button type="button" class="btn mini-btn" data-amdex-layout="left">◀ Left</button>
@@ -25874,6 +25878,7 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
     document.documentElement.classList.toggle("amdex-stealth", on);
     rerenderPreservingScroll();
   });
+  document.querySelector("#modal-amdex-whatsnew")?.addEventListener("click", () => { amdexShowWhatsNew(); });
   document.querySelector("#modal-amdex-lock-now")?.addEventListener("click", () => {
     if (!amdexHasPin()) { if (snapshot) { snapshot.notice = "🔐 Pehle PIN banayein."; rerenderPreservingScroll(); } return; }
     void amdexLockAppNow();
@@ -31160,8 +31165,9 @@ async function amdexCheckPin(pin: string): Promise<boolean> {
   if (!hash) return false;
   return (await amdexSha256(pin)) === hash;
 }
-function amdexPinPad(title: string, subtitle: string, onOk: () => void): void {
+function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancellable = true): void {
   document.querySelector(".amdex-pin-overlay")?.remove();
+  void invoke("set_panes_visible", { visible: false }).catch(() => {});
   let entered = "";
   let attempts = 0;
   let cooldownUntil = 0;
@@ -31176,7 +31182,7 @@ function amdexPinPad(title: string, subtitle: string, onOk: () => void): void {
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-pin="${n}">${n}</button>`).join("")}
       <button type="button" data-pin="clear">C</button><button type="button" data-pin="0">0</button><button type="button" data-pin="back">⌫</button>
     </div>
-    <button type="button" class="btn mini-btn" data-pin-cancel="1">Cancel</button>
+    ${cancellable ? `<button type="button" class="btn mini-btn" data-pin-cancel="1">Cancel</button>` : ""}
   </div>`;
   document.body.appendChild(wrap);
   const dots = wrap.querySelectorAll(".amdex-pin-dots span");
@@ -31186,6 +31192,7 @@ function amdexPinPad(title: string, subtitle: string, onOk: () => void): void {
     if (entered.length < 4) return;
     if (await amdexCheckPin(entered)) {
       wrap.remove();
+      void invoke("set_panes_visible", { visible: true }).catch(() => {});
       amdexSound("pop");
       onOk();
       return;
@@ -31203,7 +31210,7 @@ function amdexPinPad(title: string, subtitle: string, onOk: () => void): void {
   };
   wrap.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest("[data-pin-cancel]")) { wrap.remove(); return; }
+    if (t.closest("[data-pin-cancel]")) { wrap.remove(); void invoke("set_panes_visible", { visible: true }).catch(() => {}); return; }
     const b = t.closest<HTMLElement>("[data-pin]");
     if (!b?.dataset.pin) return;
     if (Date.now() < cooldownUntil) { if (msg) msg.textContent = "Thoda rukiye…"; return; }
@@ -31219,9 +31226,8 @@ async function amdexLockAppNow(): Promise<void> {
   amdexSessionUnlocked.clear();
   await invoke("set_panes_visible", { visible: false }).catch(() => {});
   amdexPinPad("AMDEX Locked", "PIN daalein — aapke accounts aur chats mehfooz hain.", () => {
-    void invoke("set_panes_visible", { visible: true }).catch(() => {});
     if (snapshot) { snapshot.notice = "🔓 Welcome back, Boss!"; rerenderPreservingScroll(); }
-  });
+  }, false);
 }
 function amdexInitLockSystem(): void {
   // Stealth class
@@ -31300,9 +31306,7 @@ function amdexInitLockSystem(): void {
   // App lock at startup
   if (localStorage.getItem("amdex-lock-app") === "on" && amdexHasPin()) {
     void invoke("set_panes_visible", { visible: false }).catch(() => {});
-    amdexPinPad("AMDEX Locked", "Khush aamdeed — PIN daalein.", () => {
-      void invoke("set_panes_visible", { visible: true }).catch(() => {});
-    });
+    amdexPinPad("AMDEX Locked", "Khush aamdeed — PIN daalein.", () => {}, false);
   }
 }
 
@@ -31330,17 +31334,25 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.18";
+  const VERSION = "1.9.19";
   const credit = document.querySelector<HTMLElement>(".amdex-credit");
   if (credit) credit.textContent = "✦ Built by Ahmad ✦";
-  if (localStorage.getItem("amdex-seen-version") === VERSION) return;
+  // Boss order (2026-12-21): NO startup card blocking the app. What's New lives in Settings now.
+  localStorage.setItem("amdex-seen-version", VERSION);
+}
+
+function amdexShowWhatsNew(): void {
+  document.querySelector(".amdex-whatsnew-overlay")?.remove();
+  void invoke("set_panes_visible", { visible: false }).catch(() => {});
   const overlay = document.createElement("div");
   overlay.className = "amdex-whatsnew-overlay";
   overlay.innerHTML = `
     <div class="amdex-whatsnew-card">
+      <button type="button" class="amdex-whatsnew-x amdex-whatsnew-ok" aria-label="Close">✕</button>
       <div class="amdex-whatsnew-logo">✦</div>
       <h2>What's new in AMDEX</h2>
-      <ul>
+      <div class="amdex-whatsnew-scroll"><ul>
+        <li>🚪 <b>No startup card</b> — app opens straight to your accounts</li>
         <li>🛡️ <b>VPN</b> — one button, connects by itself</li>
         <li>✈️ <b>Telegram</b> — now works with the VPN</li>
         <li>🔁 <b>Backup proxy</b> — if one stops, the other starts</li>
@@ -31367,17 +31379,23 @@ function amdexWhatsNew(): void {
         <li>🔐 <b>Lock System</b> — PIN lock for app, accounts & groups + stealth mode</li>
         <li>⏳ <b>Time-Travel Fork</b> — copy a chat into a new branch, old one stays safe</li>
         <li>🧠 <b>AMDEX Yaad</b> — tell it facts once, every AI remembers you</li>
-      </ul>
-      <button type="button" class="btn primary amdex-whatsnew-ok">Start 🚀</button>
-      <div class="amdex-whatsnew-credit">✦ Built by Ahmad ✦</div>
+      </ul></div>
+      <div class="amdex-whatsnew-foot">
+        <button type="button" class="btn primary amdex-whatsnew-ok">Band karein ✕</button>
+        <div class="amdex-whatsnew-credit">✦ Built by Ahmad ✦</div>
+      </div>
     </div>`;
   document.body.appendChild(overlay);
-  overlay.querySelector(".amdex-whatsnew-ok")?.addEventListener("click", () => {
-    localStorage.setItem("amdex-seen-version", VERSION);
+  const closeCard = () => {
     overlay.classList.add("hide");
     window.setTimeout(() => overlay.remove(), 350);
+    void invoke("set_panes_visible", { visible: true }).catch(() => {});
     amdexSound("ding");
-  });
+  };
+  overlay.querySelector(".amdex-whatsnew-ok")?.addEventListener("click", closeCard);
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) closeCard(); });
+  const escHandler = (e: KeyboardEvent) => { if (e.key === "Escape") { closeCard(); document.removeEventListener("keydown", escHandler); } };
+  document.addEventListener("keydown", escHandler);
 }
 
 function initAmdexZoomAndVpnChip(): void {
