@@ -27,8 +27,7 @@ pub enum ResolvedMemberTransport {
   LocalCli { agent: ExternalAgentRecord },
 }
 
-#[allow(clippy::too_many_arguments)]
-pub /// Friendly, easy-English AI errors (Boss should never see raw API text).
+/// Friendly, easy-English AI errors (Boss should never see raw API text).
 fn friendly_ai_error(detail: &str) -> String {
   let d = detail.to_lowercase();
   if d.contains("10061") || d.contains("connection refused") || d.contains("actively refused") {
@@ -40,7 +39,8 @@ fn friendly_ai_error(detail: &str) -> String {
   format!("AI request failed. Please try again. (detail: {detail})")
 }
 
-fn normalize_external_agent_input(
+#[allow(clippy::too_many_arguments)]
+pub fn normalize_external_agent_input(
   id: Option<&str>,
   kind: ExternalAgentKind,
   name: &str,
