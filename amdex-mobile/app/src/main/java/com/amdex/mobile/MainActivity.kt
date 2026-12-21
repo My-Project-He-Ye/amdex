@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
         uiWeb = WebView(this)
         uiWeb.settings.javaScriptEnabled = true
         uiWeb.settings.domStorageEnabled = true
+        uiWeb.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         uiWeb.webViewClient = WebViewClient()
         uiWeb.webChromeClient = WebChromeClient()
         uiWeb.addJavascriptInterface(Bridge(this), "AmdexNative")
@@ -101,7 +102,13 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     fun openAccount(id: String, url: String, title: String) {
         runOnUiThread {
-            accountWeb?.visibility = View.GONE
+            // Keep only one account screen alive: destroy the others (logins stay saved in their profiles).
+            val keep = accountViews[id]
+            for ((k, v) in accountViews) {
+                if (k != id) { root.removeView(v); v.destroy() }
+            }
+            accountViews.clear()
+            if (keep != null) accountViews[id] = keep
             var wv = accountViews[id]
             if (wv == null) {
                 wv = WebView(this)
@@ -110,9 +117,14 @@ class MainActivity : AppCompatActivity() {
                 }
                 wv.settings.javaScriptEnabled = true
                 wv.settings.domStorageEnabled = true
+                wv.settings.databaseEnabled = true
+                wv.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
                 wv.settings.mediaPlaybackRequiresUserGesture = false
+                wv.settings.loadsImagesAutomatically = true
+                wv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                try { wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true) } catch (_: Exception) {}
                 wv.settings.userAgentString =
-                    "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+                    "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
                 wv.webViewClient = WebViewClient()
                 wv.webChromeClient = object : WebChromeClient() {
                     override fun onProgressChanged(view: WebView?, newProgress: Int) {

@@ -24,8 +24,8 @@ jobs:
         working-directory: amdex-mobile
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/AMDEX-Mobile-1.1.0.apk
-          cd dist && sha256sum AMDEX-Mobile-1.1.0.apk > checksums.txt && cat checksums.txt
+          cp app/build/outputs/apk/debug/app-debug.apk dist/AMDEX-Mobile-1.1.1.apk
+          cd dist && sha256sum AMDEX-Mobile-1.1.1.apk > checksums.txt && cat checksums.txt
       - uses: actions/upload-artifact@v4
         with:
           name: amdex-android-apk
