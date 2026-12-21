@@ -31375,7 +31375,7 @@ function amdexInitLockSystem(): void {
       if (rKey) {
         const [rPid, rUuid] = rKey.split(":");
         if (amdexIsAccLocked(rPid, rUuid) && !amdexSessionUnlocked.has(`acc:${rKey}`)) {
-          ev.preventDefault(); ev.stopPropagation();
+          e.preventDefault(); e.stopPropagation();
           amdexPinPad("Account Locked", "Delete karne se pehle PIN daalein.", () => {
             amdexSessionUnlocked.add(`acc:${rKey}`);
             remBtn.click();
