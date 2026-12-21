@@ -500,6 +500,7 @@ pub(crate) struct InnerState {
   pub(crate) notice: Option<String>,
   modal_active: bool,
   panes_locked_hidden: bool,
+  webview_shown_once: std::collections::HashSet<String>,
   #[cfg_attr(not(desktop), allow(dead_code))]
   desktop_drawer_open: bool,
   #[cfg_attr(not(desktop), allow(dead_code))]
@@ -1350,6 +1351,7 @@ impl SessionManager {
         notice: loaded.startup_notice,
         modal_active: false,
         panes_locked_hidden: true,
+        webview_shown_once: std::collections::HashSet::new(),
         desktop_drawer_open: false,
         desktop_left_pane_width: LEFT_PANE_WIDTH,
         desktop_top_offset: DESKTOP_WEBVIEW_TOP_OFFSET,
@@ -3882,6 +3884,10 @@ impl SessionManager {
               let _ = acc_wv.set_zoom(base_zoom);
             }
             let rect = (left_phys as i32, top_phys as i32, right_phys, wv_height_phys);
+            let first_real_show = {
+              let cache = locked.desktop_layout_cache.lock().unwrap_or_else(|e| e.into_inner());
+              cache.get(&active_label) == Some(&None)
+            } && !locked.webview_shown_once.contains(&active_label);
             if locked.should_apply_webview_bounds(&active_label, rect) {
               let _ = acc_wv.set_bounds(tauri::Rect {
                 position: tauri::PhysicalPosition::new(rect.0, rect.1).into(),
@@ -3891,6 +3897,12 @@ impl SessionManager {
               platform::apply_macos_webview_bottom_corners(&acc_wv, 19.0);
             }
             let _ = acc_wv.show();
+            if first_real_show {
+              locked.webview_shown_once.insert(active_label.clone());
+              // WebView2 can stay blank when a webview was created while hidden;
+              // one reload on its first real show forces a proper paint.
+              let _ = acc_wv.eval("try{location.reload()}catch(e){}");
+            }
             platform::raise_desktop_webview_to_front(&acc_wv);
             Self::set_right_webview_input_frozen(&acc_wv, false);
           }

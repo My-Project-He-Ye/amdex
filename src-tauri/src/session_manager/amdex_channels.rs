@@ -405,12 +405,7 @@ impl SessionManager {
       let labels = locked.warm_pool.values().map(|e| e.webview_label.clone()).collect();
       let reload_label = if visible && was_hidden {
         locked.active_slot.as_ref().and_then(|slot| {
-          let pid = slot.account_key.provider_id.as_str();
-          if pid == "whatsapp" || pid == "telegramweb" || pid == "instagram" {
-            locked.warm_pool.get(&slot.account_key).map(|e| e.webview_label.clone())
-          } else {
-            None
-          }
+          locked.warm_pool.get(&slot.account_key).map(|e| e.webview_label.clone())
         })
       } else {
         None

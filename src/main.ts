@@ -9163,13 +9163,13 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
         </div>
         <div class="setting-row amdex-about-row">
-          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.28</b> — ✦ Built by Ahmad ✦</span>
+          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.29</b> — ✦ Built by Ahmad ✦</span>
         </div>
         <div class="setting-row">
           <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
         </div>
         <div class="setting-row amdex-about-row">
-          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.28</b> — ✦ Built by Ahmad ✦</span>
+          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.29</b> — ✦ Built by Ahmad ✦</span>
         </div>
         <div class="setting-row">
           <span class="setting-label">VPN engine status</span>
@@ -31177,6 +31177,9 @@ function amdexOpenGate(): void {
   amdexStartupGate = false;
   document.querySelector(".amdex-home-overlay")?.remove();
   amdexShowPanes();
+  lastSyncedDesktopLayoutKey = "";
+  syncDesktopLeftPaneWidthToBackend(true);
+  render();
 }
 function amdexShowHome(): void {
   const ensure = () => {
@@ -31444,7 +31447,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.28";
+  const VERSION = "1.9.29";
   // AMDEX: remove the dead local Built-in Brain agent once (it needed a local server Boss does not run).
   if (localStorage.getItem("amdex-brain-cleaned") !== "1") {
     const brainTimer = window.setInterval(() => {
@@ -31480,7 +31483,8 @@ function amdexShowWhatsNew(): void {
       <div class="amdex-whatsnew-logo">✦</div>
       <h2>What's new in AMDEX</h2>
       <div class="amdex-whatsnew-scroll"><ul>
-        <li>🔧 <b>Inner screens fixed</b> — account pages now open properly every time</li>
+        <li>🔧 <b>Inner screens fixed properly</b> — pages paint fresh the first time they open</li>
+        <li>🕊️ <b>Calm logo</b> — loading logo moves slowly and gently now</li>
         <li>⌨️ <b>Keyboard PIN</b> — type your lock PIN with the keyboard too</li>
         <li>🏠 <b>Home first</b> — no account opens until you click it. Locked accounts ask PIN first</li>
         <li>✦ <b>New Add Account flow</b> — name it, create it, login opens. No extra fields</li>
