@@ -71,16 +71,16 @@ pub fn build_commander_system_instruction(
     let example_lines = if workers.len() >= 2 {
       let second_slot = workers[1].slot.as_str();
       format!(
-        "@{first_slot}: 给协作者{first_slot}的具体分工内容与产出要求\n@{second_slot}: 给协作者{second_slot}的具体分工内容与产出要求"
+        "@{first_slot}: specific task and output requirements for collaborator {first_slot}\n@{second_slot}: specific task and output requirements for collaborator {second_slot}"
       )
     } else {
-      format!("@{first_slot}: 给协作者{first_slot}的具体分工内容与产出要求")
+      format!("@{first_slot}: specific task and output requirements for collaborator {first_slot}")
     };
     let roster = workers
       .iter()
       .map(|w| match w.role.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
-        Some(r) => format!("- 协作者{}（擅长：{}）", w.slot, r),
-        None => format!("- 协作者{}", w.slot),
+        Some(r) => format!("- Collaborator {} (strength: {})", w.slot, r),
+        None => format!("- Collaborator {}", w.slot),
       })
       .collect::<Vec<_>>()
       .join("\n");
@@ -107,10 +107,10 @@ pub fn build_commander_system_instruction(
   let example_lines = if workers.len() >= 2 {
     let second_tag = worker_tag(&workers[1]);
     format!(
-      "@{first_tag}: 给 {first_tag} 的具体分工内容与产出要求\n@{second_tag}: 给 {second_tag} 的具体分工内容与产出要求"
+      "@{first_tag}: specific task and output requirements for {first_tag}\n@{second_tag}: specific task and output requirements for {second_tag}"
     )
   } else {
-    format!("@{first_tag}: 给 {first_tag} 的具体分工内容与产出要求")
+    format!("@{first_tag}: specific task and output requirements for {first_tag}")
   };
 
   let roster = workers
@@ -118,7 +118,7 @@ pub fn build_commander_system_instruction(
     .map(|w| {
       let tag = worker_tag(w);
       match w.role.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
-        Some(r) => format!("- @{tag}（分工：{r}）"),
+        Some(r) => format!("- @{tag} (task: {r})"),
         None => format!("- @{tag}"),
       }
     })
@@ -126,7 +126,7 @@ pub fn build_commander_system_instruction(
     .join("\n");
 
   format!(
-    "请担任本次协作的任务统筹（第 {round}/{max_rounds} 轮），根据下方目标为团队成员拆解并分配并行子任务。\n\n用户目标：\n{goal_trim}\n\n可分配的协作者：\n{roster}\n\n执行规则：\n1. 这一步请重点做好拆解与分工，不要代替协作者直接把最终成品全部写完。\n2. 请按下面格式为每位被分配任务的协作者单独写一行指令（请原样保留 @ 后的完整成员标识，不要改用 A/B 等字母代号）：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实质任务时，才直接简短回复。"
+    "请担任本次协作的任务统筹（第 {round}/{max_rounds} 轮），根据下方目标为团队成员拆解并分配并行子任务。\n\n用户目标：\n{goal_trim}\n\n可分配的Collaborator：\n{roster}\n\n执行规则：\n1. 这一步请重点做好拆解与分工，不要代替Collaborator直接把最终成品全部写完。\n2. 请按下面格式为每位被分配任务的Collaborator单独写一行指令（请原样保留 @ 后的完整成员标识，不要改用 A/B 等字母代号）：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实质任务时，才直接简短回复。"
   )
 }
 
@@ -140,11 +140,11 @@ pub fn build_worker_task_instruction(
   let task_clip: String = subtask.trim().chars().take(3000).collect();
   if is_hark {
     format!(
-      "整体需求：\n{goal_clip}\n\n请你重点完成下面这一部分任务：\n{task_clip}\n\n请直接输出完整、清晰的结果。"
+      "Overall requirement:\n{goal_clip}\n\nFocus on completing this part of the task:\n{task_clip}\n\nOutput the complete, clear result directly."
     )
   } else {
     format!(
-      "整体目标：\n{goal_clip}\n\n你负责的专项子任务：\n{task_clip}\n\n请专注完成你的子任务并给出清晰、完整的结果。"
+      "Overall goal:\n{goal_clip}\n\nYour specialised sub-task:\n{task_clip}\n\nFocus on your sub-task and give a clear, complete result."
     )
   }
 }
@@ -160,13 +160,13 @@ pub fn build_commander_synthesis_instruction(
   let mut parts = Vec::with_capacity(results.len());
   for (slot, label, res) in results {
     let header = if is_hark {
-      format!("### 协作者{slot} 提交的内容")
+      format!("### Submitted by collaborator {slot}")
     } else {
       let clean_label = label.trim().trim_start_matches('@');
       if clean_label.is_empty() {
-        format!("### 协作者 @{slot} 产出")
+        format!("### Collaborator @{slot} output")
       } else {
-        format!("### @{clean_label} 产出")
+        format!("### @{clean_label} output")
       }
     };
     match res {
@@ -175,7 +175,7 @@ pub fn build_commander_synthesis_instruction(
         parts.push(format!("{header}\n{body}"));
       }
       Err(err) => {
-        parts.push(format!("{header}\n[执行失败: {err}]"));
+        parts.push(format!("{header}\n[Execution failed: {err}]"));
       }
     }
   }
@@ -183,12 +183,12 @@ pub fn build_commander_synthesis_instruction(
 
   if is_hark {
     let round_hint = if round < max_rounds {
-      "如果以上内容已经足以回应需求，请直接为我整合成最终完整的成品答案（此时不要再写 `@A:` 分配行）；只有当某位同事执行失败或仍缺关键信息时，才用 `@A: 补充任务` 格式单独追补一句。"
+      "If the content above is enough to answer the requirement, integrate it into the final complete answer directly (do not write `@A:` assignment lines then). Only when a colleague failed or key information is still missing, add one follow-up line in the `@A: extra task` format."
     } else {
-      "请直接综合以上各位同事提交的内容，为我整理输出最终完整的成品答案（不要再写 `@A:` 分配行）。"
+      "Synthesise the submissions above directly into the final complete answer (do not write `@A:` assignment lines)."
     };
     return format!(
-      "原始需求：\n{goal_clip}\n\n各位协作者提交的内容如下：\n{joined}\n\n{round_hint}"
+      "Original requirement:\n{goal_clip}\n\nCollaborator submissions:\n{joined}\n\n{round_hint}"
     );
   }
 
@@ -196,18 +196,18 @@ pub fn build_commander_synthesis_instruction(
     .first()
     .map(|(_, lbl, _)| lbl.trim().trim_start_matches('@'))
     .filter(|s| !s.is_empty())
-    .unwrap_or("成员名");
+    .unwrap_or("Member name");
   let round_hint = if round < max_rounds {
     format!(
-      "当前为第 {round}/{max_rounds} 轮结果验收：若结果已齐备，请直接整合输出最终完整答案（不要再写 `@{first_example}:` 分配行）；仅当某位协作者执行失败或仍缺关键信息时，才用 `@{first_example}: 补充任务` 格式继续追派。"
+      "This is result review round {round}/{max_rounds}: if the results are complete, integrate them into the final complete answer directly (do not write `@{first_example}:` assignment lines). Only when a collaborator failed or key information is still missing, dispatch more with the `@{first_example}: extra task` format."
     )
   } else {
     format!(
-      "已达本轮协作上限（第 {round}/{max_rounds} 轮），请直接综合以上成员产出，向用户给出最终完整结论（不要再写 `@{first_example}:` 分配行）。"
+      "The collaboration limit for this round is reached (round {round}/{max_rounds}). Synthesise the member outputs above into the final complete conclusion for the user (do not write `@{first_example}:` assignment lines)."
     )
   };
   format!(
-    "用户目标：\n{goal_clip}\n\n各协作者回传结果：\n{joined}\n\n{round_hint}"
+    "User goal:\n{goal_clip}\n\nCollaborator results:\n{joined}\n\n{round_hint}"
   )
 }
 
@@ -264,7 +264,7 @@ fn match_worker<'a>(
   }
 
   let base_candidate = strip_trailing_parens(clean);
-  let slot_candidate = if let Some(rest) = base_candidate.strip_prefix("协作者") {
+  let slot_candidate = if let Some(rest) = base_candidate.strip_prefix("Collaborator") {
     Some(rest.trim())
   } else if has_at || allow_bare_slot {
     Some(base_candidate)
@@ -272,7 +272,7 @@ fn match_worker<'a>(
     None
   };
 
-  // 1. Unique slot match (e.g. @A, 协作者A, @协作者A, or bare A when allow_bare_slot=true)
+  // 1. Unique slot match (e.g. @A, CollaboratorA, @CollaboratorA, or bare A when allow_bare_slot=true)
   if let Some(slot_cand) = slot_candidate {
     if !slot_cand.is_empty() {
       if let Some(found) = workers
@@ -350,7 +350,7 @@ fn parse_directive_line<'a>(
 ) -> Option<(&'a CommanderWorker, String)> {
   let after_list = strip_list_prefix(raw_line);
   let s = after_list.trim_start_matches(['*', '_', '`']).trim_start();
-  if !(s.starts_with('@') || s.starts_with("协作者")) {
+  if !(s.starts_with('@') || s.starts_with("Collaborator")) {
     return None;
   }
 
@@ -413,7 +413,7 @@ fn extract_dispatch_fenced_block(reply: &str) -> Option<(&str, &str)> {
 
 pub fn dot_dispatch_instruction(instruction: &str) -> String {
   format!(
-    "{instruction}\n\n请在末尾附上完整的 ```dispatch 代码块，正文为 JSON。JSON 必须包含 tasks 数组，数组元素包含 member 和 task。member 保留上述完整成员标识，task 写出具体任务。直接答复时，把完整答复放在代码块前，tasks 留空。"
+    "{instruction}\n\nAppend a complete ```dispatch code block at the end, with JSON as its body. The JSON must contain a tasks array whose elements have member and task. Keep the full member identifiers above in member, and write the concrete task in task. When answering directly, put the full answer before the code block and leave tasks empty."
   )
 }
 
@@ -582,7 +582,7 @@ pub fn replace_slot_mentions_for_display(reply: &str, workers: &[CommanderWorker
         .unwrap_or(true);
       if prev_ok {
         let after_at = &rest[1..];
-        for prefix in ["协作者", ""] {
+        for prefix in ["Collaborator", ""] {
           if let Some(after_prefix) = after_at.strip_prefix(prefix) {
             for (slot, rep) in &ordered {
               if after_prefix.starts_with(slot) {
@@ -606,7 +606,7 @@ pub fn replace_slot_mentions_for_display(reply: &str, workers: &[CommanderWorker
           }
         }
       }
-    } else if let Some(after_prefix) = rest.strip_prefix("协作者") {
+    } else if let Some(after_prefix) = rest.strip_prefix("Collaborator") {
       for (slot, rep) in &ordered {
         if after_prefix.starts_with(slot) {
           let after_slot = &after_prefix[slot.len()..];
@@ -617,7 +617,7 @@ pub fn replace_slot_mentions_for_display(reply: &str, workers: &[CommanderWorker
             .unwrap_or(true);
           if next_ok {
             out.push_str(rep);
-            idx += "协作者".len() + slot.len();
+            idx += "Collaborator".len() + slot.len();
             matched = true;
             break;
           }
@@ -750,7 +750,7 @@ mod tests {
 1. **@A（Muse）**：
 - 搭建 Rust CLI 骨架
 - 设计目录结构
-- **协作者B**：搜集主流 Rust 学习路径与踩坑点
+- **CollaboratorB**：搜集主流 Rust 学习路径与踩坑点
 
 请按分工推进。"#;
 
@@ -785,8 +785,8 @@ mod tests {
     assert!(!prompt.contains("@gmail.com"));
     assert!(!prompt.contains("Muse"));
     assert!(!prompt.contains("Cue"));
-    assert!(prompt.contains("协作者A（擅长：结构设计）"));
-    assert!(prompt.contains("协作者B"));
+    assert!(prompt.contains("CollaboratorA（擅长：结构设计）"));
+    assert!(prompt.contains("CollaboratorB"));
     assert!(prompt.contains("@A:"));
     assert!(prompt.contains("帮我做一份Rust学习计划"));
   }
@@ -874,7 +874,7 @@ mod tests {
       cwd(w2, "B", "小李", "Cue", "小李", None),
     ];
 
-    let raw = "安排如下：\n@A: 负责框架\n@协作者B：负责文档\n请协作者A注意保留 @API 和 user@A.com 原样。";
+    let raw = "安排如下：\n@A: 负责框架\n@CollaboratorB：负责文档\n请CollaboratorA注意保留 @API 和 user@A.com 原样。";
     let out = replace_slot_mentions_for_display(raw, &workers);
     assert_eq!(
       out,

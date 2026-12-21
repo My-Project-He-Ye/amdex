@@ -652,7 +652,7 @@ pub async fn flush_telemetry_once(
   let client = crate::platform::new_reqwest_client_builder_with_alpn(true)
     .timeout(Duration::from_secs(8))
     .build()
-    .map_err(|e| format!("创建遥测 HTTP 客户端失败: {e}"))?;
+    .map_err(|e| format!("Failed to create the telemetry HTTP client: {e}"))?;
 
   let mut req = client.post(&url).json(&json!({
     "installId": st.install_id,
@@ -672,11 +672,11 @@ pub async fn flush_telemetry_once(
     Ok(resp) if resp.status().is_success() => Ok(count_len),
     Ok(resp) => {
       restore_pending_features(st, pending);
-      Err(format!("遥测上报 HTTP {}", resp.status().as_u16()))
+      Err(format!("Telemetry report HTTP {}", resp.status().as_u16()))
     }
     Err(err) => {
       restore_pending_features(st, pending);
-      Err(format!("遥测上报失败: {err}"))
+      Err(format!("Telemetry report failed: {err}"))
     }
   }
 }
@@ -696,7 +696,7 @@ pub async fn submit_diagnostic_report_to_server(
   let client = crate::platform::new_reqwest_client_builder_with_alpn(true)
     .timeout(Duration::from_secs(15))
     .build()
-    .map_err(|e| format!("创建日志上报 HTTP 客户端失败: {e}"))?;
+    .map_err(|e| format!("Failed to create the log report HTTP client: {e}"))?;
 
   let clean_summary = sanitize_diagnostic_text(summary);
   let clean_logs = sanitize_diagnostic_text(logs);
@@ -713,7 +713,7 @@ pub async fn submit_diagnostic_report_to_server(
     req = req.bearer_auth(tok);
   }
 
-  let resp = req.send().await.map_err(|e| format!("日志上报网络失败: {e}"))?;
+  let resp = req.send().await.map_err(|e| format!("Log report network failed: {e}"))?;
   let status = resp.status();
   let body_text = resp.text().await.unwrap_or_default();
   if !status.is_success() {
@@ -721,17 +721,17 @@ pub async fn submit_diagnostic_report_to_server(
       .ok()
       .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(ToString::to_string))
       .unwrap_or_else(|| format!("HTTP {}", status.as_u16()));
-    return Err(format!("日志上报失败: {msg}"));
+    return Err(format!("Log report failed: {msg}"));
   }
 
   let parsed: Value = serde_json::from_str(&body_text)
-    .map_err(|_| "日志上报响应格式异常".to_string())?;
+    .map_err(|_| "Log report response format error".to_string())?;
   let report_id = parsed
     .get("reportId")
     .and_then(|v| v.as_str())
     .map(str::trim)
     .filter(|s| !s.is_empty())
-    .ok_or_else(|| "服务端未返回工单号".to_string())?
+    .ok_or_else(|| "The server did not return a ticket number".to_string())?
     .to_string();
   Ok(report_id)
 }

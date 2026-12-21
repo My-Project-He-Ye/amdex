@@ -56,38 +56,38 @@ pub fn normalize_external_agent_input(
   created_at_ms: Option<u64>,
 ) -> Result<ExternalAgentRecord, String> {
   let clean_id = match id.map(str::trim).filter(|s| !s.is_empty()) {
-    Some(raw) => normalize_uuid(raw).ok_or_else(|| "外部成员 ID 格式非法".to_string())?,
+    Some(raw) => normalize_uuid(raw).ok_or_else(|| "Invalid external member ID format".to_string())?,
     None => Uuid::new_v4().hyphenated().to_string(),
   };
   let clean_name: String = name.trim().chars().take(40).collect();
   if clean_name.is_empty() {
-    return Err("成员名称不能为空".to_string());
+    return Err("The member name cannot be empty".to_string());
   }
 
   match kind {
     ExternalAgentKind::OpenaiApi => {
       let raw_url = base_url.trim();
       if raw_url.is_empty() {
-        return Err("API Base URL 不能为空".to_string());
+        return Err("The API Base URL cannot be empty".to_string());
       }
       let candidate = if raw_url.contains("://") {
         raw_url.to_string()
       } else {
         format!("https://{raw_url}")
       };
-      let parsed = Url::parse(&candidate).map_err(|_| "API Base URL 格式无效".to_string())?;
+      let parsed = Url::parse(&candidate).map_err(|_| "Invalid API Base URL format".to_string())?;
       let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
       let is_local_http = parsed.scheme() == "http"
         && matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]" | "::1");
       if parsed.scheme() != "https" && !is_local_http {
-        return Err("API Base URL 仅支持 https:// 或本机 http://localhost".to_string());
+        return Err("API Base URL only supports https:// or local http://localhost".to_string());
       }
       if host.is_empty() {
-        return Err("API Base URL 缺少有效主机名".to_string());
+        return Err("The API Base URL has no valid host name".to_string());
       }
       let clean_model: String = model.trim().chars().take(120).collect();
       if clean_model.is_empty() {
-        return Err("请填写模型名称（Model）".to_string());
+        return Err("Please fill in the model name (Model)".to_string());
       }
       Ok(ExternalAgentRecord {
         id: clean_id,
@@ -110,13 +110,13 @@ pub fn normalize_external_agent_input(
     ExternalAgentKind::LocalCli => {
       let clean_cmd = command.trim();
       if clean_cmd.is_empty() {
-        return Err("CLI 命令不能为空（例如 claude 或 codex）".to_string());
+        return Err("The CLI command cannot be empty (e.g. claude or codex)".to_string());
       }
       if clean_cmd.contains('\n') || clean_cmd.contains('\r') || clean_cmd.contains('\0') {
-        return Err("CLI 命令包含非法控制字符".to_string());
+        return Err("The CLI command contains illegal control characters".to_string());
       }
       if clean_cmd.chars().count() > 260 {
-        return Err("CLI 命令长度不能超过 260 个字符".to_string());
+        return Err("The CLI command cannot exceed 260 characters".to_string());
       }
       let clean_args: Vec<String> = args
         .into_iter()
@@ -152,14 +152,14 @@ pub fn normalize_external_agent_input(
 pub fn build_openai_models_endpoint(base_url: &str) -> Result<String, String> {
   let raw_url = base_url.trim();
   if raw_url.is_empty() {
-    return Err("API Base URL 不能为空".to_string());
+    return Err("The API Base URL cannot be empty".to_string());
   }
   let candidate = if raw_url.contains("://") {
     raw_url.to_string()
   } else {
     format!("https://{raw_url}")
   };
-  let parsed = Url::parse(&candidate).map_err(|_| "API Base URL 格式无效".to_string())?;
+  let parsed = Url::parse(&candidate).map_err(|_| "Invalid API Base URL format".to_string())?;
   let clean = parsed.to_string().trim_end_matches('/').to_string();
   let root = clean
     .strip_suffix("/chat/completions")
@@ -180,7 +180,7 @@ pub async fn fetch_openai_models(base_url: &str, api_key: &str) -> Result<Vec<St
     .connect_timeout(Duration::from_secs(10))
     .timeout(Duration::from_secs(15))
     .build()
-    .map_err(|e| format!("初始化 HTTP 客户端失败: {e}"))?;
+    .map_err(|e| format!("Failed to initialise the HTTP client: {e}"))?;
   let build_req = |cli: &reqwest::Client| {
     let mut req = cli.get(&endpoint);
     if !api_key.trim().is_empty() {
@@ -198,15 +198,15 @@ pub async fn fetch_openai_models(base_url: &str, api_key: &str) -> Result<Vec<St
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(15))
         .build()
-        .map_err(|e| format!("初始化 HTTP/1.1 客户端失败: {e}"))?;
+        .map_err(|e| format!("Failed to initialise the HTTP/1.1 client: {e}"))?;
       build_req(&fresh)
         .send()
         .await
-        .map_err(|e| format!("拉取模型列表失败: {}", crate::protocol_client::format_reqwest_error(&e)))?
+        .map_err(|e| format!("Failed to fetch the model list: {}", crate::protocol_client::format_reqwest_error(&e)))?
     }
     Err(e) => {
       return Err(format!(
-        "拉取模型列表失败: {}",
+        "Failed to fetch the model list: {}",
         crate::protocol_client::format_reqwest_error(&e)
       ));
     }
@@ -215,16 +215,16 @@ pub async fn fetch_openai_models(base_url: &str, api_key: &str) -> Result<Vec<St
   let raw = resp
     .text()
     .await
-    .map_err(|e| format!("读取模型列表响应失败: {e}"))?;
+    .map_err(|e| format!("Failed to read the model list response: {e}"))?;
   if !status.is_success() {
     return Err(format!(
-      "拉取模型列表返回 HTTP {}: {}",
+      "Fetching the model list returned HTTP {}: {}",
       status.as_u16(),
       raw.chars().take(180).collect::<String>().trim()
     ));
   }
   let parsed: Value =
-    serde_json::from_str(&raw).map_err(|e| format!("解析模型列表 JSON 失败: {e}"))?;
+    serde_json::from_str(&raw).map_err(|e| format!("Failed to parse the model list JSON: {e}"))?;
   let mut models: Vec<String> = parsed
     .get("data")
     .and_then(|v| v.as_array())
@@ -241,7 +241,7 @@ pub async fn fetch_openai_models(base_url: &str, api_key: &str) -> Result<Vec<St
   models.sort();
   models.dedup();
   if models.is_empty() {
-    return Err("接口未返回可用模型列表".to_string());
+    return Err("The API did not return a usable model list".to_string());
   }
   Ok(models)
 }
@@ -397,7 +397,7 @@ fn build_openai_user_content(
     if let Some(doc_text) = crate::doc_extract::extract_attachment_text(att) {
       parts.push(serde_json::json!({
         "type": "text",
-        "text": format!("[附件文档内容: {}]\n{}", att.name, doc_text)
+        "text": format!("[Attachment document content: {}]\n{}", att.name, doc_text)
       }));
       continue;
     }
@@ -412,7 +412,7 @@ fn build_openai_user_content(
       {
         parts.push(serde_json::json!({
           "type": "text",
-          "text": format!("[附件路径: {} ({})]", att.name, lp)
+          "text": format!("[Attachment path: {} ({})]", att.name, lp)
         }));
       }
       continue;
@@ -420,7 +420,7 @@ fn build_openai_user_content(
     if low_mime == "application/pdf" || att.name.to_ascii_lowercase().ends_with(".pdf") {
       parts.push(serde_json::json!({
         "type": "text",
-        "text": format!("[附件文档: {}]\n（未能提取到可选中文本，可能为扫描图片版 PDF 或受密码保护）", att.name)
+        "text": format!("[Attachment document: {}]\n(No selectable text could be extracted; it may be a scanned-image PDF or password-protected)", att.name)
       }));
     } else {
       parts.push(serde_json::json!({
@@ -461,7 +461,7 @@ where
     .connect_timeout(Duration::from_secs(15))
     .timeout(Duration::from_secs(120))
     .build()
-    .map_err(|e| format!("初始化 API HTTP 客户端失败: {e}"))?;
+    .map_err(|e| format!("Failed to initialise the API HTTP client: {e}"))?;
 
   let mut messages = Vec::new();
   if !system_prompt.trim().is_empty() {
@@ -481,7 +481,7 @@ where
     "messages": messages,
   });
 
-  let body_bytes = serde_json::to_vec(&body).map_err(|e| format!("序列化 API 请求失败: {e}"))?;
+  let body_bytes = serde_json::to_vec(&body).map_err(|e| format!("Failed to serialise the API request: {e}"))?;
   let build_req = |cli: &reqwest::Client| {
     let mut req = cli
       .post(&endpoint)
@@ -540,9 +540,9 @@ where
     let raw_json = resp
       .text()
       .await
-      .map_err(|e| format!("读取模型响应失败: {e}"))?;
+      .map_err(|e| format!("Failed to read the model response: {e}"))?;
     let parsed: Value =
-      serde_json::from_str(&raw_json).map_err(|e| format!("解析模型 JSON 失败: {e}"))?;
+      serde_json::from_str(&raw_json).map_err(|e| format!("Failed to parse the model JSON: {e}"))?;
     let reply = parsed
       .get("choices")
       .and_then(|c| c.get(0))
@@ -551,7 +551,7 @@ where
       .and_then(|v| v.as_str())
       .map(|s| s.trim().to_string())
       .filter(|s| !s.is_empty())
-      .ok_or_else(|| "API 返回的 JSON 中缺少回复内容".to_string())?;
+      .ok_or_else(|| "The API JSON is missing reply content".to_string())?;
     return Ok(reply);
   }
 
@@ -565,7 +565,7 @@ where
   while let Some(chunk) = resp
     .chunk()
     .await
-    .map_err(|e| format!("流式读取 API 响应中断: {e}"))?
+    .map_err(|e| format!("Streaming the API response was interrupted: {e}"))?
   {
     if raw_fallback.len() < 16384 {
       let take = (16384 - raw_fallback.len()).min(chunk.len());
@@ -609,7 +609,7 @@ where
 
   let final_text = accumulated.trim().to_string();
   if final_text.is_empty() {
-    return Err("模型 API 未返回有效回复文本".to_string());
+    return Err("The model API did not return valid reply text".to_string());
   }
   Ok(final_text)
 }
@@ -638,7 +638,7 @@ fn prune_old_screenshots(messages: &mut [Value], keep_latest: usize) {
   for idx in &screenshot_indices[..drop_count] {
     messages[*idx] = serde_json::json!({
       "role": "user",
-      "content": "[历史屏幕截图已省略，如需最新画面请重新调用 desktop_screenshot]"
+      "content": "[Earlier screenshots omitted; call desktop_screenshot again for the latest view]"
     });
   }
 }
@@ -672,7 +672,7 @@ where
     .connect_timeout(Duration::from_secs(15))
     .timeout(Duration::from_secs(120))
     .build()
-    .map_err(|e| format!("初始化 API HTTP 客户端失败: {e}"))?;
+    .map_err(|e| format!("Failed to initialise the API HTTP client: {e}"))?;
 
   let os_label = if cfg!(target_os = "macos") {
     "macOS"
@@ -688,8 +688,8 @@ where
     on_progress(
       0,
       current_limit.min(255) as u8,
-      "正在连接外部 MCP 工具…".to_string(),
-      "正在连接外部 MCP 工具…".to_string(),
+      "Connecting external MCP tools…".to_string(),
+      "Connecting external MCP tools…".to_string(),
     );
   }
   let (mcp_schemas, mcp_bindings, mcp_warnings) = mcp_pool.discover_enabled_tools(mcp_servers).await;
@@ -713,14 +713,14 @@ where
     if !mcp_server_summary_map.is_empty() {
       let connected = mcp_server_summary_map
         .into_iter()
-        .map(|(name, cnt)| format!("{name}（{cnt} 个工具）"))
+        .map(|(name, cnt)| format!("{name} ({cnt} tools)"))
         .collect::<Vec<_>>()
         .join("、");
-      parts.push(format!("当前已挂载外部 MCP 服务：{connected}。请直接调用对应 function tool（名称前缀 `mcp__...`）完成任务。"));
+      parts.push(format!("External MCP services currently mounted: {connected}. Call the matching function tools (name prefix `mcp__...`) directly to finish the task."));
     }
     if !mcp_warnings.is_empty() {
       parts.push(format!(
-        "注意：以下已启用的 MCP 服务启动或发现失败，如用户要求使用对应能力请如实告知失败原因：\n- {}",
+        "Note: the following enabled MCP services failed to start or be discovered. If the user asks for those abilities, state the failure reason honestly:\n- {}",
         mcp_warnings.join("\n- ")
       ));
     }
@@ -729,9 +729,9 @@ where
 
   let base_sys = if system_prompt.trim().is_empty() {
     if include_desktop_tools {
-      "你是运行在「叠号」中的桌面智能控制助手。"
+      "You are the desktop control assistant running in AMDEX."
     } else {
-      "你是运行在「叠号」中的智能助手，可直接调用已挂载的外部 MCP 工具协助用户完成任务。"
+      "You are the assistant running in AMDEX. You may call mounted external MCP tools directly to help the user finish tasks."
     }
   } else {
     system_prompt.trim()
@@ -768,9 +768,9 @@ where
 
   let format_step_label = |s: u32, lim: u32| -> String {
     if lim == 0 {
-      format!("第 {s} 步")
+      format!("Step {s}")
     } else {
-      format!("第 {s}/{lim} 步")
+      format!("Step {s}/{lim}")
     }
   };
   let mut step: u32 = 0;
@@ -817,20 +817,20 @@ where
     let step_u8 = step.min(255) as u8;
     let lim_u8 = current_limit.min(255) as u8;
     if is_emergency_stopped() {
-      return Ok("已触发急停，桌面控制任务已中止。".to_string());
+      return Ok("Emergency stop triggered; the desktop control task was aborted.".to_string());
     }
     let loop_action_prefix = if include_desktop_tools {
-      "正在控制电脑"
+      "Controlling the computer"
     } else {
-      "正在调用工具"
+      "Calling a tool"
     };
     if step > 1 {
       let step_lbl = format_step_label(step, current_limit);
       on_progress(
         step_u8,
         lim_u8,
-        "规划下一步操作…".to_string(),
-        format!("{loop_action_prefix}（{step_lbl}）：规划下一步操作…"),
+        "Planning the next step…".to_string(),
+        format!("{loop_action_prefix}（{step_lbl}）：Planning the next step…"),
       );
     }
 
@@ -845,7 +845,7 @@ where
         obj.insert("tool_choice".to_string(), serde_json::json!("auto"));
       }
     }
-    let body_bytes = serde_json::to_vec(&body).map_err(|e| format!("序列化请求失败: {e}"))?;
+    let body_bytes = serde_json::to_vec(&body).map_err(|e| format!("Failed to serialise the request: {e}"))?;
     let build_step_req = |cli: &reqwest::Client| {
       let mut req = cli
         .post(&endpoint)
@@ -881,7 +881,7 @@ where
     let raw_json = resp
       .text()
       .await
-      .map_err(|e| format!("读取模型响应失败: {e}"))?;
+      .map_err(|e| format!("Failed to read the model response: {e}"))?;
     if !status.is_success() {
       let msg = serde_json::from_str::<Value>(&raw_json)
         .ok()
@@ -896,13 +896,13 @@ where
     }
 
     let parsed: Value =
-      serde_json::from_str(&raw_json).map_err(|e| format!("解析模型响应 JSON 失败: {e}"))?;
+      serde_json::from_str(&raw_json).map_err(|e| format!("Failed to parse the model response JSON: {e}"))?;
     let msg_obj = parsed
       .get("choices")
       .and_then(|c| c.get(0))
       .and_then(|c0| c0.get("message"))
       .cloned()
-      .ok_or_else(|| "API 响应缺少 choices[0].message".to_string())?;
+      .ok_or_else(|| "The API response is missing choices[0].message".to_string())?;
     let text_content = msg_obj
       .get("content")
       .and_then(|v| v.as_str())
@@ -918,7 +918,7 @@ where
     if tool_calls.is_empty() {
       let base = if text_content.is_empty() {
         if trace_log.is_empty() {
-          "操作已完成。".to_string()
+          "Action completed.".to_string()
         } else {
           trace_log.join("\n")
         }
@@ -935,7 +935,7 @@ where
     for tc in tool_calls {
       if is_emergency_stopped() {
         return Ok(format!(
-          "{}\n\n已触发急停，桌面控制任务已中止。",
+          "{}\n\nEmergency stop triggered; the desktop control task was aborted.",
           trace_log.join("\n")
         )
         .trim()
@@ -966,7 +966,7 @@ where
         classify_tool_risk(&tool_name, &args_val)
       };
       let summary = if let Some(ref b) = mcp_binding {
-        format!("MCP 工具 [{}]：{}", b.server.name, b.remote_name)
+        format!("MCP tool [{}]: {}", b.server.name, b.remote_name)
       } else {
         summarize_tool_call(&tool_name, &args_val)
       };
@@ -986,13 +986,13 @@ where
       let mut approved = true;
       if need_approval {
         let step_lbl = format_step_label(step, current_limit);
-        on_progress(step_u8, lim_u8, format!("等待确认：{summary}"), trace_log.join("\n"));
+        on_progress(step_u8, lim_u8, format!("Awaiting confirmation: {summary}"), trace_log.join("\n"));
         let approval_req = DirectApprovalRequest {
           provider: "desktop".to_string(),
           approval_id: Uuid::new_v4().hyphenated().to_string(),
           conversation_id: None,
           dispatch_id: None,
-          display_hint: Some("电脑控制授权".to_string()),
+          display_hint: Some("Computer control authorisation".to_string()),
           message_revision: None,
           allow_always_scope: None,
           input_mode: None,
@@ -1000,17 +1000,17 @@ where
           summary: format!("{step_lbl}：{summary}"),
           options: vec![
             DirectApprovalOption {
-              label: "允许本次".to_string(),
+              label: "Allow once".to_string(),
               decision: "allow_once".to_string(),
               destructive: false,
             },
             DirectApprovalOption {
-              label: "本轮允许同类".to_string(),
+              label: "Allow similar this round".to_string(),
               decision: "allow_session".to_string(),
               destructive: false,
             },
             DirectApprovalOption {
-              label: "拒绝".to_string(),
+              label: "Decline".to_string(),
               decision: "deny".to_string(),
               destructive: true,
             },
@@ -1033,7 +1033,7 @@ where
 
       if is_emergency_stopped() {
         return Ok(format!(
-          "{}\n\n已触发急停，桌面控制任务已中止。",
+          "{}\n\nEmergency stop triggered; the desktop control task was aborted.",
           trace_log.join("\n")
         )
         .trim()
@@ -1050,18 +1050,18 @@ where
       };
 
       if !approved {
-        trace_log.push(format!("• [步骤 {step}] 已拒绝：{compact_summary}"));
+        trace_log.push(format!("• [步骤 {step}] Declined: {compact_summary}"));
         let step_lbl = format_step_label(step, current_limit);
         on_progress(
           step_u8,
           lim_u8,
-          format!("已拒绝：{compact_summary}"),
-          format!("{loop_action_prefix}（{step_lbl}）：已拒绝 {compact_summary}"),
+          format!("Declined: {compact_summary}"),
+          format!("{loop_action_prefix} ({step_lbl}): declined {compact_summary}"),
         );
         messages.push(serde_json::json!({
           "role": "tool",
           "tool_call_id": call_id,
-          "content": "用户拒绝执行该操作，请停止该动作或尝试安全替代方案并回复用户。"
+          "content": "The user declined this action. Stop it or try a safe alternative, then reply to the user."
         }));
         continue;
       }
@@ -1075,7 +1075,7 @@ where
       }
       if repeat_count >= 4 {
         return Ok(format!(
-          "{}\n\n检测到连续 4 次重复调用同一动作（{}），已自动熔断防止死循环，请检查目标窗口状态或给出进一步指示。",
+          "{}\n\nThe same action ({}) was called 4 times in a row and was auto-stopped to prevent a loop. Please check the target window or give further instructions.",
           trace_log.join("\n"),
           compact_summary
         )
@@ -1104,16 +1104,16 @@ where
           &tool_name,
           &args_val,
           settings,
-          Some("群聊成员"),
+          Some("Group member"),
         )
         .await
       } else {
-        Err("当前未开启桌面控制，仅允许调用已接入的 MCP 扩展工具。".to_string())
+        Err("Desktop control is off; only connected MCP extension tools may be called.".to_string())
       };
       match exec_res {
         Ok(out) => {
           consecutive_failures = 0;
-          trace_log.push(format!("• [步骤 {step}] {compact_summary}"));
+          trace_log.push(format!("• [Step {step}] {compact_summary}"));
           if let Some(file_entry) = out.outbound_file {
             if !sent_files.iter().any(|(p, _)| p == &file_entry.0) {
               sent_files.push(file_entry);
@@ -1130,24 +1130,24 @@ where
               pending_screenshots.push(serde_json::json!({
                 "role": "user",
                 "content": [
-                  { "type": "text", "text": format!("这是第 {step} 步的最新屏幕截图（归一化坐标 0..1000）：") },
+                  { "type": "text", "text": format!("This is the latest screenshot at step {step} (normalised coordinates 0..1000):") },
                   { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{b64}") } }
                 ]
               }));
             } else {
               pending_screenshots.push(serde_json::json!({
                 "role": "user",
-                "content": "当前模型未启用视觉识图能力，无法直接解析截屏图像，请优先依赖 desktop_ui_tree。"
+                "content": "The current model has no vision ability and cannot parse screenshots directly. Prefer desktop_ui_tree."
               }));
             }
           }
         }
         Err(err) => {
           consecutive_failures += 1;
-          trace_log.push(format!("• [步骤 {step}] 失败：{compact_summary} ({err})"));
+          trace_log.push(format!("• [Step {step}] Failed: {compact_summary} ({err})"));
           if consecutive_failures >= 5 {
             return Ok(format!(
-              "{}\n\n连续 5 次工具执行失败（最近一次：{err}），已自动停下等待你的指示。",
+              "{}\n\nTool execution failed 5 times in a row (latest: {err}); stopped automatically to wait for your instructions.",
               trace_log.join("\n")
             )
             .trim()
@@ -1179,7 +1179,7 @@ where
       on_progress(
         step_u8,
         lim_u8,
-        format!("已达 {step} 步上限，等待继续确认"),
+        format!("Reached the {step}-step limit; waiting for confirmation to continue"),
         trace_log.join("\n"),
       );
       let checkpoint_req = DirectApprovalRequest {
@@ -1187,25 +1187,25 @@ where
         approval_id: Uuid::new_v4().hyphenated().to_string(),
         conversation_id: None,
         dispatch_id: None,
-        display_hint: Some("步数上限确认".to_string()),
+        display_hint: Some("Step limit confirmation".to_string()),
         message_revision: None,
         allow_always_scope: None,
         input_mode: None,
         input_placeholder: None,
-        summary: format!("已执行 {step} 步，任务尚未完成，是否继续？"),
+        summary: format!("{step} steps done and the task is not finished. Continue?"),
         options: vec![
           DirectApprovalOption {
-            label: format!("继续再跑 {batch} 步"),
+            label: format!("Run {batch} more steps"),
             decision: "continue_more".to_string(),
             destructive: false,
           },
           DirectApprovalOption {
-            label: "本次不限步数".to_string(),
+            label: "No step limit this time".to_string(),
             decision: "continue_unlimited".to_string(),
             destructive: false,
           },
           DirectApprovalOption {
-            label: "停止任务".to_string(),
+            label: "Stop the task".to_string(),
             decision: "stop".to_string(),
             destructive: true,
           },
@@ -1221,7 +1221,7 @@ where
         }
         _ => {
           let stopped = format!(
-            "{}\n\n已在第 {} 步暂停任务。",
+            "{}\n\nTask paused at step {}.",
             trace_log.join("\n"),
             step
           )
@@ -1349,7 +1349,7 @@ where
 
   let mut child = cmd
     .spawn()
-    .map_err(|e| format!("启动本地 CLI「{}」失败: {e}", agent.command))?;
+    .map_err(|e| format!("Failed to start local CLI "{}": {e}", agent.command))?;
 
   if let (Some(mut stdin_handle), Some(input_text)) = (child.stdin.take(), stdin_payload) {
     std::thread::spawn(move || {
@@ -1419,7 +1419,7 @@ where
             let _ = child.kill();
             let _ = child.wait();
             let _ = tx_done.send(CliStreamEvent::Finished(Err(
-              "本地 CLI 执行超时（120 秒）".to_string(),
+              "Local CLI execution timed out (120 seconds)".to_string(),
             )));
             return;
           }
@@ -1427,7 +1427,7 @@ where
         }
         Err(err) => {
           let _ = tx_done.send(CliStreamEvent::Finished(Err(format!(
-            "等待 CLI 进程退出失败: {err}"
+            "Failed waiting for the CLI process to exit: {err}"
           ))));
           return;
         }
@@ -1447,7 +1447,7 @@ where
     let remain = deadline.saturating_duration_since(tokio::time::Instant::now());
     if remain.is_zero() {
       let _ = kill_tx.send(());
-      return Err("本地 CLI 执行超时（120 秒）".to_string());
+      return Err("Local CLI execution timed out (120 seconds)".to_string());
     }
     match tokio::time::timeout(remain, rx.recv()).await {
       Ok(Some(CliStreamEvent::Stdout(chunk))) => {
@@ -1468,7 +1468,7 @@ where
       Ok(None) => break,
       Err(_) => {
         let _ = kill_tx.send(());
-        return Err("本地 CLI 执行超时（120 秒）".to_string());
+        return Err("Local CLI execution timed out (120 seconds)".to_string());
       }
     }
   }
@@ -1479,16 +1479,16 @@ where
     Some(Ok(Some(code))) if code != 0 && final_out.is_empty() => {
       let err_detail: String = stderr_acc.trim().chars().take(240).collect();
       if err_detail.is_empty() {
-        Err(format!("本地 CLI 退出码 {code}，未返回内容"))
+        Err(format!("Local CLI exit code {code}, no content returned"))
       } else {
-        Err(format!("CLI 错误({code}): {err_detail}"))
+        Err(format!("CLI error ({code}): {err_detail}"))
       }
     }
     _ => {
       if final_out.is_empty() {
         let err_detail: String = stderr_acc.trim().chars().take(240).collect();
         if err_detail.is_empty() {
-          Err("本地 CLI 未输出有效内容".to_string())
+          Err("The local CLI produced no valid content".to_string())
         } else {
           Err(err_detail)
         }
@@ -1624,7 +1624,7 @@ mod tests {
       serde_json::json!({
         "role": "user",
         "content": [
-          { "type": "text", "text": "打开微信并把图片发给文件传输助手" },
+          { "type": "text", "text": "Open WeChat and send the image to File Transfer" },
           img_part()
         ]
       }),
@@ -1636,11 +1636,11 @@ mod tests {
     assert!(messages[1]["content"].is_array());
     assert_eq!(
       messages[1]["content"][0]["text"].as_str(),
-      Some("打开微信并把图片发给文件传输助手")
+      Some("Open WeChat and send the image to File Transfer")
     );
     assert_eq!(
       messages[2]["content"].as_str(),
-      Some("[历史屏幕截图已省略，如需最新画面请重新调用 desktop_screenshot]")
+      Some("[Earlier screenshots omitted; call desktop_screenshot again for the latest view]")
     );
     assert!(messages[3]["content"].is_array());
     assert!(messages[4]["content"].is_array());

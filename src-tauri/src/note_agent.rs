@@ -22,7 +22,7 @@ pub fn build_note_index_prompt(notes: &[NoteRecord]) -> String {
 
   let mut lines = Vec::new();
   if sorted.is_empty() {
-    lines.push("（当前笔记本为空）".to_string());
+    lines.push("(The notebook is currently empty)".to_string());
   } else {
     for note in sorted.into_iter().take(30) {
       let tags_str = if note.tags.is_empty() {
@@ -47,7 +47,7 @@ pub fn build_note_index_prompt(notes: &[NoteRecord]) -> String {
       let snippet: String = flat.chars().take(60).collect();
       let pin_mark = if note.pinned { "★ " } else { "" };
       lines.push(format!(
-        "- [id:{}] {}{}{} | 摘要：{}",
+        "- [id:{}] {}{}{} | Summary: {}",
         note.id, pin_mark, note.title, tags_str, snippet
       ));
     }
@@ -264,7 +264,7 @@ pub fn build_read_followup_prompt(
   for (nid, title, content) in read_results.iter().take(2) {
     let trimmed = if content.chars().count() > 8000 {
       let cut: String = content.chars().take(8000).collect();
-      format!("{cut}\n…（正文过长已截断）")
+      format!("{cut}\n… (body too long, truncated)")
     } else {
       content.clone()
     };
@@ -273,13 +273,13 @@ pub fn build_read_followup_prompt(
 
   let question = original_user_msg.trim();
   let q_part = if question.is_empty() {
-    "（见上文对话）".to_string()
+    "(see the conversation above)".to_string()
   } else {
     question.to_string()
   };
 
   format!(
-    "[系统回传：已为你读取以下笔记全文]\n{}\n\n[用户原问题]\n{}\n\n请基于以上笔记全文直接给出最终答复；如用户要求修改或保存内容，可按协议输出 create/append/replace/delete，不要再重复 read 同一篇笔记。",
+    "[System return: the full note text below was read for you]\n{}\n\n[Original user question]\n{}\n\nGive the final answer directly based on the full note text above. If the user asks to modify or save content, output create/append/replace/delete per protocol; do not read the same note again.",
     notes_sections.join("\n\n---\n\n"),
     q_part
   )
@@ -305,7 +305,7 @@ mod tests {
   #[test]
   fn build_index_empty_and_non_empty() {
     let empty = build_note_index_prompt(&[]);
-    assert!(empty.contains("（当前笔记本为空）"));
+    assert!(empty.contains("(The notebook is currently empty)"));
     assert!(empty.contains("```note_action"));
 
     let notes = vec![

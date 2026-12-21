@@ -874,7 +874,7 @@ async function extractPdfTextFromBytes(bytes: Uint8Array): Promise<string> {
             .replace(/\s+/g, " ")
             .trim();
           if (line) {
-            const part = `--- 第 ${pageNum} 页 ---\n${line}`;
+            const part = `--- Page ${pageNum} ---\n${line}`;
             chunks.push(part);
             totalLen += part.length;
             if (totalLen >= 50_000) break;
@@ -884,7 +884,7 @@ async function extractPdfTextFromBytes(bytes: Uint8Array): Promise<string> {
         }
       }
       if (pdf.numPages > maxPages && chunks.length > 0) {
-        chunks.push(`...（PDF 共 ${pdf.numPages} 页，已提取前 ${maxPages} 页）`);
+        chunks.push(`...(PDF has ${pdf.numPages} pages; extracted the first ${maxPages})`);
       }
       return chunks.join("\n\n").slice(0, 50_000);
     } finally {
@@ -955,8 +955,8 @@ async function rebuildAttachmentsFromMessageMedia(
   if (!media || media.length === 0) return [];
   const out: DirectUploadAttachment[] = [];
   for (const m of media) {
-    if (m.textPreview?.startsWith("本地大文件路径：")) {
-      const absPath = m.textPreview.slice("本地大文件路径：".length).trim();
+    if (m.textPreview?.startsWith("Local file path: ")) {
+      const absPath = m.textPreview.slice("Local file path: ".length).trim();
       if (absPath) {
         out.push({
           name: m.name?.trim() || "attachment",
@@ -1947,19 +1947,19 @@ function isUnsupportedProviderId(
 
 const GROUP_SKILL_PRESETS: Array<Omit<GroupSharedSkill, "id" | "enabled">> = [
   {
-    name: "极致简洁中文",
-    description: "约束各成员直接给结论和关键点，禁止寒暄和铺垫。",
-    content: "统一使用简体中文回复；直接给结论、关键依据和可执行方案，禁止客套和冗余铺垫。",
+    name: "Extreme Concise",
+    description: "Every member gives only the conclusion and key points — no small talk, no padding.",
+    content: "Reply with the conclusion first, then the key evidence and an actionable plan. No pleasantries, no filler.",
   },
   {
-    name: "架构与风险评审",
-    description: "从稳定性、边界情况、安全性和性能四个维度输出意见。",
-    content: "分析技术方案时优先检查边界情况、并发竞争、权限安全与资源占用，明确指出取舍与潜在风险。",
+    name: "Architecture & Risk Review",
+    description: "Review from four angles: stability, edge cases, security and performance.",
+    content: "When analysing a technical plan, check edge cases, concurrency races, permission security and resource use first; state trade-offs and risks clearly.",
   },
   {
-    name: "交叉事实核查",
-    description: "要求先指出前序发言或前提中的漏洞，再补充新结论。",
-    content: "若共享上下文或前序成员发言存在矛盾、假设漏洞或遗漏，请先指出修正，再给出补充判断。",
+    name: "Cross Fact-Check",
+    description: "Point out flaws in earlier statements or assumptions first, then add your conclusion.",
+    content: "If the shared context or earlier members' statements contain contradictions, faulty assumptions or gaps, call them out and correct them before adding your own judgement.",
   },
 ];
 
@@ -1975,17 +1975,9 @@ const BRAIN_MODEL_PRESETS: Array<{
   supportsVision: boolean;
 }> = [
   {
-    presetId: "magpie",
-    label: "Magpie 本地",
-    name: "内置大脑",
-    baseUrl: "http://127.0.0.1:3425/v1",
-    model: "claude-sonnet-4",
-    supportsVision: true,
-  },
-  {
     presetId: "openai",
     label: "OpenAI",
-    name: "内置大脑",
+    name: "OpenAI API",
     baseUrl: "https://api.openai.com/v1",
     model: "gpt-4o",
     supportsVision: true,
@@ -1993,15 +1985,15 @@ const BRAIN_MODEL_PRESETS: Array<{
   {
     presetId: "openrouter",
     label: "OpenRouter",
-    name: "内置大脑",
+    name: "OpenRouter API",
     baseUrl: "https://openrouter.ai/api/v1",
     model: "anthropic/claude-sonnet-4",
     supportsVision: true,
   },
   {
     presetId: "gemini",
-    label: "Gemini 兼容",
-    name: "内置大脑",
+    label: "Gemini",
+    name: "Gemini API",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     model: "gemini-2.5-pro",
     supportsVision: true,
@@ -2009,18 +2001,10 @@ const BRAIN_MODEL_PRESETS: Array<{
   {
     presetId: "deepseek",
     label: "DeepSeek",
-    name: "内置大脑",
+    name: "DeepSeek API",
     baseUrl: "https://api.deepseek.com/v1",
     model: "deepseek-chat",
     supportsVision: false,
-  },
-  {
-    presetId: "ollama",
-    label: "Ollama 本地",
-    name: "内置大脑",
-    baseUrl: "http://127.0.0.1:11434/v1",
-    model: "qwen2.5vl:7b",
-    supportsVision: true,
   },
 ];
 
@@ -4559,7 +4543,7 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
       </nav>
       ${pagerHtml}
       <div class="wx-rail-footer">
-        <button id="rail-brain-btn" class="wx-rail-util-btn ${modal.kind === "brain" ? "active" : ""}" title="${tHtml("内置大脑 · 接入第三方模型与控制电脑")}" type="button">
+        <button id="rail-brain-btn" class="wx-rail-util-btn ${modal.kind === "brain" ? "active" : ""}" title="API Agents · connect API models" type="button">
           <span class="wx-rail-icon">
             ${ICON_BRAIN}
             ${state.settings.computerUse?.enabled ? `<span class="brain-rail-dot" aria-hidden="true"></span>` : ""}
@@ -5351,7 +5335,7 @@ function renderDesktopContactsTab(
       <div class="wx-group-head" data-toggle-desktop-group="ext:all">
         <span class="wx-chevron">${extCollapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN}</span>
         <span class="wx-group-icon-pill ext">AI</span>
-        <span class="wx-group-title">${tHtml("内置大脑 · API / CLI")}</span>
+        <span class="wx-group-title">API Agents</span>
         <span class="wx-group-count">${extAgents.length}</span>
         <button class="wx-group-add-btn" data-desktop-quick-action="external" title="${tHtml("管理 API / CLI")}" type="button">${ICON_EDIT}</button>
       </div>
@@ -6526,7 +6510,7 @@ function buildVirtualLocalBrainAgent(state: ManagerSnapshot): ExternalAgentRecor
   return {
     id: channelId,
     kind: "openai_api",
-    name: isMobile ? t("本机内置大脑") : t("内置大脑"),
+    name: "API Agents",
     baseUrl: "",
     apiKey: "",
     model: modelText,
@@ -9023,7 +9007,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
       <label class="setting-row" for="modal-language-select">
         <span class="setting-label">${tHtml("界面语言")}</span>
         <select id="modal-language-select" class="modal-input setting-select">
-          <option value="zh-CN" lang="zh-CN" ${getLanguage() === "zh-CN" ? "selected" : ""}>简体中文</option>
           <option value="en" lang="en" ${getLanguage() === "en" ? "selected" : ""}>English</option>
           <option value="ur" lang="ur" ${getLanguage() === "ur" ? "selected" : ""}>اردو (Urdu)</option>
           <option value="ar" lang="ar" ${getLanguage() === "ar" ? "selected" : ""}>العربية (Arabic)</option>
@@ -9057,6 +9040,8 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           </div>
         </div>
 
+        <div class="appearance-section amdex-set-sec">
+          <div class="appearance-row-head"><div><div class="appearance-title">🔐 Security — Lock System</div><div class="appearance-sub">PIN se app, accounts aur groups mehfooz rakhein</div></div></div>
         <div class="setting-row">
           <span class="setting-label">🔐 Lock System — PIN banayein (4-6 digits)</span>
           <span class="amdex-seg">
@@ -9080,7 +9065,8 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">🔒 Abhi lock karein</span>
           <button id="modal-amdex-lock-now" type="button" class="btn">🔒 Lock Now</button>
         </div>
-        <div class="appearance-section">
+        </div>
+        <div class="appearance-section amdex-set-sec">
           <div class="appearance-row-head">
             <div>
               <div class="appearance-title">👤 Accounts — yahan se add, lock ya delete karein</div>
@@ -9097,7 +9083,9 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               </span>
             </div>`).join("") || `<div class="setting-row"><span class="setting-label">Abhi koi account nahi — ➕ se pehla account add karein.</span></div>`}
         </div>
-        <div class="setting-row">
+        <div class="appearance-section amdex-set-sec">
+          <div class="appearance-row-head"><div><div class="appearance-title">🧩 AMDEX Tools</div><div class="appearance-sub">Skills, updates aur roz ke kaam</div></div></div>
+<div class="setting-row">
           <span class="setting-label">🧩 Skills & Plugins — ready skills, plugins aur Yaad</span>
           <button id="modal-amdex-skills" type="button" class="btn">🧩 Kholein</button>
         </div>
@@ -9106,12 +9094,17 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <button id="modal-amdex-whatsnew" type="button" class="btn">🆕 Dekhein</button>
         </div>
         <div class="setting-row">
-          <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
-        </div>
-        <div class="setting-row amdex-about-row">
-          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.26</b> — ✦ Built by Ahmad ✦</span>
+          <span class="setting-label">Saaray accounts refresh karein</span>
+          <button id="modal-amdex-refresh-all" type="button" class="btn">↻ Refresh all accounts</button>
         </div>
         <div class="setting-row">
+          <span class="setting-label">Notebook export</span>
+          <button id="modal-amdex-export-notes" type="button" class="btn">📓 Export all notes (.md)</button>
+        </div>
+                </div>
+        <div class="appearance-section amdex-set-sec">
+          <div class="appearance-row-head"><div><div class="appearance-title">🎨 Look & Feel</div><div class="appearance-sub">App kaisi dikhe aur mehsoos ho</div></div></div>
+<div class="setting-row">
           <span class="setting-label">🎨 Layout style — accounts kahan hon? (default: Left)</span>
           <span class="amdex-seg">
             <button type="button" class="btn mini-btn" data-amdex-layout="left">◀ Left</button>
@@ -9128,22 +9121,25 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <button type="button" class="btn mini-btn" data-amdex-bubble="sharp">Sharp</button>
           </span>
         </div>
-        <label class="setting-row" for="modal-amdex-nightshift">
-          <span class="setting-label">🌙 Night Shift (roz raat ko AI khud briefing banaye)</span>
-          <input id="modal-amdex-nightshift" type="checkbox" ${localStorage.getItem("amdex-nightshift") === "on" ? "checked" : ""} />
+        <label class="setting-row" for="modal-amdex-sounds">
+          <span class="setting-label">${tHtml("Delight sounds & confetti")}</span>
+          <input id="modal-amdex-sounds" type="checkbox" ${localStorage.getItem("amdex-sounds") !== "off" ? "checked" : ""} />
         </label>
-        <label class="setting-row" for="modal-amdex-nightshift-hour">
-          <span class="setting-label">Night Shift time (hour, 0-23)</span>
-          <input id="modal-amdex-nightshift-hour" class="modal-input setting-select" type="number" min="0" max="23" value="${escapeHtml(localStorage.getItem("amdex-nightshift-hour") ?? "2")}" />
+<div class="setting-row">
+          <span class="setting-label">Screen zoom reset</span>
+          <button id="modal-amdex-zoom-reset" type="button" class="btn">Reset zoom (100%)</button>
+        </div>
+        <label class="setting-row" for="modal-amdex-perf">
+          <span class="setting-label">⚡ Performance Mode (slow laptop ke liye — blur/animation off, app fast)</span>
+          <input id="modal-amdex-perf" type="checkbox" ${localStorage.getItem("amdex-perf") === "on" ? "checked" : ""} />
         </label>
-        <div class="setting-row">
-          <span class="setting-label">Saaray accounts refresh karein</span>
-          <button id="modal-amdex-refresh-all" type="button" class="btn">↻ Refresh all accounts</button>
-        </div>
-        <div class="setting-row">
-          <span class="setting-label">Notebook export</span>
-          <button id="modal-amdex-export-notes" type="button" class="btn">📓 Export all notes (.md)</button>
-        </div>
+                </div>
+        <div class="appearance-section amdex-set-sec">
+          <div class="appearance-row-head"><div><div class="appearance-title">🛡️ Smart Guards</div><div class="appearance-sub">Privacy aur focus ki hifazat</div></div></div>
+<label class="setting-row" for="modal-amdex-shield">
+          <span class="setting-label">🛡️ Privacy Shield (emails/numbers/keys AIs se chhupayein)</span>
+          <input id="modal-amdex-shield" type="checkbox" ${localStorage.getItem("amdex-shield") === "on" ? "checked" : ""} />
+        </label>
         <label class="setting-row" for="modal-amdex-sentinel">
           <span class="setting-label">👻 Clipboard Sentinel (copy par khud poochhe)</span>
           <input id="modal-amdex-sentinel" type="checkbox" ${localStorage.getItem("amdex-sentinel") === "on" ? "checked" : ""} />
@@ -9152,26 +9148,34 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">🌗 Focus Governor (raat ko short jawab)</span>
           <input id="modal-amdex-governor" type="checkbox" ${localStorage.getItem("amdex-governor") === "on" ? "checked" : ""} />
         </label>
-        <label class="setting-row" for="modal-amdex-shield">
-          <span class="setting-label">🛡️ Privacy Shield (emails/numbers/keys AIs se chhupayein)</span>
-          <input id="modal-amdex-shield" type="checkbox" ${localStorage.getItem("amdex-shield") === "on" ? "checked" : ""} />
+        <label class="setting-row" for="modal-amdex-nightshift">
+          <span class="setting-label">🌙 Night Shift (roz raat ko AI khud briefing banaye)</span>
+          <input id="modal-amdex-nightshift" type="checkbox" ${localStorage.getItem("amdex-nightshift") === "on" ? "checked" : ""} />
         </label>
-        <label class="setting-row" for="modal-amdex-perf">
-          <span class="setting-label">⚡ Performance Mode (slow laptop ke liye — blur/animation off, app fast)</span>
-          <input id="modal-amdex-perf" type="checkbox" ${localStorage.getItem("amdex-perf") === "on" ? "checked" : ""} />
+        <label class="setting-row" for="modal-amdex-nightshift-hour">
+          <span class="setting-label">Night Shift time (hour, 0-23)</span>
+          <input id="modal-amdex-nightshift-hour" class="modal-input setting-select" type="number" min="0" max="23" value="${escapeHtml(localStorage.getItem("amdex-nightshift-hour") ?? "2")}" />
         </label>
+                </div>
+        <div class="appearance-section amdex-set-sec">
+          <div class="appearance-row-head"><div><div class="appearance-title">ℹ️ About AMDEX</div><div class="appearance-sub">Version, shortcuts aur status</div></div></div>
+<div class="setting-row">
+          <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
+        </div>
+        <div class="setting-row amdex-about-row">
+          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.27</b> — ✦ Built by Ahmad ✦</span>
+        </div>
         <div class="setting-row">
-          <span class="setting-label">Screen zoom reset</span>
-          <button id="modal-amdex-zoom-reset" type="button" class="btn">Reset zoom (100%)</button>
+          <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
+        </div>
+        <div class="setting-row amdex-about-row">
+          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.27</b> — ✦ Built by Ahmad ✦</span>
         </div>
         <div class="setting-row">
           <span class="setting-label">VPN engine status</span>
           <span id="modal-vpn-engine-status" style="font-weight:700">Checking…</span>
         </div>
-        <label class="setting-row" for="modal-amdex-sounds">
-          <span class="setting-label">${tHtml("Delight sounds & confetti")}</span>
-          <input id="modal-amdex-sounds" type="checkbox" ${localStorage.getItem("amdex-sounds") !== "off" ? "checked" : ""} />
-        </label>
+                </div>
         <label class="setting-row" for="modal-translation-engine">
           <span class="setting-label">${tHtml("翻译引擎")}</span>
           <select id="modal-translation-engine" class="modal-input setting-select" ${saving ? "disabled" : ""}>
@@ -9395,10 +9399,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         <input id="modal-auto-approve-checkbox" class="setting-checkbox" type="checkbox" ${modal.autoApprove ? "checked" : ""} ${saving ? "disabled" : ""} />
       </label>
       <div class="modal-hint">${isMobile ? t("开启后，单聊/群聊协议模式的工具授权请求将自动允许，并跳过删除/退出/支付等高危操作。") : t("开启后，单聊/群聊协议模式与保活网页的工具授权请求将自动允许，并跳过删除/退出/支付等高危操作。")}</div>
-      <label class="setting-row" for="modal-protocol-transport-checkbox">
-        <span class="setting-label">${tHtml("启用协议直连加速（Hark / Muse / Cue / 小豆，失败自动回退 WebView）")}</span>
-        <input id="modal-protocol-transport-checkbox" class="setting-checkbox" type="checkbox" ${modal.enableProtocolTransport ? "checked" : ""} ${saving ? "disabled" : ""} />
-      </label>
       <label class="setting-row" for="modal-ai-note-access-checkbox">
         <span class="setting-label">${tHtml("允许 AI 读写全局笔记本（单聊与群聊）")}</span>
         <input id="modal-ai-note-access-checkbox" class="setting-checkbox" type="checkbox" data-ai-note-access-toggle="1" ${state.settings.aiNoteAccessEnabled ? "checked" : ""} ${saving ? "disabled" : ""} />
@@ -9875,8 +9875,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
   if (modal.kind === "add" || modal.kind === "rename") {
     const creating = modal.kind === "add";
     const saving = Boolean(modal.saving);
-    const proxyTesting = Boolean(modal.proxyTesting);
-    const supportsProxy = supportsAccountProxy(platform);
     const targetProviderId = modal.kind === "add" ? modal.providerId : null;
     const targetProvider = targetProviderId
       ? (state.providers.find((p) => p.id === targetProviderId) ?? provider)
@@ -9887,8 +9885,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     const aliasPlaceholder = creating
       ? t("备注名称（留空则自动获取登录邮箱）")
       : t("备注名称（留空保留原备注）");
-    const testRes = modal.proxyTestResult;
-    const proxyRotating = Boolean(modal.proxyRotating);
     const renameAcc = modal.kind === "rename" ? modal.account : null;
     const currentAcc = renameAcc
       ? (state.accounts.find(
@@ -9901,124 +9897,20 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     const batchItems = isBatch
       ? parseBatchCookieItems(accountModal.batchTextDraft ?? "", accountModal.batchFiles ?? [])
       : [];
-    const pools = state.proxyPools ?? [];
-    const selectedPool = accountModal.proxyPoolIdDraft
-      ? pools.find((pl) => pl.id === accountModal.proxyPoolIdDraft) ?? null
-      : null;
-    const hasSessionTemplate = selectedPool
-      ? selectedPool.proxies.some((p) => /\{session\}|%7bsession%7d/i.test(p))
-      : /\{session\}|%7bsession%7d/i.test(modal.proxyDraft);
-    const poolNodeOptions = selectedPool
-      ? [
-          ...(selectedPool.subscriptionNodes ?? [])
-            .filter((n) => n.enabled)
-            .map((n) => ({
-              id: n.id,
-              label: `[${n.protocol.toUpperCase()}] ${n.name}`,
-            })),
-          ...selectedPool.proxies.map((p) => ({
-            id: `manual:${p}`,
-            label: t("[手动] {0}", p),
-          })),
-        ]
-      : [];
     return `
       <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
-        <div class="modal-card">
-          <div class="modal-title">${title}</div>
-          ${creating && hasProExtensions() ? `
-            <div class="settings-tabs" role="tablist" style="margin-bottom:10px;">
-              <button class="settings-tab-btn${!isBatch ? " active" : ""}" type="button" data-add-mode="single" ${saving ? "disabled" : ""}>${tHtml("单个创建")}</button>
-              <button class="settings-tab-btn${isBatch ? " active" : ""}" type="button" data-add-mode="batch" ${saving ? "disabled" : ""}>${tHtml("批量导入 Cookie")}</button>
+        <div class="modal-card amdex-add-card">
+          <div class="amdex-wiz-head">
+            <img src="/logos/amdex.png" alt="AMDEX" class="amdex-wiz-logo" />
+            <div class="amdex-wiz-head-main">
+              <div class="amdex-wiz-title">${renderProviderLogo(targetProvider, "amdex-wiz-prov")} ${title}</div>
+              ${creating ? `<div class="amdex-wiz-steps"><span class="on">1 · Naam</span><span>2 · Tayyar</span><span>3 · Login</span></div>
+              <div class="amdex-wiz-sub">Bas naam dein — login screen khud khul jayegi aur account jud jayega. Ye aapka ${escapeHtml(localizeProviderShortName(targetProvider))} account #${state.accounts.filter((a) => a.providerId === targetProviderId).length + 1} hoga.</div>` : `<div class="amdex-wiz-sub">${escapeHtml(localizeAccountAlias(currentAcc?.alias ?? ""))} · ${escapeHtml(localizeProviderShortName(targetProvider))} account settings</div>`}
             </div>
-          ` : ""}
-          ${!isBatch ? `<input id="modal-alias-input" class="modal-input" maxlength="60" placeholder="${aliasPlaceholder}" aria-label="${tHtml("备注名称")}" value="${escapeHtml(modal.draft)}" ${saving ? "disabled" : ""} />` : ""}
-          ${supportsProxy ? `
-            ${pools.length > 0 ? `
-              <label class="modal-desc" for="modal-proxy-pool-select">${tHtml("代理方式（绑定代理池或使用独立代理）")}</label>
-              <select id="modal-proxy-pool-select" class="modal-input modal-select" ${saving || proxyTesting ? "disabled" : ""}>
-                <option value="" ${!selectedPool ? "selected" : ""}>${tHtml("不使用代理池（独立代理 / 系统直连）")}</option>
-                ${pools
-                  .map(
-                    (pl) =>
-                      `<option value="${escapeHtml(pl.id)}" ${accountModal.proxyPoolIdDraft === pl.id ? "selected" : ""}>${tHtml(pl.dynamicRotating ? "代理池 · {0} [动态]" : "代理池 · {0}", escapeHtml(pl.name))}</option>`
-                  )
-                  .join("")}
-              </select>
-            ` : ""}
-            ${
-              selectedPool
-                ? `
-                  <label class="modal-desc" for="modal-proxy-pool-node-select">${tHtml("池内指定节点（可选，默认按账号自动分散）")}</label>
-                  <div class="proxy-input-row">
-                    <select id="modal-proxy-pool-node-select" class="modal-input modal-select" ${saving || proxyTesting ? "disabled" : ""}>
-                      <option value="" ${!accountModal.proxyPoolNodeIdDraft ? "selected" : ""}>${tHtml("自动分配（故障自动切换）")}</option>
-                      ${poolNodeOptions
-                        .map(
-                          (opt) =>
-                            `<option value="${escapeHtml(opt.id)}" ${accountModal.proxyPoolNodeIdDraft === opt.id ? "selected" : ""}>${escapeHtml(opt.label)}</option>`
-                        )
-                        .join("")}
-                    </select>
-                    ${!creating && hasSessionTemplate ? `<button id="proxy-rotate-session-btn" class="btn mini-test-btn" type="button" ${saving || proxyTesting || proxyRotating ? "disabled" : ""}>${proxyRotating ? t("切换中...") : t("换 IP")}</button>` : ""}
-                    <button id="proxy-test-btn" class="btn mini-test-btn" type="button" ${saving || proxyTesting || proxyRotating ? "disabled" : ""}>${proxyTesting ? t("探测中...") : t("测速查IP")}</button>
-                  </div>
-                `
-                : `
-                  <label class="modal-desc" for="modal-proxy-input">${tHtml("独立代理（HTTP / HTTPS / SOCKS5，留空使用系统网络）")}</label>
-                  <div class="proxy-input-row">
-                    <input id="modal-proxy-input" class="modal-input" maxlength="512" placeholder="${tHtml("http:// / https:// / socks5://user:pass@ip:port")}" value="${escapeHtml(modal.proxyDraft)}" autocomplete="off" spellcheck="false" ${saving ? "disabled" : ""} />
-                    ${!creating && hasSessionTemplate ? `<button id="proxy-rotate-session-btn" class="btn mini-test-btn" type="button" ${saving || proxyTesting || proxyRotating ? "disabled" : ""}>${proxyRotating ? t("切换中...") : t("换 IP")}</button>` : ""}
-                    <button id="proxy-test-btn" class="btn mini-test-btn" type="button" ${saving || proxyTesting || proxyRotating ? "disabled" : ""}>${proxyTesting ? t("探测中...") : t("测速查IP")}</button>
-                  </div>
-                  ${
-                    !isMobilePlatform(state.platform)
-                      ? `
-                        <label class="modal-check-row">
-                          <input id="modal-proxy-via-relay-toggle" class="setting-checkbox" type="checkbox" ${modal.proxyViaRelayDraft ? "checked" : ""} ${saving || proxyTesting ? "disabled" : ""} />
-                          <span>${tHtml("经全局前置线路中转（二级链式代理：前置线路 → 落地 IP）")}</span>
-                        </label>
-                        ${
-                          modal.proxyViaRelayDraft
-                            ? `<div class="modal-hint">${
-                                state.settings.relayProxy?.enabled
-                                  ? tHtml("当前已启用前置线路；开启后本机无需运行 Clash / 小火箭即可完成「前置线路 → 落地 IP」双层链式访问。")
-                                  : tHtml("尚未在「代理池」中启用全局前置线路；请先在右上角「代理池」设置并开启前置中转。")
-                              }</div>`
-                            : ""
-                        }
-                      `
-                      : ""
-                  }
-                `
-            }
-            ${testRes ? `<div id="proxy-test-result" class="proxy-test-box ${testRes.ok ? "ok" : "err"}">${escapeHtml(testRes.message)}</div>` : ""}
-            <div class="modal-hint">${
-              selectedPool
-                ? tHtml("固定节点后该账号优先走所选节点；若全部池节点挂掉则拦截直连。点击「测速查IP」可实时验证命中节点与出口 IP。")
-                : tHtml(
-                    "仅作用于内嵌页面与协议直连（外部浏览器与更新检查不走此代理）；支持 Resin 粘性模板 {0}、{1}、{2}。",
-                    "<code>{account}</code>",
-                    "<code>{provider}</code>",
-                    "<code>{short_uuid}</code>"
-                  )
-            }</div>
-          ` : ""}
-          <label class="modal-desc" for="modal-timezone-input">${tHtml("自定义时区（留空跟随系统）")}</label>
-          <input id="modal-timezone-input" class="modal-input" maxlength="64" placeholder="${tHtml("IANA 时区（例如 America/New_York、Asia/Tokyo）")}" value="${escapeHtml(modal.timezoneDraft)}" autocomplete="off" spellcheck="false" ${saving ? "disabled" : ""} />
-          <div class="preset-chips">
-            ${TIMEZONE_PRESETS.map(
-              (p) =>
-                `<button class="preset-chip" data-timezone-preset="${escapeHtml(p.value)}" type="button" ${saving ? "disabled" : ""}>${escapeHtml(t(p.label))}</button>`
-            ).join("")}
           </div>
-          <div class="modal-hint">${platform === "windows" ? t("通过 WebView2 原生接口按账号独立生效，留空则使用系统时区。") : t("文档加载前注入该账号独立页面，支持夏令时，留空则使用系统时区。")}</div>
-          ${!creating && (currentAcc?.providerId === "hark" || currentAcc?.providerId === "muse") ? `
-            <label class="modal-check-row">
-              <input id="modal-lightweight-toggle" class="setting-checkbox" type="checkbox" ${modal.lightweightChat ? "checked" : ""} ${saving ? "disabled" : ""} />
-              <span>${tHtml("原生轻量单聊模式（直接用协议卡片对话并释放右侧 WebView 内存；遇到授权确认或复杂网页操作时可随时切回网页端）")}</span>
-            </label>
-          ` : ""}
+          ${!isBatch ? `<label class="modal-desc" for="modal-alias-input">Account ka naam</label>
+          <input id="modal-alias-input" class="modal-input amdex-name-input" maxlength="60" placeholder="${aliasPlaceholder}" aria-label="${tHtml("备注名称")}" value="${escapeHtml(modal.draft)}" ${saving ? "disabled" : ""} />
+          ${creating ? `<div class="amdex-name-chips">${[`${localizeProviderShortName(targetProvider)} ${state.accounts.filter((a) => a.providerId === targetProviderId).length + 1}`, `Mera ${localizeProviderShortName(targetProvider)}`, "Work", "Personal"].map((n) => `<button type="button" class="amdex-name-chip" data-name-suggest="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join("")}</div>` : ""}` : ""}
           ${cookieInfo ? `<div class="cookie-detail-box ${cookieInfo.tone}" title="${escapeHtml(cookieInfo.tooltip)}"><span class="cookie-expiry-dot"></span><span>${escapeHtml(cookieInfo.detailText)}</span></div>` : ""}
           ${isBatch ? `
             
@@ -10029,7 +9921,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <div class="modal-footer">
             ${!creating && currentAcc ? `<div class="modal-footer-left"><button id="modal-clear-data-btn" class="btn danger-outline" type="button" ${saving ? "disabled" : ""}>${modal.confirmClear ? t("确认清空？") : t("清空登录缓存")}</button><button class="btn danger-outline" data-provider-id="${escapeHtml(currentAcc.providerId)}" data-remove-uuid="${escapeHtml(currentAcc.uuid)}" type="button" ${saving ? "disabled" : ""}>${tHtml("移除账号")}</button></div>` : ""}
             <button id="modal-cancel-btn" class="btn" type="button" ${saving ? "disabled" : ""}>${tHtml("取消")}</button>
-            <button id="modal-confirm-btn" class="btn primary" type="button" ${saving ? "disabled" : ""}>${isBatch ? (saving ? t("批量导入中...") : t("开始批量导入 ({0} 个)", String(batchItems.length))) : (saving ? (creating ? t("创建中...") : t("保存中...")) : (creating ? t("创建并打开") : t("保存")))}</button>
+            <button id="modal-confirm-btn" class="btn primary" type="button" ${saving ? "disabled" : ""}>${isBatch ? (saving ? t("批量导入中...") : t("开始批量导入 ({0} 个)", String(batchItems.length))) : (saving ? (creating ? "Ban raha hai…" : t("保存中...")) : (creating ? "✦ Account banayein" : t("保存")))}</button>
           </div>
         </div>
       </div>
@@ -26469,6 +26361,17 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
     }
   });
 
+  document.querySelectorAll<HTMLElement>("[data-name-suggest]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const inp = document.querySelector<HTMLInputElement>("#modal-alias-input");
+      if (inp && chip.dataset.nameSuggest) {
+        inp.value = chip.dataset.nameSuggest;
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        inp.focus();
+      }
+    });
+  });
+
   document.querySelector("#modal-import-cookie-btn")?.addEventListener("click", async () => {
     const currentModal = modal;
     if (currentModal.kind !== "rename" || currentModal.saving || currentModal.cookieImporting) return;
@@ -31456,7 +31359,14 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.26";
+  const VERSION = "1.9.27";
+  // AMDEX: remove the dead local Built-in Brain agent once (it needed a local server Boss does not run).
+  if (localStorage.getItem("amdex-brain-cleaned") !== "1") {
+    localStorage.setItem("amdex-brain-cleaned", "1");
+    const locals = ((snapshot as any)?.externalAgents ?? []).filter((e: any) => String(e?.baseUrl ?? "").includes("127.0.0.1:3425") || String(e?.baseUrl ?? "").includes("127.0.0.1:11434"));
+    for (const e of locals) { void callCommand("delete_external_agent", { id: e.id }).catch(() => {}); }
+    if (locals.length > 0 && snapshot) { snapshot.notice = "🧹 Purana Built-in Brain hata diya — wo local server mangta tha jo aap ke paas nahi. API Agents ab saaf hain."; }
+  }
   const credit = document.querySelector<HTMLElement>(".amdex-credit");
   if (credit) credit.textContent = "✦ Built by Ahmad ✦";
   // Boss order (2026-12-21): NO startup card blocking the app. What's New lives in Settings now.
@@ -31475,6 +31385,10 @@ function amdexShowWhatsNew(): void {
       <div class="amdex-whatsnew-logo">✦</div>
       <h2>What's new in AMDEX</h2>
       <div class="amdex-whatsnew-scroll"><ul>
+        <li>✦ <b>New Add Account flow</b> — name it, create it, login opens. No extra fields</li>
+        <li>🎛️ <b>Settings, beautifully organised</b> — Security, Accounts, Tools, Look, Guards</li>
+        <li>🌐 <b>English everywhere</b> — no Chinese text anywhere in the app</li>
+        <li>🧹 <b>Extras removed</b> — dead Built-in Brain and clutter gone</li>
         <li>🛡️ <b>Senior review fixes</b> — locked delete needs PIN, PIN recovery, smoother panels</li>
         <li>🔀 <b>One option at a time</b> — opening something new closes the previous one</li>
         <li>🌓 <b>Menus adjust themselves</b> — readable in light and dark, always</li>

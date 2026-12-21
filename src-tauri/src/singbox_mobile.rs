@@ -36,7 +36,7 @@ fn engine_api() -> Result<(Start, Stop), String> {
   static API: OnceLock<Result<(Library, Start, Stop), String>> = OnceLock::new();
   let (_, start, stop) = API
     .get_or_init(|| unsafe {
-      let load_error = |error| format!("加载移动端 sing-box 失败: {error}");
+      let load_error = |error| format!("Failed to load mobile sing-box: {error}");
       let library = Library::new("libdiehao_sing_box.so").map_err(load_error)?;
       let start = *library
         .get::<Start>(b"DiehaoSingBoxStart\0")
@@ -85,7 +85,7 @@ impl Engine {
     let handle = unsafe { start(config.as_ptr(), error.as_mut_ptr(), error.len()) };
     if handle == 0 {
       let error = unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy();
-      return Err(format!("启动移动端 sing-box 失败: {error}"));
+      return Err(format!("Failed to start mobile sing-box: {error}"));
     }
     Ok(Self { handle, stop })
   }
@@ -165,7 +165,7 @@ fn allocate_ports(count: usize) -> Result<Vec<u16>, String> {
         .map(|listener| listener.local_addr().map(|address| address.port()))
         .collect()
     })
-    .map_err(|error| format!("分配订阅节点本地端口失败: {error}"))
+    .map_err(|error| format!("Failed to allocate a subscription node local port: {error}"))
 }
 
 fn standalone_node(node: &SubscriptionNode) -> SubscriptionNode {
@@ -312,7 +312,7 @@ pub async fn validate_subscription_nodes(
     Engine::start_config(config).map(drop)
   })
   .await
-  .map_err(|error| format!("校验订阅节点失败: {error}"))?
+  .map_err(|error| format!("Failed to validate the subscription node: {error}"))?
 }
 
 pub async fn sync_runtime(
@@ -380,7 +380,7 @@ pub async fn sync_runtime(
   let gen = {
     let mut state = RUNTIME
       .lock()
-      .map_err(|_| "移动端 sing-box 状态锁异常".to_string())?;
+      .map_err(|_| "Mobile sing-box state lock error".to_string())?;
     if state.closed {
       return Ok(());
     }
@@ -404,7 +404,7 @@ pub async fn sync_runtime(
     if entries.is_empty() && relay_spec.is_none() {
       let mut state = RUNTIME
         .lock()
-        .map_err(|_| "移动端 sing-box 状态锁异常".to_string())?;
+        .map_err(|_| "Mobile sing-box state lock error".to_string())?;
       if state.closed || state.generation != gen {
         return Ok(());
       }
@@ -445,8 +445,8 @@ pub async fn sync_runtime(
             let first_reason = invalid_idx
               .first()
               .map(|(_, r)| r.as_str())
-              .unwrap_or("节点配置无效");
-            return Err(format!("订阅节点均未通过移动端 sing-box 校验: {first_reason}"));
+              .unwrap_or("Invalid node configuration");
+            return Err(format!("No subscription node passed mobile sing-box validation: {first_reason}"));
           }
         }
       }
@@ -495,7 +495,7 @@ pub async fn sync_runtime(
       }
       let (pool_ports, relay_port, chain_ports, engine) = match started {
         Some(quad) => quad,
-        None => return Err(last_err.unwrap_or_else(|| "启动移动端 sing-box 失败".to_string())),
+        None => return Err(last_err.unwrap_or_else(|| "Failed to start mobile sing-box".to_string())),
       };
       let mut pools = HashMap::<String, Vec<PoolLocalNode>>::new();
       for ((pool_id, node), port) in active_entries.into_iter().zip(pool_ports) {
@@ -522,7 +522,7 @@ pub async fn sync_runtime(
       Ok(next) => {
         let mut state = RUNTIME
           .lock()
-          .map_err(|_| "移动端 sing-box 状态锁异常".to_string())?;
+          .map_err(|_| "Mobile sing-box state lock error".to_string())?;
         if state.closed || state.generation != gen {
           drop(state);
           drop(next);
@@ -542,7 +542,7 @@ pub async fn sync_runtime(
   })
   .await
   .map_err(|error| {
-    let msg = format!("移动端 sing-box 任务失败: {error}");
+    let msg = format!("Mobile sing-box task failed: {error}");
     set_last_sync_error(Some(msg.clone()));
     msg
   })?
@@ -585,7 +585,7 @@ pub async fn test_subscription_nodes_temp(
             invalid_probes.push((
               n.id.clone(),
               n.name.clone(),
-              Err(format!("节点配置无效: {reason}")),
+              Err(format!("Invalid node configuration: {reason}")),
             ));
           }
           valid_idx.into_iter().map(|i| batch[i].clone()).collect()
@@ -600,7 +600,7 @@ pub async fn test_subscription_nodes_temp(
       Ok::<_, String>((Some(engine), endpoints, invalid_probes))
     })
     .await
-    .map_err(|error| format!("订阅节点测速任务失败: {error}"))??;
+    .map_err(|error| format!("Subscription node speed-test task failed: {error}"))??;
     results.extend(invalid_probes);
     if !endpoints.is_empty() {
       results.extend(
@@ -643,7 +643,7 @@ pub async fn probe_chained_proxy_temp(
     engine_api()?;
     let port = *allocate_ports(1)?
       .first()
-      .ok_or_else(|| "分配本地链式测速端口失败".to_string())?;
+      .ok_or_else(|| "Failed to allocate a local chain speed-test port".to_string())?;
     let chain_spec = ChainedAccountSpec {
       account_uuid: "probe".to_string(),
       landing_url: landing_owned,
@@ -661,7 +661,7 @@ pub async fn probe_chained_proxy_temp(
     Ok::<_, String>((port, engine))
   })
   .await
-  .map_err(|e| format!("链式代理测速任务失败: {e}"))??;
+  .map_err(|e| format!("Chain proxy speed-test task failed: {e}"))??;
 
   let local_proxy = loopback_url(port).to_string();
   let (res, exit_info) = tokio::join!(
@@ -671,7 +671,7 @@ pub async fn probe_chained_proxy_temp(
   let _ = tokio::task::spawn_blocking(move || drop(engine)).await;
 
   let result = res?;
-  let route_tag = format!("中转({}) → 落地代理", relay_spec.label);
+  let route_tag = format!("Relay ({}) to landing proxy", relay_spec.label);
   Ok(apply_probe_route_info(result, &route_tag, exit_info))
 }
 
@@ -688,13 +688,13 @@ pub async fn probe_subscription_node_temp(
     engine_api()?;
     let port = *allocate_ports(1)?
       .first()
-      .ok_or_else(|| "分配本地测速端口失败".to_string())?;
+      .ok_or_else(|| "Failed to allocate a local speed-test port".to_string())?;
     let cfg = build_singbox_config_full(&[(port, &node_owned, false)], None, None, &[], None, enable_ipv6);
     let engine = Engine::start_config(cfg)?;
     Ok::<_, String>((port, engine))
   })
   .await
-  .map_err(|e| format!("节点测速任务失败: {e}"))??;
+  .map_err(|e| format!("Node speed-test task failed: {e}"))??;
 
   let local_proxy = loopback_url(port).to_string();
   let (res, exit_info) = tokio::join!(

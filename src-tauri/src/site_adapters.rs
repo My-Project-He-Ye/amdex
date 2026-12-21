@@ -341,7 +341,7 @@ pub fn builtin_site_adapters() -> Vec<SiteAdapterConfig> {
     },
     SiteAdapterConfig {
       id: "generic".to_string(),
-      name: "通用适配兜底".to_string(),
+      name: "Generic fallback adapter".to_string(),
       host_patterns: svec(&["*"]),
       composer_selectors: svec(&[
         "textarea",
@@ -413,16 +413,16 @@ struct RemoteSiteAdaptersCache {
 fn decode_verifying_key(key_b64: &str) -> Result<VerifyingKey, String> {
   let clean = key_b64.trim();
   if clean.is_empty() {
-    return Err("未配置验签公钥".to_string());
+    return Err("No signature verification public key configured".to_string());
   }
   let bytes = URL_SAFE_NO_PAD
     .decode(clean)
     .or_else(|_| STANDARD.decode(clean))
-    .map_err(|_| "验签公钥编码无效".to_string())?;
+    .map_err(|_| "Invalid verification public key encoding".to_string())?;
   let arr: [u8; 32] = bytes
     .try_into()
-    .map_err(|_| "验签公钥长度无效".to_string())?;
-  VerifyingKey::from_bytes(&arr).map_err(|_| "验签公钥格式无效".to_string())
+    .map_err(|_| "Invalid verification public key length".to_string())?;
+  VerifyingKey::from_bytes(&arr).map_err(|_| "Invalid verification public key format".to_string())
 }
 
 pub fn verify_signed_adapters_with_key(
@@ -432,19 +432,19 @@ pub fn verify_signed_adapters_with_key(
   key_b64: &str,
 ) -> Result<Vec<SiteAdapterConfig>, String> {
   if version <= 0 || raw_payload.trim().is_empty() || sig_b64.trim().is_empty() {
-    return Err("适配器版本或签名缺失".to_string());
+    return Err("Adapter version or signature is missing".to_string());
   }
   let vk = decode_verifying_key(key_b64)?;
   let sig_bytes = URL_SAFE_NO_PAD
     .decode(sig_b64.trim())
-    .map_err(|_| "适配器签名编码无效".to_string())?;
+    .map_err(|_| "Invalid adapter signature encoding".to_string())?;
   let sig_arr: [u8; 64] = sig_bytes
     .try_into()
-    .map_err(|_| "适配器签名长度无效".to_string())?;
+    .map_err(|_| "Invalid adapter signature length".to_string())?;
   let sig = Signature::from_bytes(&sig_arr);
   let msg = format!("{ADAPTER_SIGN_PREFIX}.{version}.{raw_payload}");
   vk.verify_strict(msg.as_bytes(), &sig)
-    .map_err(|_| "适配器签名校验失败".to_string())?;
+    .map_err(|_| "Adapter signature verification failed".to_string())?;
   parse_overrides_str(raw_payload)
 }
 
@@ -468,17 +468,17 @@ fn save_remote_cache_atomic(
   app_data_dir: &Path,
   cache: &RemoteSiteAdaptersCache,
 ) -> Result<(), String> {
-  fs::create_dir_all(app_data_dir).map_err(|e| format!("创建适配器缓存目录失败: {e}"))?;
+  fs::create_dir_all(app_data_dir).map_err(|e| format!("Failed to create the adapter cache folder: {e}"))?;
   let path = remote_cache_file_path(app_data_dir);
   let tmp = app_data_dir.join(format!("site_adapters.remote.{}.tmp", Uuid::new_v4().simple()));
   let payload =
-    serde_json::to_string_pretty(cache).map_err(|e| format!("序列化适配器缓存失败: {e}"))?;
+    serde_json::to_string_pretty(cache).map_err(|e| format!("Failed to serialise the adapter cache: {e}"))?;
   {
-    let mut f = File::create(&tmp).map_err(|e| format!("创建适配器临时缓存失败: {e}"))?;
+    let mut f = File::create(&tmp).map_err(|e| format!("Failed to create the temporary adapter cache: {e}"))?;
     if let Err(e) = f.write_all(payload.as_bytes()) {
       drop(f);
       let _ = fs::remove_file(&tmp);
-      return Err(format!("写入适配器临时缓存失败: {e}"));
+      return Err(format!("Failed to write the temporary adapter cache: {e}"));
     }
     let _ = f.sync_all();
   }
@@ -488,7 +488,7 @@ fn save_remote_cache_atomic(
   }
   if let Err(e) = fs::rename(&tmp, &path) {
     let _ = fs::remove_file(&tmp);
-    return Err(format!("替换适配器缓存失败: {e}"));
+    return Err(format!("Failed to replace the adapter cache: {e}"));
   }
   Ok(())
 }
@@ -552,24 +552,24 @@ fn parse_overrides_str(raw: &str) -> Result<Vec<SiteAdapterConfig>, String> {
     return Ok(Vec::new());
   }
   let val: Value =
-    serde_json::from_str(trimmed).map_err(|e| format!("站点适配 JSON 语法错误: {e}"))?;
+    serde_json::from_str(trimmed).map_err(|e| format!("Site adapter JSON syntax error: {e}"))?;
   let list_val = if val.is_array() {
     val
   } else if let Some(arr) = val.get("adapters").and_then(|v| v.as_array()) {
     Value::Array(arr.clone())
   } else {
-    return Err("站点适配 JSON 必须是数组或包含 adapters 数组的对象".to_string());
+    return Err("Site adapter JSON must be an array or an object containing an adapters array".to_string());
   };
   let mut parsed: Vec<SiteAdapterConfig> = serde_json::from_value(list_val)
-    .map_err(|e| format!("站点适配字段格式无效: {e}"))?;
+    .map_err(|e| format!("Invalid site adapter field format: {e}"))?;
   for item in &mut parsed {
     item.id = item.id.trim().to_string();
     item.name = item.name.trim().to_string();
     if item.id.is_empty() || item.name.is_empty() {
-      return Err("每个站点适配规则都必须包含非空的 id 和 name".to_string());
+      return Err("Every site adapter rule must contain a non-empty id and name".to_string());
     }
     if item.host_patterns.is_empty() {
-      return Err(format!("站点规则「{}」至少需要一个 hostPatterns", item.id));
+      return Err(format!("Site rule "{}" needs at least one hostPatterns entry", item.id));
     }
   }
   Ok(parsed)
@@ -670,21 +670,21 @@ pub fn validate_and_save_overrides(
   let parsed = parse_overrides_str(trimmed)?;
   let path = override_file_path(app_data_dir);
   if let Some(parent) = path.parent() {
-    fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {e}"))?;
+    fs::create_dir_all(parent).map_err(|e| format!("Failed to create the config folder: {e}"))?;
   }
   let pretty =
-    serde_json::to_vec_pretty(&parsed).map_err(|e| format!("序列化站点规则失败: {e}"))?;
+    serde_json::to_vec_pretty(&parsed).map_err(|e| format!("Failed to serialise site rules: {e}"))?;
   let tmp_path = path.with_file_name(format!(".site_adapters.tmp.{}", Uuid::new_v4().simple()));
   {
-    let mut f = File::create(&tmp_path).map_err(|e| format!("创建临时规则文件失败: {e}"))?;
+    let mut f = File::create(&tmp_path).map_err(|e| format!("Failed to create the temporary rules file: {e}"))?;
     f.write_all(&pretty)
-      .map_err(|e| format!("写入规则文件失败: {e}"))?;
+      .map_err(|e| format!("Failed to write the rules file: {e}"))?;
     f.sync_all()
-      .map_err(|e| format!("同步规则文件失败: {e}"))?;
+      .map_err(|e| format!("Failed to sync the rules file: {e}"))?;
   }
   fs::rename(&tmp_path, &path).map_err(|e| {
     let _ = fs::remove_file(&tmp_path);
-    format!("替换 site_adapters.json 失败: {e}")
+    format!("Failed to replace site_adapters.json: {e}")
   })?;
   Ok(get_adapters_snapshot(app_data_dir))
 }
@@ -692,7 +692,7 @@ pub fn validate_and_save_overrides(
 pub fn reset_overrides(app_data_dir: &Path) -> Result<SiteAdaptersSnapshot, String> {
   let path = override_file_path(app_data_dir);
   if path.exists() {
-    fs::remove_file(&path).map_err(|e| format!("删除自定义站点规则失败: {e}"))?;
+    fs::remove_file(&path).map_err(|e| format!("Failed to delete the custom site rule: {e}"))?;
   }
   Ok(get_adapters_snapshot(app_data_dir))
 }

@@ -2227,8 +2227,17 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
           // AMDEX: auto-fetch own WhatsApp DP from the chat-list header avatar.
           let waAvatar = '';
           try {
-            const hdrImg = document.querySelector('[data-testid="chatlist-header"] img, #side header img, header img[src*="pps.whatsapp.net"]');
-            if (hdrImg && hdrImg.src && hdrImg.src.startsWith('http')) waAvatar = hdrImg.src;
+            const imgs = Array.from(document.querySelectorAll('[data-testid="chatlist-header"] img, #side header img, header img'));
+            let hdrImg = imgs.find((i) => i.src && i.src.includes('pps.whatsapp.net')) || imgs.find((i) => i.src && i.src.startsWith('http')) || imgs[0];
+            if (hdrImg && hdrImg.src) {
+              if (hdrImg.src.startsWith('http')) waAvatar = hdrImg.src;
+              else if (hdrImg.complete && hdrImg.naturalWidth > 0) {
+                const c = document.createElement('canvas');
+                c.width = 96; c.height = 96;
+                c.getContext('2d').drawImage(hdrImg, 0, 0, 96, 96);
+                waAvatar = c.toDataURL('image/jpeg', 0.85);
+              }
+            }
           } catch (_) {}
           return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, pageError: '', typed: '', email: '', displayName: '', avatar: waAvatar, quotaText: '', quotaPct: null, quotaDetail: null, pendingHotkey });
         }
@@ -2241,7 +2250,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
           // AMDEX: auto-fetch own Telegram DP (blob -> small data URL via canvas).
           let tgAvatar = '';
           try {
-            const img = document.querySelector('.sidebar-header .avatar img, #column-left .avatar img, .chat-list .avatar img');
+            const img = document.querySelector('.sidebar-header .avatar img, .menu-header .avatar img, .sidebar-header img, #column-left .sidebar-header img');
             if (img && img.src) {
               if (img.src.startsWith('http')) tgAvatar = img.src;
               else if (img.complete && img.naturalWidth > 0) {

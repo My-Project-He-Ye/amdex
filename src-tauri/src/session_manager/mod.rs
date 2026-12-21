@@ -39,7 +39,7 @@ use tokio::sync::Mutex;
 use url::Url;
 use uuid::Uuid;
 
-pub const APP_TITLE: &str = "叠号";
+pub const APP_TITLE: &str = "AMDEX";
 const MAX_GROUP_MEMBERS: usize = 30;
 const BROWSER_LOGIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
 const REVIEW_INLINE_CHAR_LIMIT: usize = 1200;
@@ -722,6 +722,21 @@ fn is_dangerous_protocol_approval(approval: &DirectApprovalRequest) -> bool {
   let combined = format!("{} {}", approval.summary, hint);
   let cjk_terms = [
     "删除",
+    "delete",
+    "remove",
+    "log out",
+    "logout",
+    "sign out",
+    "pay",
+    "payment",
+    "buy",
+    "subscribe",
+    "transfer",
+    "password",
+    "change email",
+    "deactivate",
+    "bank card",
+    "credit card",
     "移除",
     "注销",
     "清空",
@@ -1220,7 +1235,7 @@ impl SessionManager {
             acc.alias = resolve_provider(&acc.provider_id)
               .map(|s| s.info.short_name)
               .filter(|s| !s.trim().is_empty())
-              .unwrap_or_else(|| "自定义账号".to_string());
+              .unwrap_or_else(|| "Custom account".to_string());
             acc.auto_alias = false;
           }
           startup_store_dirty = true;
@@ -1904,7 +1919,7 @@ impl SessionManager {
               .and_then(|v| v.as_str())
               .map(str::trim)
               .filter(|s| !s.is_empty())
-              .unwrap_or_else(|| mgr.notification_text("网页会话收到新回复", "New reply in the web session"))
+              .unwrap_or_else(|| mgr.notification_text("Web session received a new reply", "New reply in the web session"))
               .to_string();
             mgr
               .notify_ai_reply(
@@ -1952,8 +1967,8 @@ impl SessionManager {
       return match (has_media, english) {
         (true, true) => "[Image or attachment received]",
         (false, true) => "New reply received",
-        (true, false) => "[收到图片/附件回复]",
-        (false, false) => "收到新回复",
+        (true, false) => "[Image/attachment reply received]",
+        (false, false) => "New reply received",
       }.to_string();
     }
     let mut chars = trimmed.chars();
@@ -2147,7 +2162,7 @@ impl SessionManager {
           &provider_label,
           "logged_out",
           self.notification_text(
-            "登录态已失效，请在看板中重新登录或切换其他可用账号",
+            "The login state expired. Please log in again on the board or switch to another available account",
             "Your session has expired. Sign in again or switch to another account.",
           ),
         )
@@ -2166,7 +2181,7 @@ impl SessionManager {
           &provider_label,
           "quota_depleted",
           self.notification_text(
-            "当前账号额度已耗尽，建议在看板中一键切换到其他可用账号",
+            "This account is out of quota. Switch to another available account on the board",
             "This account has reached its usage limit. Switch to another account.",
           ),
         )
@@ -2180,12 +2195,12 @@ impl SessionManager {
       if exp <= now || exp.saturating_sub(now) <= 24 * 3600 * 1000 {
         let msg = if exp <= now {
           self.notification_text(
-            "Cookie 已过期，请及时刷新或重新登录",
+            "Cookies expired. Please refresh or log in again soon",
             "Your cookies have expired. Refresh or sign in again.",
           )
         } else {
           self.notification_text(
-            "Cookie 将在 24 小时内过期，建议提前续签",
+            "Cookies expire within 24 hours. Renewing early is recommended",
             "Your cookies expire within 24 hours.",
           )
         };
@@ -2213,18 +2228,18 @@ impl SessionManager {
   ) -> Result<(), String> {
     if !enable_popup && !enable_sound {
       return Err(self.notification_text(
-        "请至少开启「系统弹窗通知」或「提示音」中的一项",
+        "Please enable at least one of "System popup notifications" or "Notification sound"",
         "Enable system notifications or a notification sound.",
       ).to_string());
     }
-    let title = self.notification_text("叠号 · 通知测试", "叠号 · Test notification");
-    let body = self.notification_text("AI 回复通知已启用", "AI reply notifications are enabled.");
+    let title = self.notification_text("AMDEX · 通知测试", "AMDEX · Test notification");
+    let body = self.notification_text("AI reply notifications are on", "AI reply notifications are enabled.");
     let permission_error = self.notification_text(
-      "系统通知权限未授予，请在系统设置中允许「叠号」发送通知",
-      "Allow notifications for 叠号 in your system settings.",
+      "系统通知权限未授予，请在系统设置中允许「AMDEX」发送通知",
+      "Allow notifications for AMDEX in your system settings.",
     );
-    let send_error = self.notification_text("发送测试通知失败", "Failed to send test notification");
-    let task_error = self.notification_text("通知任务异常", "Notification task failed");
+    let send_error = self.notification_text("Failed to send the test notification", "Failed to send test notification");
+    let task_error = self.notification_text("Notification task error", "Notification task failed");
     let payload = AiReplyNotificationPayload {
       kind: "test".to_string(),
       title: title.to_string(),
@@ -2295,7 +2310,7 @@ impl SessionManager {
             active: false,
             step: 0,
             max_steps: 0,
-            action: "已触发急停".to_string(),
+            action: "Emergency stop triggered".to_string(),
             target_name: String::new(),
           },
         );
@@ -2325,7 +2340,7 @@ impl SessionManager {
       Ok(true)
     })
     .await
-    .map_err(|e| format!("应用全局快捷键中断: {e}"))?
+    .map_err(|e| format!("App global shortcut interrupted: {e}"))?
   }
 
   pub(crate) fn snapshot_from_locked(locked: &InnerState) -> ManagerSnapshot {
@@ -2464,7 +2479,7 @@ impl SessionManager {
       let proxy_url = if expand_rand {
         n.url
       } else {
-        let port = n.url.port().ok_or_else(|| "订阅节点缺少本地端口".to_string())?;
+        let port = n.url.port().ok_or_else(|| "The subscription node is missing a local port".to_string())?;
         Url::parse(&format!("socks5h://127.0.0.1:{port}")).map_err(|error| error.to_string())?
       };
       #[cfg(desktop)]
@@ -2539,7 +2554,7 @@ impl SessionManager {
         )?;
         return Ok(Some(local_url));
       }
-      return Err("绑定的代理池没有可用节点".to_string());
+      return Err("The bound proxy pool has no usable nodes".to_string());
     }
     if let Some(raw_proxy) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
       let expanded = platform::resolve_proxy_url_template_with_session(
@@ -2584,9 +2599,9 @@ impl SessionManager {
         return Ok(Some(local_url));
       }
       if let Some(err) = crate::singbox_sidecar::last_sync_error() {
-        return Err(format!("代理池内核未就绪，已阻止直连（{err}）"));
+        return Err(format!("The proxy pool engine is not ready; direct connection blocked ({err})"));
       }
-      return Err("绑定的代理池或指定节点不可用，已阻止直连".to_string());
+      return Err("The bound proxy pool or node is unavailable; direct connection blocked".to_string());
     }
     let resolved_single = platform::resolve_proxy_url_template_with_session(
       account.proxy_url.as_deref().unwrap_or_default(),
@@ -2618,7 +2633,7 @@ impl SessionManager {
       )
       .is_some()
       {
-        return Err("中转链式代理未就绪，已阻止绕过中转直连".to_string());
+        return Err("The relay chain proxy is not ready; bypassing the relay was blocked".to_string());
       }
     }
     platform::parse_account_proxy(&resolved_single)
@@ -2696,15 +2711,15 @@ impl SessionManager {
             && start_s.bytes().all(|b| b.is_ascii_digit())
             && end_s.bytes().all(|b| b.is_ascii_digit())
           {
-            let start_p: u16 = start_s.parse().map_err(|_| format!("端口范围无效: {trimmed}"))?;
-            let end_p: u16 = end_s.parse().map_err(|_| format!("端口范围无效: {trimmed}"))?;
+            let start_p: u16 = start_s.parse().map_err(|_| format!("Invalid port range: {trimmed}"))?;
+            let end_p: u16 = end_s.parse().map_err(|_| format!("Invalid port range: {trimmed}"))?;
             if start_p == 0 || end_p < start_p || end_p - start_p > 100 {
-              return Err(format!("端口范围无效或跨度过大(最多100个): {trimmed}"));
+              return Err(format!("Invalid port range or span too large (max 100): {trimmed}"));
             }
             for port in start_p..=end_p {
               let candidate = format!("{prefix}:{port}");
               let parsed = platform::parse_account_proxy(&candidate)?
-                .ok_or_else(|| format!("代理地址无效: {candidate}"))?;
+                .ok_or_else(|| format!("Invalid proxy address: {candidate}"))?;
               let normalized = platform::format_account_proxy(&parsed);
               if seen.insert(normalized.clone()) {
                 out.push(normalized);
@@ -2715,14 +2730,14 @@ impl SessionManager {
         }
       }
       let parsed = platform::parse_account_proxy(trimmed)?
-        .ok_or_else(|| format!("代理地址无效: {trimmed}"))?;
+        .ok_or_else(|| format!("Invalid proxy address: {trimmed}"))?;
       let normalized = platform::format_account_proxy(&parsed);
       if seen.insert(normalized.clone()) {
         out.push(normalized);
       }
     }
     if out.is_empty() {
-      return Err("请至少输入一条有效代理地址".to_string());
+      return Err("Enter at least one valid proxy address".to_string());
     }
     Ok(out)
   }
@@ -2829,7 +2844,7 @@ impl SessionManager {
   pub async fn load_chat_history(&self, owner: String, before: usize) -> Result<Vec<GroupChatMessage>, String> {
     let directory = self.app_data_dir().await;
     tokio::task::spawn_blocking(move || AccountStorage::history(&directory, &owner, before))
-      .await.map_err(|error| format!("读取历史消息失败：{error}"))?
+      .await.map_err(|error| format!("Failed to read message history: {error}"))?
   }
 
   pub async fn run_startup_tasks(self: &Arc<Self>, app: &AppHandle) {
@@ -3083,7 +3098,7 @@ impl SessionManager {
         if in_cleanup || !exists {
           locked.store.last_committed = None;
           locked.persist_or_notify(MessageWrites::Unchanged);
-          locked.notice = Some("上次记录的账号键不存在或已清理，已回到管理页".to_string());
+          locked.notice = Some("The last recorded account key no longer exists or was cleaned; returned to the manager page".to_string());
           None
         } else if !enabled {
           None
@@ -3165,7 +3180,7 @@ impl SessionManager {
   fn close_warm_entry(app: &AppHandle, entry: WarmDesktopEntry) {
     entry.alive_flag.store(false, Ordering::SeqCst);
     if entry.readiness.borrow().is_ok() {
-      let _ = entry.readiness.send_replace(Err("该账号页面已关闭".to_string()));
+      let _ = entry.readiness.send_replace(Err("This account page was closed".to_string()));
     }
     entry.probe_notify.notify_one();
     if let Some(popup_label) = entry.popup_label {
@@ -4185,7 +4200,7 @@ impl SessionManager {
       dest
     } else {
       std::fs::write(&fallback_dest, bundle.as_bytes())
-        .map_err(|e| format!("写入本地诊断日志失败: {e}"))?;
+        .map_err(|e| format!("Failed to write the local diagnostic log: {e}"))?;
       fallback_dest
     };
     crate::observability::record_feature("diag.export");
@@ -4196,7 +4211,7 @@ impl SessionManager {
       saved_local_path: Some(path_str.clone()),
       log_lines,
       byte_size,
-      message: format!("已导出脱敏诊断日志：{path_str}"),
+      message: format!("Redacted diagnostic log exported: {path_str}"),
     })
   }
 
@@ -4207,7 +4222,7 @@ impl SessionManager {
   ) -> Result<crate::observability::DiagnosticSubmitResult, String> {
     let (meta, official_url, official_token, _) = self.build_diagnostic_meta_and_auth().await;
     let Some(base_url) = official_url else {
-      return Err("当前安装包未配置官方日志接收服务，请改用「导出本地日志」发给开发者".to_string());
+      return Err("This build has no official log receiving service configured. Please use "Export local log" and send it to the developer".to_string());
     };
     let clean_summary = summary.as_deref().unwrap_or("").trim();
     let (logs, log_lines) = crate::observability::read_sanitized_logs(256 * 1024);
@@ -4227,7 +4242,7 @@ impl SessionManager {
       saved_local_path: None,
       log_lines,
       byte_size,
-      message: format!("脱敏日志已上报，工单号：{report_id}"),
+      message: format!("Redacted log reported. Ticket: {report_id}"),
     })
   }
 }

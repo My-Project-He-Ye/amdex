@@ -83,7 +83,7 @@ pub fn build_namespaced_tool_name(
 fn parse_sse_or_json_rpc(raw_body: &str, expected_id: u64) -> Result<Value, String> {
   let trimmed = raw_body.trim();
   if trimmed.is_empty() {
-    return Err("MCP HTTP 响应为空".to_string());
+    return Err("The MCP HTTP response is empty".to_string());
   }
   if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
     return Ok(val);
@@ -104,7 +104,7 @@ fn parse_sse_or_json_rpc(raw_body: &str, expected_id: u64) -> Result<Value, Stri
       }
     }
   }
-  candidate.ok_or_else(|| "无法解析 MCP HTTP 响应 JSON".to_string())
+  candidate.ok_or_else(|| "Could not parse the MCP HTTP response JSON".to_string())
 }
 
 fn extract_jsonrpc_result(resp: Value) -> Result<Value, String> {
@@ -114,7 +114,7 @@ fn extract_jsonrpc_result(resp: Value) -> Result<Value, String> {
       .and_then(|v| v.as_str())
       .unwrap_or("MCP server error");
     let code = err.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
-    return Err(format!("MCP 错误 ({code}): {msg}"));
+    return Err(format!("MCP error ({code}): {msg}"));
   }
   Ok(resp.get("result").cloned().unwrap_or(Value::Null))
 }
@@ -169,11 +169,11 @@ impl StdioMcpSession {
     let deadline = std::time::Instant::now() + timeout;
     loop {
       if cancelled.load(Ordering::Relaxed) {
-        return Err("MCP 操作已取消".to_string());
+        return Err("MCP operation cancelled".to_string());
       }
       let now = std::time::Instant::now();
       if now >= deadline {
-        return Err(format!("等待 MCP 响应超时（method={method}）"));
+        return Err(format!("Waiting for the MCP response timed out (method={method})"));
       }
       let slice = deadline
         .saturating_duration_since(now)
@@ -190,10 +190,10 @@ impl StdioMcpSession {
             }
           }
         }
-        Ok(Err(e)) => return Err(format!("读取 MCP 输出失败: {e}")),
+        Ok(Err(e)) => return Err(format!("Failed to read MCP output: {e}")),
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-          return Err(format!("MCP 进程已退出（method={method}）"));
+          return Err(format!("The MCP process exited (method={method})"));
         }
       }
     }
@@ -206,7 +206,7 @@ impl StdioMcpSession {
   ) -> Result<Self, String> {
     let cmd = cfg.command.trim();
     if cmd.is_empty() {
-      return Err("Stdio MCP 命令不能为空".to_string());
+      return Err("The Stdio MCP command cannot be empty".to_string());
     }
     let mut command = Command::new(cmd);
     command
@@ -221,16 +221,16 @@ impl StdioMcpSession {
     }
     let mut child = command
       .spawn()
-      .map_err(|e| format!("启动 MCP 进程「{cmd}」失败: {e}"))?;
+      .map_err(|e| format!("Failed to start MCP process "{cmd}": {e}"))?;
 
     let mut stdin = child
       .stdin
       .take()
-      .ok_or_else(|| "无法打开 MCP 标准输入".to_string())?;
+      .ok_or_else(|| "Could not open MCP standard input".to_string())?;
     let stdout = child
       .stdout
       .take()
-      .ok_or_else(|| "无法打开 MCP 标准输出".to_string())?;
+      .ok_or_else(|| "Could not open MCP standard output".to_string())?;
 
     let (line_tx, line_rx) = std::sync::mpsc::channel::<Result<String, String>>();
     std::thread::spawn(move || {
@@ -270,11 +270,11 @@ impl StdioMcpSession {
 
     let init_res = (|| {
       Self::write_msg(&mut stdin, &init_req)
-        .map_err(|e| format!("写入 MCP initialize 失败: {e}"))?;
+        .map_err(|e| format!("Failed to write MCP initialize: {e}"))?;
       let init_resp = Self::wait_for_id(&line_rx, &cancelled, 1, "initialize", timeout)?;
       let _ = extract_jsonrpc_result(init_resp)?;
       Self::write_msg(&mut stdin, &notify_init)
-        .map_err(|e| format!("发送 MCP initialized 失败: {e}"))?;
+        .map_err(|e| format!("Failed to send MCP initialized: {e}"))?;
       Ok::<(), String>(())
     })();
 
@@ -306,8 +306,8 @@ impl StdioMcpSession {
     let stdin = self
       .stdin
       .as_mut()
-      .ok_or_else(|| "MCP 标准输入已关闭".to_string())?;
-    Self::write_msg(stdin, &req).map_err(|e| format!("发送 MCP {method} 失败: {e}"))?;
+      .ok_or_else(|| "MCP standard input is closed".to_string())?;
+    Self::write_msg(stdin, &req).map_err(|e| format!("Failed to send MCP {method}: {e}"))?;
     let resp = Self::wait_for_id(&self.line_rx, &self.cancelled, req_id, method, timeout)?;
     extract_jsonrpc_result(resp)
   }
@@ -369,7 +369,7 @@ async fn http_initialize_session(
   )
   .send()
   .await
-  .map_err(|e| format!("初始化 MCP HTTP 会话失败: {e}"))?;
+  .map_err(|e| format!("Failed to initialise the MCP HTTP session: {e}"))?;
   let init_status = init_resp.status();
   let session_id = init_resp
     .headers()
@@ -423,13 +423,13 @@ async fn http_send_rpc(
     }))
     .send()
     .await
-    .map_err(|e| (0u16, format!("请求 MCP HTTP 服务失败: {e}")))?;
+    .map_err(|e| (0u16, format!("Failed to request the MCP HTTP service: {e}")))?;
 
   let status = resp.status();
   let text = resp
     .text()
     .await
-    .map_err(|e| (0u16, format!("读取 MCP HTTP 响应失败: {e}")))?;
+    .map_err(|e| (0u16, format!("Failed to read the MCP HTTP response: {e}")))?;
   if !status.is_success() {
     return Err((status.as_u16(), format!("MCP HTTP {status}: {text}")));
   }
@@ -445,13 +445,13 @@ async fn http_jsonrpc_exchange(
 ) -> Result<Value, String> {
   let url = cfg.url.trim();
   if url.is_empty() {
-    return Err("HTTP MCP URL 不能为空".to_string());
+    return Err("The HTTP MCP URL cannot be empty".to_string());
   }
   let client = crate::platform::new_reqwest_client_builder()
     .connect_timeout(Duration::from_secs(8))
     .timeout(timeout)
     .build()
-    .map_err(|e| format!("初始化 HTTP MCP 客户端失败: {e}"))?;
+    .map_err(|e| format!("Failed to initialise the HTTP MCP client: {e}"))?;
 
   let session_id = http_initialize_session(&client, cfg, url).await?;
   http_send_rpc(&client, cfg, url, session_id.as_deref(), method, params)
@@ -473,7 +473,7 @@ async fn mcp_jsonrpc_call(
         stdio_jsonrpc_exchange(&cfg_owned, &m_owned, params, timeout)
       })
       .await
-      .map_err(|e| format!("Stdio MCP 执行异常: {e}"))?
+      .map_err(|e| format!("Stdio MCP execution error: {e}"))?
     }
     McpTransportKind::Http => http_jsonrpc_exchange(cfg, method, params, timeout).await,
   }
@@ -561,7 +561,7 @@ impl McpClientPool {
       StdioMcpSession::open(&cfg_owned, MCP_DISCOVER_TIMEOUT, cancel_flag)
     })
     .await
-    .map_err(|e| format!("启动 MCP「{}」异常: {e}", cfg.name))??;
+    .map_err(|e| format!("MCP "{}" startup error: {e}", cfg.name))??;
     let arc = Arc::new(tokio::sync::Mutex::new(session));
     self
       .stdio_sessions
@@ -583,7 +583,7 @@ impl McpClientPool {
           guard.request("tools/list", json!({}), MCP_DISCOVER_TIMEOUT)
         })
         .await
-        .map_err(|e| format!("读取 MCP「{}」工具列表异常: {e}", srv.name))?;
+        .map_err(|e| format!("Reading the MCP "{}" tool list hit an error: {e}", srv.name))?;
         match res {
           Ok(val) => Ok(extract_raw_tools(&val)),
           Err(err) => {
@@ -595,13 +595,13 @@ impl McpClientPool {
       McpTransportKind::Http => {
         let url = srv.url.trim();
         if url.is_empty() {
-          return Err("HTTP MCP URL 不能为空".to_string());
+          return Err("The HTTP MCP URL cannot be empty".to_string());
         }
         let client = crate::platform::new_reqwest_client_builder()
           .connect_timeout(Duration::from_secs(8))
           .timeout(MCP_HTTP_DISCOVER_TIMEOUT)
           .build()
-          .map_err(|e| format!("初始化 HTTP MCP 客户端失败: {e}"))?;
+          .map_err(|e| format!("Failed to initialise the HTTP MCP client: {e}"))?;
         let session_id = http_initialize_session(&client, srv, url).await?;
         if let Some(ref sid) = session_id {
           self.http_sessions.lock().await.insert(srv.id.clone(), sid.clone());
@@ -696,7 +696,7 @@ impl McpClientPool {
           guard.request("tools/call", params, MCP_CALL_TIMEOUT)
         })
         .await
-        .map_err(|e| format!("Stdio MCP 执行异常: {e}"))?;
+        .map_err(|e| format!("Stdio MCP execution error: {e}"))?;
         if res.is_err() {
           self.stdio_sessions.lock().await.remove(&binding.server.id);
         }
@@ -705,13 +705,13 @@ impl McpClientPool {
       McpTransportKind::Http => {
         let url = binding.server.url.trim();
         if url.is_empty() {
-          return Err("HTTP MCP URL 不能为空".to_string());
+          return Err("The HTTP MCP URL cannot be empty".to_string());
         }
         let client = crate::platform::new_reqwest_client_builder()
           .connect_timeout(Duration::from_secs(8))
           .timeout(MCP_CALL_TIMEOUT)
           .build()
-          .map_err(|e| format!("初始化 HTTP MCP 客户端失败: {e}"))?;
+          .map_err(|e| format!("Failed to initialise the HTTP MCP client: {e}"))?;
         let mut sid = self.http_sessions.lock().await.get(&binding.server.id).cloned();
         if sid.is_none() {
           sid = http_initialize_session(&client, &binding.server, url).await?;
@@ -875,7 +875,7 @@ impl LocalMcpServerRuntime {
       Ok(l) => l,
       Err(err) => {
         if let Ok(mut err_g) = self.last_error.lock() {
-          *err_g = Some(format!("绑定本地 MCP 端口 {bind_addr} 失败: {err}"));
+          *err_g = Some(format!("Failed to bind local MCP port {bind_addr}: {err}"));
         }
         return;
       }
@@ -903,7 +903,7 @@ impl LocalMcpServerRuntime {
               }
               Err(err) => {
                 if let Ok(mut err_g) = rt.last_error.lock() {
-                  *err_g = Some(format!("MCP 服务接收连接失败: {err}"));
+                  *err_g = Some(format!("The MCP service failed to accept a connection: {err}"));
                 }
                 break;
               }
@@ -937,14 +937,14 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<(String, HashMap<St
   let mut tmp = [0u8; 2048];
   let header_end = loop {
     if buf.len() > 262_144 {
-      return Err("HTTP 请求头过大".to_string());
+      return Err("The HTTP request header is too large".to_string());
     }
     let n = tokio::time::timeout(Duration::from_secs(10), stream.read(&mut tmp))
       .await
-      .map_err(|_| "读取 HTTP 请求超时".to_string())?
+      .map_err(|_| "Reading the HTTP request timed out".to_string())?
       .map_err(|e| e.to_string())?;
     if n == 0 {
-      return Err("连接已关闭".to_string());
+      return Err("The connection closed".to_string());
     }
     buf.extend_from_slice(&tmp[..n]);
     if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
@@ -976,14 +976,14 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<(String, HashMap<St
     loop {
       while raw[pos..].windows(2).position(|w| w == b"\r\n").is_none() {
         if raw.len() > 2 * 1024 * 1024 + 65_536 {
-          return Err("请求体过大".to_string());
+          return Err("The request body is too large".to_string());
         }
         let n = tokio::time::timeout(Duration::from_secs(10), stream.read(&mut tmp))
           .await
-          .map_err(|_| "读取 HTTP 请求体超时".to_string())?
+          .map_err(|_| "Reading the HTTP request body timed out".to_string())?
           .map_err(|e| e.to_string())?;
         if n == 0 {
-          return Err("分块请求体未完整结束".to_string());
+          return Err("The chunked request body did not finish completely".to_string());
         }
         raw.extend_from_slice(&tmp[..n]);
       }
@@ -991,21 +991,21 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<(String, HashMap<St
       let size_line = String::from_utf8_lossy(&raw[pos..pos + line_rel]);
       let size_hex = size_line.split(';').next().unwrap_or("").trim();
       let chunk_len = usize::from_str_radix(size_hex, 16)
-        .map_err(|_| "无效的 chunked 长度".to_string())?;
+        .map_err(|_| "Invalid chunked length".to_string())?;
       pos += line_rel + 2;
       if chunk_len == 0 {
         break;
       }
       if decoded.len().saturating_add(chunk_len) > 2 * 1024 * 1024 {
-        return Err("请求体过大".to_string());
+        return Err("The request body is too large".to_string());
       }
       while raw.len() < pos + chunk_len + 2 {
         let n = tokio::time::timeout(Duration::from_secs(10), stream.read(&mut tmp))
           .await
-          .map_err(|_| "读取 HTTP 请求体超时".to_string())?
+          .map_err(|_| "Reading the HTTP request body timed out".to_string())?
           .map_err(|e| e.to_string())?;
         if n == 0 {
-          return Err("分块请求体被提前关闭".to_string());
+          return Err("The chunked request body closed early".to_string());
         }
         raw.extend_from_slice(&tmp[..n]);
       }
@@ -1020,13 +1020,13 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<(String, HashMap<St
     .and_then(|v| v.parse().ok())
     .unwrap_or(0);
   if content_len > 2 * 1024 * 1024 {
-    return Err("请求体过大".to_string());
+    return Err("The request body is too large".to_string());
   }
   let mut body = buf[header_end + 4..].to_vec();
   while body.len() < content_len {
     let n = tokio::time::timeout(Duration::from_secs(10), stream.read(&mut tmp))
       .await
-      .map_err(|_| "读取 HTTP 请求体超时".to_string())?
+      .map_err(|_| "Reading the HTTP request body timed out".to_string())?
       .map_err(|e| e.to_string())?;
     if n == 0 {
       break;
@@ -1108,14 +1108,14 @@ async fn handle_local_mcp_http(
           "jsonrpc": "2.0",
           "id": id,
           "result": {
-            "content": [{ "type": "text", "text": "叠号中尚未开启「允许 AI 助手控制当前电脑」开关。" }],
+            "content": [{ "type": "text", "text": "The "Allow AI assistant to control this computer" switch is not on in AMDEX yet." }],
             "isError": true
           }
         })
       } else if let Some(policy_err) = match (classify_tool_risk(tool_name, &tool_args), cu_settings.approval_mode) {
         (DesktopToolRisk::ReadOnly, _) => None,
-        (_, ComputerUseApprovalMode::AlwaysAsk) => Some("本地 MCP 通道处于「每次询问」安全模式，仅允许只读工具，请在叠号设置中调整权限策略后再调用。"),
-        (DesktopToolRisk::HighRisk, ComputerUseApprovalMode::AutoGuiAskShell) => Some("本地 MCP 通道当前仅允许只读与常规桌面操作，高危操作（Shell/写文件）需要开启「完全自动」模式。"),
+        (_, ComputerUseApprovalMode::AlwaysAsk) => Some("The local MCP channel is in "ask every time" safety mode and only allows read-only tools. Adjust the permission policy in AMDEX Settings before calling."),
+        (DesktopToolRisk::HighRisk, ComputerUseApprovalMode::AutoGuiAskShell) => Some("The local MCP channel currently allows only read-only and regular desktop actions. High-risk actions (Shell/write files) need "full auto" mode."),
         _ => None,
       } {
         json!({
@@ -1131,7 +1131,7 @@ async fn handle_local_mcp_http(
           tool_name,
           &tool_args,
           &cu_settings,
-          Some("本地 MCP"),
+          Some("Local MCP"),
         )
         .await
         {

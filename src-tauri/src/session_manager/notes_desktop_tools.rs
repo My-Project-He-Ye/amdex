@@ -64,7 +64,7 @@ impl SessionManager {
     let trimmed_title: String = raw_title.trim().chars().take(120).collect();
     let content: String = raw_content.trim_end().chars().take(50_000).collect();
     if trimmed_title.is_empty() && content.trim().is_empty() {
-      return Err("笔记标题和正文不能同时为空".to_string());
+      return Err("The note title and body cannot both be empty".to_string());
     }
     let title = if trimmed_title.is_empty() {
       content
@@ -73,7 +73,7 @@ impl SessionManager {
         .find(|l| !l.is_empty())
         .map(|l| l.trim_start_matches(['#', '-', '*', ' ']).chars().take(36).collect::<String>())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "未命名笔记".to_string())
+        .unwrap_or_else(|| "Untitled note".to_string())
     } else {
       trimmed_title
     };
@@ -209,7 +209,7 @@ impl SessionManager {
         .iter()
         .find(|n| n.id == note_id.trim())
         .cloned()
-        .ok_or_else(|| "未找到对应的笔记".to_string())?
+        .ok_or_else(|| "Note not found".to_string())?
     };
     let mut md = format!("# {}\n\n", note.title);
     if !note.tags.is_empty() {
@@ -335,13 +335,13 @@ impl SessionManager {
               kind: AiNoteActionKind::Create,
               status: AiNoteActionStatus::Error,
               note_id: None,
-              title: "新建笔记".to_string(),
+              title: "New note".to_string(),
               content: String::new(),
               tags: Vec::new(),
               pinned: act.pinned,
               previous_note: None,
               summary: None,
-              error: Some("笔记标题与正文同时为空".to_string()),
+              error: Some("The note title and body are both empty".to_string()),
             });
             continue;
           }
@@ -352,7 +352,7 @@ impl SessionManager {
               .find(|l| !l.is_empty())
               .map(|l| l.trim_start_matches(['#', '-', '*', ' ']).chars().take(36).collect::<String>())
               .filter(|s| !s.is_empty())
-              .unwrap_or_else(|| "AI 新建笔记".to_string())
+              .unwrap_or_else(|| "AI New note".to_string())
           } else {
             raw_title
           };
@@ -381,7 +381,7 @@ impl SessionManager {
             tags,
             pinned: Some(pinned),
             previous_note: None,
-            summary: Some("已自动新建笔记".to_string()),
+            summary: Some("已自动New note".to_string()),
             error: None,
           });
         }
@@ -405,13 +405,13 @@ impl SessionManager {
               kind: AiNoteActionKind::Append,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Unknown note".to_string()),
               content: append_body,
               tags: Vec::new(),
               pinned: None,
               previous_note: None,
               summary: None,
-              error: Some("未找到可追加的目标笔记".to_string()),
+              error: Some("No target note found to append to".to_string()),
             });
             continue;
           };
@@ -427,7 +427,7 @@ impl SessionManager {
               pinned: None,
               previous_note: None,
               summary: None,
-              error: Some("追加内容不能为空".to_string()),
+              error: Some("The appended content cannot be empty".to_string()),
             });
             continue;
           }
@@ -453,7 +453,7 @@ impl SessionManager {
               tags: Vec::new(),
               pinned: None,
               previous_note: Some(prev),
-              summary: Some("已自动追加内容".to_string()),
+              summary: Some("Content appended automatically".to_string()),
               error: None,
             });
           }
@@ -478,13 +478,13 @@ impl SessionManager {
               kind: AiNoteActionKind::Replace,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Unknown note".to_string()),
               content: new_content,
               tags: act.tags.unwrap_or_default(),
               pinned: act.pinned,
               previous_note: None,
               summary: None,
-              error: Some("未找到可改写的目标笔记".to_string()),
+              error: Some("No target note found to rewrite".to_string()),
             });
             continue;
           };
@@ -511,9 +511,9 @@ impl SessionManager {
             pinned: act.pinned,
             previous_note: None,
             summary: Some(if preview.is_empty() {
-              "请求改写整篇笔记内容（需确认）".to_string()
+              "Request to rewrite the whole note (needs confirmation)".to_string()
             } else {
-              format!("请求改写：{preview}")
+              format!("Rewrite request: {preview}")
             }),
             error: None,
           });
@@ -531,13 +531,13 @@ impl SessionManager {
               kind: AiNoteActionKind::Delete,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Unknown note".to_string()),
               content: String::new(),
               tags: Vec::new(),
               pinned: None,
               previous_note: None,
               summary: None,
-              error: Some("未找到待删除的目标笔记".to_string()),
+              error: Some("No target note found to delete".to_string()),
             });
             continue;
           };
@@ -551,7 +551,7 @@ impl SessionManager {
             tags: Vec::new(),
             pinned: None,
             previous_note: None,
-            summary: Some("请求删除整篇笔记（需确认）".to_string()),
+            summary: Some("Request to delete the whole note (needs confirmation)".to_string()),
             error: None,
           });
         }
@@ -568,13 +568,13 @@ impl SessionManager {
               kind: AiNoteActionKind::Read,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Unknown note".to_string()),
               content: String::new(),
               tags: Vec::new(),
               pinned: None,
               previous_note: None,
               summary: None,
-              error: Some("未找到可读取的目标笔记".to_string()),
+              error: Some("No target note found to read".to_string()),
             });
             continue;
           };
@@ -599,9 +599,9 @@ impl SessionManager {
             pinned: None,
             previous_note: None,
             summary: Some(if allow_read_followup {
-              "已读取全文并自动回传给 AI 继续作答".to_string()
+              "Read the full text and sent it back to the AI to continue".to_string()
             } else {
-              "已读取全文".to_string()
+              "Read the full text".to_string()
             }),
             error: None,
           });
@@ -637,8 +637,8 @@ impl SessionManager {
         .accounts
         .iter()
         .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
-        .map(|a| format!("AI 单聊 · {}", a.alias))
-        .unwrap_or_else(|| "AI 单聊".to_string());
+        .map(|a| format!("AI direct · {}", a.alias))
+        .unwrap_or_else(|| "AI direct".to_string());
       let (records, read_payloads, store_mutated) =
         Self::apply_parsed_note_actions_locked(&mut locked.store, parsed, &source_label, allow_read_followup);
       if records.is_empty() {
@@ -689,8 +689,8 @@ impl SessionManager {
         .group_chats
         .iter()
         .find(|g| g.id == group_id)
-        .map(|g| format!("群聊 · {}", g.name))
-        .unwrap_or_else(|| "AI 群聊".to_string());
+        .map(|g| format!("Group · {}", g.name))
+        .unwrap_or_else(|| "AI group".to_string());
       let (records, read_payloads, store_mutated) =
         Self::apply_parsed_note_actions_locked(&mut locked.store, parsed, &source_label, allow_read_followup);
       if records.is_empty() {
@@ -753,7 +753,7 @@ impl SessionManager {
         .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
         .map(|a| a.alias.clone())
         .or_else(|| external_agent.as_ref().map(|e| e.name.clone()))
-        .unwrap_or_else(|| "助手".to_string());
+        .unwrap_or_else(|| "Assistant".to_string());
       let Some(chat) = locked.store.cue_direct_chats.iter_mut().find(|c| {
         c.provider_id.as_ref().unwrap_or(&ProviderId::cue()) == &key.provider_id
           && c.account_uuid == key.uuid
@@ -771,7 +771,7 @@ impl SessionManager {
         status: GroupReplyStatus::Sending,
         targets: Vec::new(),
         error: None,
-        stage_label: Some("已读取笔记，继续回复…".to_string()),
+        stage_label: Some("Note read, continuing the reply…".to_string()),
         hop_depth: 0,
         auto_routed_channel: None,
         media: Vec::new(),
@@ -856,7 +856,7 @@ impl SessionManager {
       };
     };
     let low = raw.to_ascii_lowercase();
-    if cfg!(desktop) && !prefer_remote_when_none && (low == "local" || raw == "本机") {
+    if cfg!(desktop) && !prefer_remote_when_none && (low == "local" || raw == "This device") {
       return None;
     }
     if let Some(h) = hosts.iter().find(|h| h.0.eq_ignore_ascii_case(raw)) {
@@ -1163,7 +1163,7 @@ impl SessionManager {
       return None;
     }
     if !local_enabled && remote_hosts.is_empty() {
-      let hint = "检测到电脑控制指令，但尚未开启「电脑控制」开关（请在 内置大脑 → 电脑控制 中开启）".to_string();
+      let hint = "A computer-control command was detected, but the Computer Control switch is off (turn it on in API Agents, Computer Control)".to_string();
       let snap_opt = {
         let mut locked = self.inner.lock().await;
         let mut changed = false;
@@ -1212,12 +1212,12 @@ impl SessionManager {
 
     for act in actions {
       if is_emergency_stopped() {
-        result_blocks.push("[已触发急停，桌面控制任务已中止]".to_string());
+        result_blocks.push("[Emergency stop triggered; the desktop control task was aborted]".to_string());
         aborted = true;
         break;
       }
       let Some(step) = next_chat_desktop_step(chat_key, max_steps) else {
-        result_blocks.push(format!("[已达到最大控制步数（{max_steps} 步），停止继续操作]"));
+        result_blocks.push(format!("[Reached the maximum control steps ({max_steps}); stopping]"));
         aborted = true;
         break;
       };
@@ -1247,7 +1247,7 @@ impl SessionManager {
           step,
           max_steps,
           action: if need_approval {
-            format!("等待确认：{summary}")
+            format!("Awaiting confirmation: {summary}")
           } else {
             summary.clone()
           },
@@ -1263,29 +1263,29 @@ impl SessionManager {
           approval_id: approval_id.clone(),
           conversation_id: None,
           dispatch_id: None,
-          display_hint: Some("电脑控制授权".to_string()),
+          display_hint: Some("Computer control authorisation".to_string()),
           message_revision: None,
           allow_always_scope: None,
           input_mode: None,
           input_placeholder: None,
           summary: if max_steps == 0 {
-            format!("步骤 {step}（{target_name}）：{summary}")
+            format!("Step {step} ({target_name}): {summary}")
           } else {
-            format!("步骤 {step}/{max_steps}（{target_name}）：{summary}")
+            format!("Step {step}/{max_steps} ({target_name}): {summary}")
           },
           options: vec![
             DirectApprovalOption {
-              label: "允许本次".to_string(),
+              label: "Allow once".to_string(),
               decision: "allow_once".to_string(),
               destructive: false,
             },
             DirectApprovalOption {
-              label: "本轮允许同类".to_string(),
+              label: "Allow similar this round".to_string(),
               decision: "allow_session".to_string(),
               destructive: false,
             },
             DirectApprovalOption {
-              label: "拒绝".to_string(),
+              label: "Decline".to_string(),
               decision: "deny".to_string(),
               destructive: true,
             },
@@ -1325,7 +1325,7 @@ impl SessionManager {
         };
         if !state_saved {
           crate::desktop_tools::resolve_pending_desktop_approval(&approval_id, "deny");
-          result_blocks.push("[任务已手动停止，取消桌面控制等待]".to_string());
+          result_blocks.push("[Task stopped manually; desktop control wait cancelled]".to_string());
           aborted = true;
           break;
         }
@@ -1381,13 +1381,13 @@ impl SessionManager {
       }
 
       if is_emergency_stopped() {
-        result_blocks.push("[已触发急停，桌面控制任务已中止]".to_string());
+        result_blocks.push("[Emergency stop triggered; the desktop control task was aborted]".to_string());
         aborted = true;
         break;
       }
 
       if !approved {
-        result_blocks.push(format!("[工具 {}] 用户拒绝执行（{summary}）", act.tool));
+        result_blocks.push(format!("[工具 {}] 用户Decline执行（{summary}）", act.tool));
         continue;
       }
 
@@ -1406,7 +1406,7 @@ impl SessionManager {
         Self::resolve_remote_host_target(act.target.as_deref(), &remote_hosts, !local_enabled);
       if remote_dest.is_none() && !local_enabled {
         result_blocks.push(format!(
-          "[工具 {}] 未找到匹配的在线远程电脑（可用设备：{}）",
+          "[Tool {}] No matching online remote computer found (available devices: {})",
           act.tool,
           remote_hosts
             .iter()
@@ -1426,7 +1426,7 @@ impl SessionManager {
             continue;
           }
           if local_dev_id.is_empty() {
-            result_blocks.push(format!("[工具 {}] 本机同步设备标识未初始化", act.tool));
+            result_blocks.push(format!("[Tool {}] This device sync identifier is not initialised", act.tool));
             continue;
           }
           let call_id = Uuid::new_v4().hyphenated().to_string();
@@ -1459,12 +1459,12 @@ impl SessionManager {
               let clipped: String = remote_out.text.chars().take(6000).collect();
               if remote_out.ok {
                 result_blocks.push(format!(
-                  "[远程:{target_dev_name} · {} · {summary}]\n{clipped}",
+                  "[Remote:{target_dev_name} · {} · {summary}]\n{clipped}",
                   act.tool
                 ));
               } else {
                 result_blocks.push(format!(
-                  "[远程:{target_dev_name} · {} 执行失败 · {summary}]\n{clipped}",
+                  "[Remote:{target_dev_name} · {} failed · {summary}]\n{clipped}",
                   act.tool
                 ));
               }
@@ -1504,11 +1504,11 @@ impl SessionManager {
               }
             }
             Ok(Err(_)) => {
-              result_blocks.push(format!("[远程:{target_dev_name} · {}] 远程响应通道已关闭", act.tool));
+              result_blocks.push(format!("[Remote:{target_dev_name} · {}] The remote response channel closed", act.tool));
             }
             Err(_) => {
               result_blocks.push(format!(
-                "[远程:{target_dev_name} · {}] 等待远程电脑执行超时（120 秒）",
+                "[Remote:{target_dev_name} · {}] Waiting for the remote computer timed out (120 seconds)",
                 act.tool
               ));
             }
@@ -1518,13 +1518,13 @@ impl SessionManager {
           &act.tool,
           &act.args,
           &cu_settings,
-          Some("网页/单聊助手"),
+          Some("网页/单聊Assistant"),
         )
         .await
         {
           Ok(out) => {
             let clipped: String = out.text.chars().take(6000).collect();
-            result_blocks.push(format!("[工具 {} · {summary}]\n{clipped}", act.tool));
+            result_blocks.push(format!("[Tool {} · {summary}]\n{clipped}", act.tool));
             if let Some(b64) = out.screenshot_jpeg_b64 {
               let size = base64::engine::general_purpose::STANDARD
                 .decode(b64.trim())
@@ -1551,7 +1551,7 @@ impl SessionManager {
             }
           }
           Err(err) => {
-            result_blocks.push(format!("[工具 {} 执行失败 · {summary}]\n{err}", act.tool));
+            result_blocks.push(format!("[Tool {} failed · {summary}]\n{err}", act.tool));
           }
         },
       }
@@ -1587,12 +1587,12 @@ impl SessionManager {
     }
 
     let summary_text = result_blocks.join("\n\n");
-    let mut trace = format!("[本机桌面控制执行结果]\n{summary_text}");
+    let mut trace = format!("[Local desktop control result]\n{summary_text}");
     if !screenshot_atts.is_empty() {
-      trace.push_str(&format!("\n\n（已附带 {} 张最新屏幕截图，请结合截图继续）", screenshot_atts.len()));
+      trace.push_str(&format!("\n\n({} latest screenshots attached; continue using them)", screenshot_atts.len()));
     }
     if !aborted {
-      trace.push_str("\n\n请根据以上执行结果继续下一步操作（输出 ```diehao-desktop 代码块），或若任务已完成则直接向用户汇报结果（不要再输出代码块）。");
+      trace.push_str("\n\nBased on the result above, continue with the next step (output a ```diehao-desktop code block), or if the task is complete, report the result to the user directly (no more code blocks).");
     }
     Some((trace, screenshot_atts, aborted))
   }
@@ -1627,12 +1627,12 @@ impl SessionManager {
         .unwrap_or_else(|| {
           if crate::storage::is_local_brain_channel_key(&key) {
             if cfg!(mobile) {
-              "本机内置大脑".to_string()
+              "Local API Agents".to_string()
             } else {
-              "内置大脑".to_string()
+              "API Agents".to_string()
             }
           } else {
-            "助手".to_string()
+            "Assistant".to_string()
           }
         })
     };
@@ -1693,7 +1693,7 @@ impl SessionManager {
         status: GroupReplyStatus::Sending,
         targets: Vec::new(),
         error: None,
-        stage_label: Some("已执行桌面操作，等待继续…".to_string()),
+        stage_label: Some("Desktop action done, waiting to continue…".to_string()),
         hop_depth: 0,
         auto_routed_channel: None,
         media: Vec::new(),
@@ -1797,7 +1797,7 @@ impl SessionManager {
     let local_os = if local_enabled { Some(os_label) } else { None };
     let mut host_items: Vec<serde_json::Value> = Vec::new();
     if let Some(os) = local_os {
-      host_items.push(serde_json::json!({ "id": "__local__", "name": "本机", "platform": os }));
+      host_items.push(serde_json::json!({ "id": "__local__", "name": "This device", "platform": os }));
     }
     for (id, name, plat) in &remote_hosts {
       host_items.push(serde_json::json!({ "id": id, "name": name, "platform": plat }));
@@ -1835,14 +1835,14 @@ impl SessionManager {
     let actions = parse_desktop_action_json(&raw_json);
     let mut needs_approval = false;
     let (res_ok, host_label, summary_text) = if actions.is_empty() {
-      (false, "本机".to_string(), "未解析到有效的 diehao-desktop 指令".to_string())
+      (false, "This device".to_string(), "No valid diehao-desktop command was parsed".to_string())
     } else if is_emergency_stopped() {
-      (false, "本机".to_string(), "已触发急停，桌面控制任务已中止".to_string())
+      (false, "This device".to_string(), "Emergency stop triggered; the desktop control task was aborted".to_string())
     } else {
       let (cu_settings, remote_hosts, webdav_cfg, local_dev_id, caller_name) = {
         let locked = self.inner.lock().await;
         let caller = Self::resolve_member_alias_locked(&locked, &key)
-          .unwrap_or_else(|| "网页助手".to_string());
+          .unwrap_or_else(|| "网页Assistant".to_string());
         (
           locked.store.settings.computer_use.clone(),
           Self::collect_online_remote_control_hosts(&locked),
@@ -1855,8 +1855,8 @@ impl SessionManager {
       if !cu_settings.enabled && remote_hosts.is_empty() {
         (
           false,
-          "本机".to_string(),
-          "尚未开启「电脑控制」开关（请在 内置大脑 → 电脑控制 中开启）".to_string(),
+          "This device".to_string(),
+          "The Computer Control switch is off (turn it on in API Agents, Computer Control)".to_string(),
         )
       } else {
         let global_auto_enabled = self.auto_approve.load(Ordering::SeqCst);
@@ -1883,13 +1883,13 @@ impl SessionManager {
           needs_approval = true;
           (
             false,
-            "本机".to_string(),
-            format!("需用户点击「允许执行」确认：{}", need_confirm_labels.join("；")),
+            "This device".to_string(),
+            format!("Needs the user to click "Allow execution" to confirm: {}", need_confirm_labels.join("；")),
           )
         } else {
           let mut parts = Vec::new();
           let mut all_ok = true;
-          let mut last_host = "本机".to_string();
+          let mut last_host = "This device".to_string();
           let max_steps = cu_settings.max_steps.min(100);
           for (idx, act) in actions.iter().enumerate() {
             let summary = summarize_tool_call(&act.tool, &act.args);
@@ -1921,7 +1921,7 @@ impl SessionManager {
                 }
                 if local_dev_id.is_empty() {
                   all_ok = false;
-                  parts.push(format!("[工具 {}] 本机同步设备标识未初始化", act.tool));
+                  parts.push(format!("[Tool {}] This device sync identifier is not initialised", act.tool));
                   continue;
                 }
                 let call_id = Uuid::new_v4().hyphenated().to_string();
@@ -1953,44 +1953,44 @@ impl SessionManager {
                   Ok(Ok(remote_out)) => {
                     let clipped: String = remote_out.text.chars().take(6000).collect();
                     if remote_out.ok {
-                      parts.push(format!("[远程:{target_dev_name} · {} · {summary}]\n{clipped}", act.tool));
+                      parts.push(format!("[Remote:{target_dev_name} · {} · {summary}]\n{clipped}", act.tool));
                     } else {
                       all_ok = false;
-                      parts.push(format!("[远程:{target_dev_name} · {} 失败 · {summary}]\n{clipped}", act.tool));
+                      parts.push(format!("[Remote:{target_dev_name} · {} failed · {summary}]\n{clipped}", act.tool));
                     }
                   }
                   Ok(Err(_)) => {
                     all_ok = false;
-                    parts.push(format!("[远程:{target_dev_name} · {}] 远程响应通道已关闭", act.tool));
+                    parts.push(format!("[Remote:{target_dev_name} · {}] The remote response channel closed", act.tool));
                   }
                   Err(_) => {
                     all_ok = false;
-                    parts.push(format!("[远程:{target_dev_name} · {}] 执行超时（120 秒）", act.tool));
+                    parts.push(format!("[Remote:{target_dev_name} · {}] Execution timed out (120 seconds)", act.tool));
                   }
                 }
               }
               None => {
                 if !cu_settings.enabled {
                   all_ok = false;
-                  parts.push(format!("[工具 {}] 本机未开启「允许 AI 控制当前电脑」", act.tool));
+                  parts.push(format!("[Tool {}] "Allow AI to control this computer" is off on this device", act.tool));
                   continue;
                 }
-                last_host = "本机".to_string();
+                last_host = "This device".to_string();
                 match crate::desktop_tools::execute_desktop_tool_with_caller(
                   &act.tool,
                   &act.args,
                   &cu_settings,
-                  Some("单聊/直连助手"),
+                  Some("单聊/直连Assistant"),
                 )
                 .await
                 {
                   Ok(out) => {
                     let clipped: String = out.text.chars().take(6000).collect();
-                    parts.push(format!("[工具 {} · {summary}]\n{clipped}", act.tool));
+                    parts.push(format!("[Tool {} · {summary}]\n{clipped}", act.tool));
                   }
                   Err(err) => {
                     all_ok = false;
-                    parts.push(format!("[工具 {} 执行失败 · {summary}]\n{err}", act.tool));
+                    parts.push(format!("[Tool {} failed · {summary}]\n{err}", act.tool));
                   }
                 }
               }
@@ -2008,7 +2008,7 @@ impl SessionManager {
           );
           let body = parts.join("\n\n");
           let summary = format!(
-            "[本机桌面控制执行结果]\n{body}\n\n请根据以上执行结果继续下一步操作（输出 ```diehao-desktop 代码块），或若任务已完成则直接向用户汇报结果（不要再输出代码块）。"
+            "[This device桌面控制执行结果]\n{body}\n\nBased on the result above, continue with the next step (output a ```diehao-desktop code block), or if the task is complete, report the result to the user directly (no more code blocks)."
           );
           (all_ok, last_host, summary)
         }
@@ -2041,7 +2041,7 @@ impl SessionManager {
   ) -> Option<(String, Vec<crate::protocol_client::DirectUploadAttachment>, bool)> {
     let target_name = {
       let locked = self.inner.lock().await;
-      Self::resolve_member_alias_locked(&locked, member_key).unwrap_or_else(|| "助手".to_string())
+      Self::resolve_member_alias_locked(&locked, member_key).unwrap_or_else(|| "Assistant".to_string())
     };
     let chat_key = format!("group:{group_id}");
     self
@@ -2087,7 +2087,7 @@ impl SessionManager {
         status: GroupReplyStatus::Queued,
         targets: Vec::new(),
         error: None,
-        stage_label: Some("已读取笔记，继续回复…".to_string()),
+        stage_label: Some("Note read, continuing the reply…".to_string()),
         hop_depth,
         auto_routed_channel: None,
         media: Vec::new(),
@@ -2113,12 +2113,12 @@ impl SessionManager {
     approve: bool,
   ) -> Result<bool, String> {
     if action.status != AiNoteActionStatus::PendingApproval {
-      return Err("该笔记操作已处理，无需重复确认".to_string());
+      return Err("This note operation was already handled; no need to confirm again".to_string());
     }
     let mut store_mutated = false;
     if !approve {
       action.status = AiNoteActionStatus::Rejected;
-      action.summary = Some("已忽略此操作".to_string());
+      action.summary = Some("Operation ignored".to_string());
       return Ok(false);
     }
 
@@ -2145,11 +2145,11 @@ impl SessionManager {
           target_mut.updated_at_ms = now_ms();
           Self::sort_notes_vec(&mut store.notes);
           action.status = AiNoteActionStatus::Executed;
-          action.summary = Some("已确认改写笔记".to_string());
+          action.summary = Some("Note rewrite confirmed".to_string());
           store_mutated = true;
         } else {
           action.status = AiNoteActionStatus::Error;
-          action.error = Some("原笔记已不存在，无法改写".to_string());
+          action.error = Some("The original note no longer exists; cannot rewrite".to_string());
         }
       }
       AiNoteActionKind::Delete => {
@@ -2161,15 +2161,15 @@ impl SessionManager {
           let removed = store.notes.remove(idx);
           action.previous_note = Some(removed);
           action.status = AiNoteActionStatus::Executed;
-          action.summary = Some("已确认删除笔记".to_string());
+          action.summary = Some("Note deletion confirmed".to_string());
           store_mutated = true;
         } else {
           action.status = AiNoteActionStatus::Error;
-          action.error = Some("目标笔记已不存在".to_string());
+          action.error = Some("The target note no longer exists".to_string());
         }
       }
       _ => {
-        return Err("仅改写或删除操作需要确认".to_string());
+        return Err("Only rewrite or delete operations need confirmation".to_string());
       }
     }
     Ok(store_mutated)
@@ -2180,41 +2180,41 @@ impl SessionManager {
     action: &mut AiNoteActionRecord,
   ) -> Result<(), String> {
     if action.status != AiNoteActionStatus::Executed {
-      return Err("当前状态不可撤销".to_string());
+      return Err("The current state cannot be undone".to_string());
     }
     if action.kind == AiNoteActionKind::Read {
-      return Err("读取操作不支持撤销".to_string());
+      return Err("Read operations cannot be undone".to_string());
     }
     match action.kind {
       AiNoteActionKind::Create => {
         if let Some(ref nid) = action.note_id {
           store.notes.retain(|n| &n.id != nid);
         }
-        action.summary = Some("已撤销新建（笔记已移除）".to_string());
+        action.summary = Some("Creation undone (note removed)".to_string());
       }
       AiNoteActionKind::Append | AiNoteActionKind::Replace => {
         let prev = action
           .previous_note
           .clone()
-          .ok_or_else(|| "缺少修改前快照，无法撤销".to_string())?;
+          .ok_or_else(|| "No pre-edit snapshot; cannot undo".to_string())?;
         if let Some(slot) = store.notes.iter_mut().find(|n| n.id == prev.id) {
           *slot = prev;
         } else {
           store.notes.push(prev);
         }
         Self::sort_notes_vec(&mut store.notes);
-        action.summary = Some("已恢复修改前内容".to_string());
+        action.summary = Some("Restored the pre-edit content".to_string());
       }
       AiNoteActionKind::Delete => {
         let prev = action
           .previous_note
           .clone()
-          .ok_or_else(|| "缺少删除前快照，无法恢复".to_string())?;
+          .ok_or_else(|| "No pre-delete snapshot; cannot restore".to_string())?;
         if !store.notes.iter().any(|n| n.id == prev.id) {
           store.notes.push(prev);
           Self::sort_notes_vec(&mut store.notes);
         }
-        action.summary = Some("已恢复被删除笔记".to_string());
+        action.summary = Some("Restored the deleted note".to_string());
       }
       AiNoteActionKind::Read => unreachable!(),
     }
@@ -2232,13 +2232,13 @@ impl SessionManager {
   ) -> Result<bool, String> {
     let mut next_action = {
       let msg = Self::find_message_mut_locked(store, scope, target_id, msg_id)
-        .ok_or_else(|| "未找到对应的消息记录".to_string())?;
+        .ok_or_else(|| "Message record not found".to_string())?;
       msg
         .note_actions
         .iter()
         .find(|a| a.id == action_id)
         .cloned()
-        .ok_or_else(|| "未找到对应的笔记操作记录".to_string())?
+        .ok_or_else(|| "Note not found操作记录".to_string())?
     };
     let store_mutated = Self::resolve_single_note_action_locked(store, &mut next_action, approve)?;
     if let Some(msg) = Self::find_message_mut_locked(store, scope, target_id, msg_id) {
@@ -2258,13 +2258,13 @@ impl SessionManager {
   ) -> Result<(), String> {
     let mut next_action = {
       let msg = Self::find_message_mut_locked(store, scope, target_id, msg_id)
-        .ok_or_else(|| "未找到对应的消息记录".to_string())?;
+        .ok_or_else(|| "Message record not found".to_string())?;
       msg
         .note_actions
         .iter()
         .find(|a| a.id == action_id)
         .cloned()
-        .ok_or_else(|| "未找到对应的笔记操作记录".to_string())?
+        .ok_or_else(|| "Note not found操作记录".to_string())?
     };
     Self::undo_single_note_action_locked(store, &mut next_action)?;
     if let Some(msg) = Self::find_message_mut_locked(store, scope, target_id, msg_id) {
@@ -2333,14 +2333,14 @@ impl SessionManager {
   ) -> Result<ManagerSnapshot, String> {
     let name = raw_name.trim().chars().take(40).collect::<String>();
     if name.is_empty() {
-      return Err("站点名称不能为空".to_string());
+      return Err("The site name cannot be empty".to_string());
     }
     let parsed_url = Url::parse(raw_entry_url.trim())
-      .map_err(|_| "请输入合法的 HTTPS 站点地址（例如 https://chatgpt.com/）".to_string())?;
+      .map_err(|_| "Enter a valid HTTPS site address (e.g. https://chatgpt.com/)".to_string())?;
     if parsed_url.scheme() != "https"
       || parsed_url.host_str().is_none_or(|h| h.trim().is_empty())
     {
-      return Err("自定义站点仅支持 HTTPS 协议与有效域名".to_string());
+      return Err("Custom sites only support HTTPS with a valid domain".to_string());
     }
     let short_name = raw_short_name
       .map(str::trim)
@@ -2365,7 +2365,7 @@ impl SessionManager {
     let snap = {
       let mut locked = self.inner.lock().await;
       if locked.store.custom_providers.len() >= 30 {
-        return Err("最多支持添加 30 个自定义站点".to_string());
+        return Err("At most 30 custom sites can be added".to_string());
       }
       let id = format!(
         "custom-{}",
@@ -2385,7 +2385,7 @@ impl SessionManager {
       if let Some(pid) = ProviderId::parse(&id) {
         locked.selected_provider_id = pid;
       }
-      locked.notice = Some(format!("已添加自定义隔离站点「{name}」"));
+      locked.notice = Some(format!("Custom isolated site "{name}" added"));
       Self::snapshot_from_locked(&locked)
     };
     self.emit_snapshot(app, &snap);
@@ -2398,7 +2398,7 @@ impl SessionManager {
     raw_provider_id: &str,
   ) -> Result<ManagerSnapshot, String> {
     let provider_id =
-      ProviderId::parse(raw_provider_id).filter(|p| p.is_custom()).ok_or_else(|| "无效的自定义站点标识".to_string())?;
+      ProviderId::parse(raw_provider_id).filter(|p| p.is_custom()).ok_or_else(|| "Invalid custom site identifier".to_string())?;
     #[cfg(desktop)]
     let mut closed_keys = Vec::new();
     let snap = {
@@ -2409,7 +2409,7 @@ impl SessionManager {
         .iter()
         .position(|p| p.id == provider_id.as_str())
       else {
-        return Err("未找到目标自定义站点".to_string());
+        return Err("Target custom site not found".to_string());
       };
       let removed = locked.store.custom_providers.remove(pos);
       let mut dropped_keys = Vec::new();
@@ -2459,7 +2459,7 @@ impl SessionManager {
       self.mark_store_dirty();
       #[cfg(desktop)]
       Self::apply_desktop_layout_locked(app, &locked);
-      locked.notice = Some(format!("已删除自定义站点「{}」", removed.name));
+      locked.notice = Some(format!("Custom site "{}" deleted", removed.name));
       Self::snapshot_from_locked(&locked)
     };
     #[cfg(desktop)]
@@ -2493,7 +2493,7 @@ impl SessionManager {
       let dest = Self::write_download_file(&base_dir, &filename, |output| {
         std::io::Write::write_all(output, content.as_bytes())
       })
-      .map_err(|err| format!("保存文件失败: {err}"))?;
+      .map_err(|err| format!("Failed to save the file: {err}"))?;
       let id = self.download_counter.fetch_add(1, Ordering::SeqCst);
       self.record_recent_download(id, dest.clone());
       (Some(dest.to_string_lossy().to_string()), Some(id))
@@ -2522,9 +2522,9 @@ impl SessionManager {
       let mut locked = self.inner.lock().await;
       locked.protocol_capture_enabled = enabled;
       locked.notice = Some(if enabled {
-        "已开启协议抓包诊断：请在账号页面触发一次授权点击或文件上传，再到设置中导出抓包".to_string()
+        "Protocol capture diagnostics on: trigger an authorisation click or file upload on an account page, then export the capture in Settings".to_string()
       } else {
-        "已关闭协议抓包诊断".to_string()
+        "Protocol capture diagnostics off".to_string()
       });
       locked
         .warm_pool
@@ -2565,7 +2565,7 @@ impl SessionManager {
     #[cfg(not(desktop))]
     {
       let _ = app;
-      Err("协议抓包诊断导出仅支持桌面端".to_string())
+      Err("Protocol capture export is desktop-only".to_string())
     }
     #[cfg(desktop)]
     {
@@ -2664,11 +2664,11 @@ impl SessionManager {
         "views": captured_views,
       });
       let pretty = serde_json::to_string_pretty(&report)
-        .map_err(|e| format!("序列化抓包日志失败: {e}"))?;
+        .map_err(|e| format!("Failed to serialise the capture log: {e}"))?;
 
       let app_data_file = app_data_dir.join("protocol-capture.json");
       std::fs::write(&app_data_file, pretty.as_bytes())
-        .map_err(|e| format!("写入抓包日志失败: {e}"))?;
+        .map_err(|e| format!("Failed to write the capture log: {e}"))?;
 
       let filename = format!("maam-protocol-capture-{}.json", now_ms() / 1000);
       let base_dir = self
@@ -2687,7 +2687,7 @@ impl SessionManager {
       let app_data_path = app_data_file.to_string_lossy().to_string();
       let mut locked = self.inner.lock().await;
       locked.notice = Some(format!(
-        "已导出抓包诊断（{entry_count} 条请求/帧，{script_hint_count} 条脚本线索）：{app_data_path}"
+        "Capture diagnostics exported ({entry_count} requests/frames, {script_hint_count} script clues): {app_data_path}"
       ));
       let snap = Self::snapshot_from_locked(&locked);
       drop(locked);
@@ -2710,8 +2710,8 @@ impl SessionManager {
     raw_provider: &str,
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Invalid account UUID".to_string())?;
     let key = AccountKey {
       provider_id: provider_id.clone(),
       uuid: uuid.clone(),
@@ -2729,12 +2729,12 @@ impl SessionManager {
           .find(|a| a.provider_id == provider_id && a.uuid == uuid)
           .cloned()
         else {
-          return Err("未找到对应的账号记录".to_string());
+          return Err("Account record not found".to_string());
         };
         let spec = resolve_provider(&provider_id)
-          .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+          .ok_or_else(|| "Service configuration not found".to_string())?;
         if !spec.info.enabled {
-          return Err("该服务尚未开放应用内嵌".to_string());
+          return Err("This service is not available in-app yet".to_string());
         }
         if acc.provider_id.is_cue() && acc.auth_state == AuthState::Authenticated {
           drop(locked);
@@ -2788,7 +2788,7 @@ impl SessionManager {
         .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
         .cloned()
       else {
-        return Err("未找到对应的账号记录".to_string());
+        return Err("Account record not found".to_string());
       };
       if acc.provider_id.is_cue() && acc.auth_state == AuthState::Authenticated {
         drop(locked);
@@ -2808,8 +2808,8 @@ impl SessionManager {
     raw_provider: &str,
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "Invalid service identifier".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "Invalid account UUID".to_string())?;
     let key = AccountKey {
       provider_id: provider_id.clone(),
       uuid: uuid.clone(),
@@ -2831,14 +2831,14 @@ impl SessionManager {
     let (was_active, closed_desktop_view, dot_profile_dir) = {
       let mut locked = self.inner.lock().await;
       if !locked.conflicts.is_empty() {
-        return Err("存在 UUID 归属冲突，请先完成归属裁决".to_string());
+        return Err("A UUID ownership conflict exists. Please resolve ownership first".to_string());
       }
       let idx = locked
         .store
         .accounts
         .iter()
         .position(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
-        .ok_or_else(|| "未找到对应的账号记录".to_string())?;
+        .ok_or_else(|| "Account record not found".to_string())?;
 
       let active_matches = locked
         .active_slot
@@ -2961,7 +2961,7 @@ impl SessionManager {
   ) -> Result<ManagerSnapshot, String> {
     let shortcut = raw_shortcut.trim().to_string();
     if shortcut.chars().count() > 80 {
-      return Err("全局快捷键长度过长".to_string());
+      return Err("The global shortcut is too long".to_string());
     }
 
     #[cfg(desktop)]
@@ -2972,7 +2972,7 @@ impl SessionManager {
         }
         let path = PathBuf::from(raw);
         if !path.is_absolute() || !path.is_dir() {
-          return Err("下载目录不可用，请重新选择".to_string());
+          return Err("The download folder is unavailable. Please choose again".to_string());
         }
         Ok(Some(path))
       })
@@ -2985,9 +2985,9 @@ impl SessionManager {
       if trimmed.is_empty() {
         None
       } else if !trimmed.starts_with("data:audio/") {
-        return Err("自定义通知音格式不支持，请选择常见音频文件".to_string());
+        return Err("Unsupported custom notification sound format. Please choose a common audio file".to_string());
       } else if trimmed.len() > 2_900_000 {
-        return Err("自定义通知音文件过大，请选择 2MB 以内的音频".to_string());
+        return Err("The custom notification sound is too large. Please choose audio under 2MB".to_string());
       } else {
         Some(trimmed)
       }
@@ -3061,7 +3061,7 @@ impl SessionManager {
       } else if let Some(data_url) = validated_custom_data {
         let cname = validated_custom_name
           .or_else(|| previous.reply_sound_custom_name.clone())
-          .or_else(|| Some("自定义通知音".to_string()));
+          .or_else(|| Some("Custom notification sound".to_string()));
         (cname, Some(data_url))
       } else {
         (
@@ -3248,13 +3248,13 @@ impl SessionManager {
         .unwrap()
         .get(&download_id)
         .cloned()
-        .ok_or_else(|| "未找到对应的下载文件记录".to_string())?;
+        .ok_or_else(|| "Download file record not found".to_string())?;
       platform::reveal_path_in_file_manager(&path)
     }
     #[cfg(not(desktop))]
     {
       let _ = download_id;
-      Err("当前平台不支持打开本地文件夹".to_string())
+      Err("Opening local folders is not supported on this platform".to_string())
     }
   }
 
@@ -3278,9 +3278,9 @@ impl SessionManager {
     let total = candidates.len();
     let start = rr_counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % total;
     let prompt = format!(
-      "请将以下内容自然准确地翻译为{target_lang_name}。仅输出翻译后的纯文本，不要复述原文，不要附带时间、解释、引号或前后缀：\n\n{clipped_text}"
+      "Translate the following text naturally and accurately into {target_lang_name}. Output only the translated plain text: no original text, no timestamps, explanations, quotes, prefixes or suffixes:\n\n{clipped_text}"
     );
-    let sys = "你是专业多语种实时翻译助手，只输出翻译后的纯文本。";
+    let sys = "你是专业多语种实时翻译Assistant，只输出翻译后的纯文本。";
     let mut last_err = String::new();
     for offset in 0..total {
       match &candidates[(start + offset) % total] {
@@ -3306,7 +3306,7 @@ impl SessionManager {
             let has_auth = crate::protocol_dot::has_oauth_credentials(&dot_profile_dir)
               || crate::protocol_dot::has_dot_auth_cookie(&cookie_header);
             if !has_auth {
-              last_err = format!("{provider_label} 账号「{alias}」缺少登录凭据");
+              last_err = format!("{provider_label} account "{alias}" is missing login credentials");
               continue;
             }
             match crate::protocol_dot::send_and_stream_reply_with_meta(
@@ -3344,11 +3344,11 @@ impl SessionManager {
             let cookie_header = match self.read_protocol_cookie_header_for_key(app, key).await {
               Ok(c) if !c.trim().is_empty() => c,
               Ok(_) => {
-                last_err = format!("{provider_label} 账号「{alias}」缺少登录 Cookie");
+                last_err = format!("{provider_label} account "{alias}" is missing login cookies");
                 continue;
               }
               Err(err) => {
-                last_err = format!("{provider_label} 账号「{alias}」读取 Cookie 失败: {err}");
+                last_err = format!("{provider_label} account "{alias}" failed to read cookies: {err}");
                 continue;
               }
             };
@@ -3425,16 +3425,16 @@ impl SessionManager {
             }
             crate::protocol_client::ProtocolOutcome::Ok(_) => {
               Self::clear_translate_thread_cache_for_account(&key.provider_id, &key.uuid);
-              last_err = format!("{provider_label} 账号「{alias}」返回空内容");
+              last_err = format!("{provider_label} account "{alias}" returned empty content");
             }
             crate::protocol_client::ProtocolOutcome::NeedsAuth(msg)
             | crate::protocol_client::ProtocolOutcome::FallbackWebView(msg) => {
               Self::clear_translate_thread_cache_for_account(&key.provider_id, &key.uuid);
-              last_err = format!("{provider_label} 账号「{alias}」: {msg}");
+              last_err = format!("{provider_label} account "{alias}": {msg}");
             }
             crate::protocol_client::ProtocolOutcome::NeedsApproval { .. } => {
               Self::clear_translate_thread_cache_for_account(&key.provider_id, &key.uuid);
-              last_err = format!("{provider_label} 账号「{alias}」触发了安全审批");
+              last_err = format!("{provider_label} account "{alias}" triggered a safety approval");
             }
           }
         }
@@ -3455,7 +3455,7 @@ impl SessionManager {
               }
               #[cfg(not(desktop))]
               {
-                Err("移动端暂不支持本地 CLI".to_string())
+                Err("Local CLI is not supported on mobile yet".to_string())
               }
             }
           };
@@ -3468,17 +3468,17 @@ impl SessionManager {
               });
             }
             Ok(_) => {
-              last_err = format!("外部 Agent「{}」返回空内容", ext.name);
+              last_err = format!("External agent "{}" returned empty content", ext.name);
             }
             Err(err) => {
-              last_err = format!("外部 Agent「{}」失败: {err}", ext.name);
+              last_err = format!("External agent "{}" failed: {err}", ext.name);
             }
           }
         }
       }
     }
     Err(if last_err.is_empty() {
-      "Agent 翻译失败".to_string()
+      "Agent translation failed".to_string()
     } else {
       last_err
     })
@@ -3492,7 +3492,7 @@ impl SessionManager {
   ) -> Result<TranslateTextResult, String> {
     let text = raw_text.trim();
     if text.is_empty() {
-      return Err("待翻译文本不能为空".to_string());
+      return Err("The text to translate cannot be empty".to_string());
     }
     let clipped_text: String = text.chars().take(6000).collect();
 
@@ -3659,10 +3659,10 @@ impl SessionManager {
       .filter(|s| !s.is_empty())
       .unwrap_or(smart_default);
     let target_lang_name = match target_lang {
-      "zh-CN" | "zh" => "简体中文",
-      "zh-TW" => "繁體中文",
+      "zh-CN" | "zh" => "Simplified Chinese",
+      "zh-TW" => "Traditional Chinese",
       "en" | "en-US" => "English",
-      "ja" => "日本語",
+      "ja" => "Japanese",
       "ko" => "한국어",
       "es" => "Español",
       "fr" => "Français",
@@ -3675,9 +3675,9 @@ impl SessionManager {
     if engine == "muse_side_chat" {
       if candidates.is_empty() {
         return Err(if selected_ids.is_empty() {
-          "未找到已登录的 Agent 账号，请在 AI 助手中添加并登录账号，或在设置中手动勾选".to_string()
+          "未找到已登录的 Agent 账号，请在 AI Assistant中添加并登录账号，或在设置中手动勾选".to_string()
         } else {
-          "所选用于翻译的 Agent 账号不存在，请在设置中重新勾选".to_string()
+          "The selected translation agent account does not exist. Please re-select in Settings".to_string()
         });
       }
       static RR_IDX_SIDE_CHAT: std::sync::atomic::AtomicUsize =
@@ -3698,7 +3698,7 @@ impl SessionManager {
     if engine == "brain" {
       if brain_candidates.is_empty() {
         return Err(
-          "尚未配置本机内置大脑 / Agent 账号，请先在「本机大脑」中勾选已登录 Agent 或配置 API 后再试"
+          "Local API Agents / agent accounts are not configured yet. Tick a logged-in agent or configure an API in API Agents first"
             .to_string(),
         );
       }
@@ -3772,14 +3772,14 @@ impl SessionManager {
       .body(form_body)
       .send()
       .await
-      .map_err(|e| format!("免费翻译请求失败: {e}"))?;
+      .map_err(|e| format!("Free translation request failed: {e}"))?;
     if !resp.status().is_success() {
-      return Err(format!("免费翻译服务返回 HTTP {}", resp.status().as_u16()));
+      return Err(format!("The free translation service returned HTTP {}", resp.status().as_u16()));
     }
     let val: Value = resp
       .json()
       .await
-      .map_err(|e| format!("解析翻译结果失败: {e}"))?;
+      .map_err(|e| format!("Failed to parse the translation result: {e}"))?;
     let mut out = String::new();
     let mut translit = String::new();
     if let Some(segs) = val.get(0).and_then(|v| v.as_array()) {
@@ -3800,7 +3800,7 @@ impl SessionManager {
     }
     let trimmed = out.trim().to_string();
     if trimmed.is_empty() {
-      return Err("未获取到翻译结果".to_string());
+      return Err("No translation result was returned".to_string());
     }
     Ok(TranslateTextResult {
       translated_text: trimmed,
