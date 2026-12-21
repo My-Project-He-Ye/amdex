@@ -9109,7 +9109,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
         </div>
         <div class="setting-row amdex-about-row">
-          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.24</b> — ✦ Built by Ahmad ✦</span>
+          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.25</b> — ✦ Built by Ahmad ✦</span>
         </div>
         <div class="setting-row">
           <span class="setting-label">🎨 Layout style — accounts kahan hon? (default: Left)</span>
@@ -18186,6 +18186,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         return;
       }
     }
+    if (!desktopQuickMenuOpen) amdexClosePanels("plus");
     desktopQuickMenuOpen = !desktopQuickMenuOpen;
     rerenderPreservingScroll();
   });
@@ -21644,6 +21645,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   const openSettingsModal = async (initialTab: SettingsTab = "general") => {
     if (modal.kind !== "none") return;
+    amdexClosePanels();
     const bridgeCfg = state.settings.browserBridge;
     const openingModal: ModalMode = {
       kind: "settings",
@@ -25919,8 +25921,8 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
     document.documentElement.classList.toggle("amdex-stealth", on);
     rerenderPreservingScroll();
   });
-  document.querySelector("#modal-amdex-whatsnew")?.addEventListener("click", () => { amdexShowWhatsNew(); });
-  document.querySelector("#modal-amdex-skills")?.addEventListener("click", () => { amdexSkillsPanel(); });
+  document.querySelector("#modal-amdex-whatsnew")?.addEventListener("click", async () => { await setModal({ kind: "none" }); amdexShowWhatsNew(); });
+  document.querySelector("#modal-amdex-skills")?.addEventListener("click", async () => { await setModal({ kind: "none" }); amdexSkillsPanel(); });
   document.querySelectorAll<HTMLElement>("[data-settings-remove]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const [pid, uuid] = (btn.dataset.settingsRemove ?? "").split(":");
@@ -31056,7 +31058,22 @@ function amdexUseSkill(prompt: string): void {
   }
 }
 
+// AMDEX: opening a new option automatically closes the previous one.
+function amdexClosePanels(except?: string): void {
+  let removed = false;
+  if (except !== "skills") { const el = document.querySelector(".amdex-skills-overlay"); if (el) { el.remove(); removed = true; } }
+  if (except !== "whatsnew") { const el = document.querySelector(".amdex-whatsnew-overlay"); if (el) { el.remove(); removed = true; } }
+  if (except !== "plus") {
+    desktopQuickMenuOpen = false;
+    document.querySelector(".wx-plus-menu")?.remove();
+  }
+  if (removed && !document.querySelector(".amdex-pin-overlay")) {
+    void invoke("set_panes_visible", { visible: true }).catch(() => {});
+  }
+}
+
 function amdexSkillsPanel(): void {
+  amdexClosePanels("skills");
   const reopening = Boolean(document.querySelector(".amdex-skills-overlay"));
   document.querySelector(".amdex-skills-overlay")?.remove();
   if (!reopening) void invoke("set_panes_visible", { visible: false }).catch(() => {});
@@ -31228,6 +31245,7 @@ async function amdexCheckPin(pin: string): Promise<boolean> {
   return (await amdexSha256(pin)) === hash;
 }
 function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancellable = true): void {
+  amdexClosePanels("pin");
   document.querySelector(".amdex-pin-overlay")?.remove();
   void invoke("set_panes_visible", { visible: false }).catch(() => {});
   let entered = "";
@@ -31414,7 +31432,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.24";
+  const VERSION = "1.9.25";
   const credit = document.querySelector<HTMLElement>(".amdex-credit");
   if (credit) credit.textContent = "✦ Built by Ahmad ✦";
   // Boss order (2026-12-21): NO startup card blocking the app. What's New lives in Settings now.
@@ -31422,6 +31440,7 @@ function amdexWhatsNew(): void {
 }
 
 function amdexShowWhatsNew(): void {
+  amdexClosePanels("whatsnew");
   document.querySelector(".amdex-whatsnew-overlay")?.remove();
   void invoke("set_panes_visible", { visible: false }).catch(() => {});
   const overlay = document.createElement("div");
@@ -31432,6 +31451,7 @@ function amdexShowWhatsNew(): void {
       <div class="amdex-whatsnew-logo">✦</div>
       <h2>What's new in AMDEX</h2>
       <div class="amdex-whatsnew-scroll"><ul>
+        <li>🔀 <b>One option at a time</b> — opening something new closes the previous one</li>
         <li>🌓 <b>Menus adjust themselves</b> — readable in light and dark, always</li>
         <li>🖼️ <b>Auto DP</b> — WhatsApp/Telegram profile photos appear by themselves</li>
         <li>👤 <b>Accounts in Settings</b> — add, lock (per account!) or delete from Settings</li>
