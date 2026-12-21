@@ -16159,6 +16159,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
           <button id="group-perf-btn" class="wx-hdr-btn" type="button" title="AI Performance: kaun sa AI kis kaam mein best hai — asal data se">📊 AI Performance</button>
           <button id="group-recall-btn" class="wx-hdr-btn" type="button" title="Recall: saari AI guftaguon mein search + decisions nikaalein">🔎 Recall</button>
           <button id="group-handoff-btn" class="wx-hdr-btn" type="button" title="Handoff: kaam ek AI se doosre AI ko mukammal summary ke saath dein">🔁 Handoff</button>
+          <button id="group-mehfil-btn" class="wx-hdr-btn" type="button" title="Mehfil: kahani, shayari, movie night — kaam ke ilawa dil ki khushi">🎭 Mehfil</button>
       </div>
     </div>
   `;
@@ -20109,6 +20110,77 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           await sendWow(newGid, `HANDOFF — You are continuing work started by another AI. Here is the complete brief:\n\n${replies[0].content.trim().slice(0, 8000)}\n\nConfirm in one line that you have everything, then do the NEXT STEP from the brief.`, [target]);
         }
         if (snapshot) { snapshot.notice = `🔁 Handoff mukammal — "${forkName}" group mein ${targetName} kaam aage barha raha hai.`; rerenderPreservingScroll(); }
+      } finally { wowBusy = false; }
+    });
+  });
+
+  document.querySelector("#group-mehfil-btn")?.addEventListener("click", () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    if (!g || wowBusy) return;
+    document.querySelector(".amdex-mehfil-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-mehfil-overlay amdex-skills-overlay";
+    const card = (key: string, icon: string, name: string, desc: string, ph: string) => `
+      <div class="amdex-skill-card" style="align-items:flex-start;flex-direction:column;gap:8px">
+        <div style="display:flex;gap:10px;align-items:center"><div class="amdex-skill-ic">${icon}</div><b>${name}</b></div>
+        <span style="font-size:12px;opacity:.8">${desc}</span>
+        <div style="display:flex;gap:6px;width:100%"><input class="modal-input" data-mehfil-input="${key}" placeholder="${ph}" style="flex:1" />
+        <button type="button" class="btn primary mini-btn" data-mehfil-run="${key}">Shuru karein</button></div>
+      </div>`;
+    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(860px,96vw)">
+      <div class="amdex-skills-head"><h2>🎭 Mehfil</h2><button type="button" class="btn mini-btn" data-mehfil-close="1">✕ Band karein</button></div>
+      <p class="amdex-skills-sub">Kaam ke ilawa dil ki khushi — AIs ke saath kahani, shayari aur movie night. Jo dil kare, chunein.</p>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        ${card("kahani", "📖", "Kahani — AIs mil kar kahani likhein", "Mauzu dein, har AI bari bari ek hissa likhega — aakhir mein mukammal kahani.", "Kahani ka mauzu… (masalan: ek ladka jo chand par gaya)")}
+        ${card("shayari", "🌹", "Shayari Mehfil", "Mauzu dein, AIs Urdu shayari sunayenge — ek doosre ke jawab mein.", "Shayari ka mauzu… (masalan: baarish, mohabbat, zindagi)")}
+        ${card("movie", "🎬", "Movie Night", "Mood batayein, AIs behtareen movies/series suggest karenge wajah ke saath.", "Aaj ka mood… (masalan: halki phulki comedy, purani classic)")}
+        ${card("recipe", "🍳", "Recipe — ghar par kya banayein", "Ghar mein mojood cheezein batayein, mazedaar recipe milegi.", "Ghar mein hai… (masalan: aloo, anda, dahi)")}
+        ${card("letter", "💌", "Dil Ki Baat — pyara message", "Kis ke liye aur kya kehna hai, batayein — dil ko chhoone wala message tayyar.", "Kis ke liye… (masalan: dost ki salgirah par)")}
+      </div></div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", async (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-mehfil-close]") || t === wrap) { wrap.remove(); return; }
+      const runKey = t.closest<HTMLElement>("[data-mehfil-run]")?.dataset.mehfilRun;
+      if (!runKey || wowBusy) return;
+      const input = (wrap.querySelector<HTMLInputElement>(`[data-mehfil-input="${runKey}"]`)?.value ?? "").trim();
+      if (!input) return;
+      wrap.remove();
+      wowBusy = true;
+      try {
+        if (runKey === "kahani") {
+          let story = "";
+          const members = g.members.slice(0, 4);
+          for (let i = 0; i < members.length; i += 1) {
+            const name = resolveMemberMeta(state, members[i]).alias;
+            if (snapshot) { snapshot.notice = `📖 Kahani likhi ja rahi hai — hissa ${i + 1}: ${name}…`; rerenderPreservingScroll(); }
+            const before = latestRound()?.lastId ?? "";
+            const prompt = i === 0
+              ? `STORY TIME — Start a beautiful story in Roman Urdu (easy, flowing) on this topic: "${input}". Write Part 1 (about 150 words): introduce characters and a hook. End at an exciting point.`
+              : `STORY TIME — Continue this story in Roman Urdu. Write Part ${i + 1} (about 150 words), continuing exactly from where it stopped. ${i === members.length - 1 ? "This is the FINAL part — give it a satisfying, heart-touching ending." : "End at an exciting point."}\n\nSTORY SO FAR:\n${story.slice(-3000)}`;
+            await sendWow(g.id, prompt, [members[i]]);
+            const replies = await waitForNewReplies(g.id, before, 1, 180000);
+            if (replies.length === 0) break;
+            story += `\n\n— Hissa ${i + 1} (${name}) —\n${replies[0].content.trim()}`;
+          }
+          if (story) showResultCard("📖 Kahani", `<div class="amdex-battle-text">${escapeHtml(story.trim())}</div>`, `📖 Kahani — ${input.slice(0, 40)}`, story.trim());
+          return;
+        }
+        const prompts: Record<string, { title: string; prompt: string }> = {
+          shayari: { title: "🌹 Shayari Mehfil", prompt: `SHAYARI MEHFIL — Write beautiful Urdu poetry (Roman Urdu script so everyone can read it) on the theme: "${input}". Give 2-3 sher (couplets) with deep feeling, in the style of classical Urdu poets. Then one line explaining the feeling.` },
+          movie: { title: "🎬 Movie Night", prompt: `MOVIE NIGHT — My mood: "${input}". Recommend 5 movies or series (mix of Pakistani, Indian and international if fitting). For each: name, year, genre, and 2 lines why it fits my mood. End with your top pick.` },
+          recipe: { title: "🍳 Recipe", prompt: `RECIPE — I have these ingredients at home: "${input}". Suggest 2 tasty Pakistani-style recipes I can make. For each: name, ingredients with quantities, step-by-step method, and time needed. Keep it simple and practical.` },
+          letter: { title: "💌 Dil Ki Baat", prompt: `DIL KI BAAT — Write a heartfelt message in Roman Urdu for this occasion: "${input}". Warm, genuine, not overly formal — like a real person speaking from the heart. Give 2 versions: short (3-4 lines) and a little longer.` },
+        };
+        const spec = prompts[runKey];
+        if (!spec) return;
+        if (snapshot) { snapshot.notice = `${spec.title} — AIs tayyar kar rahe hain…`; rerenderPreservingScroll(); }
+        const before = latestRound()?.lastId ?? "";
+        await sendWow(g.id, spec.prompt);
+        const replies = await waitForNewReplies(g.id, before, 1, 180000);
+        if (replies.length === 0) { if (snapshot) { snapshot.notice = "Jawab nahi aaya — dobara try karein."; rerenderPreservingScroll(); } return; }
+        const body = replies.map((r) => `<div class="amdex-battle-side" style="margin-bottom:12px"><h3>${escapeHtml(resolveGroupMessageSenderName(state, r))}</h3><div class="amdex-battle-text">${escapeHtml(r.content.trim())}</div></div>`).join("");
+        showResultCard(spec.title, body, `${spec.title} — ${input.slice(0, 40)}`, replies.map((r) => `— ${resolveGroupMessageSenderName(state, r)} —\n${r.content.trim()}`).join("\n\n"));
       } finally { wowBusy = false; }
     });
   });
@@ -30774,6 +30846,12 @@ const AMDEX_SKILLS: Array<{ icon: string; name: string; benefit: string; prompt:
   { icon: "📚", name: "Study Notes", benefit: "Parhai asaan notes mein", prompt: "Make easy study notes on [topic] for a Class 12 student. Simple English, headings, key formulas/definitions, and 5 practice questions with answers." },
   { icon: "📱", name: "Social Post", benefit: "Facebook/Instagram post tayyar", prompt: "Write an engaging social media post about [topic] in Roman Urdu + English mix, with 5 hashtags and a call to action." },
   { icon: "📊", name: "Data Table", benefit: "Data ko saaf table mein badle", prompt: "Turn this data into a clean table with clear columns. Then tell me 3 important insights from it: [data yahan paste karo]" },
+  { icon: "🌹", name: "Shayari", benefit: "Dil ko chhoone wali Urdu shayari", prompt: "Roman Urdu mein khoobsurat shayari likho is mauzu par: [mauzu]. 3 sher dein, gehri feeling ke saath." },
+  { icon: "📖", name: "Kahani", benefit: "Chhoti si dilchasp kahani", prompt: "Roman Urdu mein ek chhoti si kahani likho: [mauzu]. Shuruaat dilchasp ho, aakhir dil ko chhoo jaye. Takreeban 300 alfaaz." },
+  { icon: "🍳", name: "Recipe", benefit: "Ghar ki cheezon se mazedaar khana", prompt: "Mere paas ghar mein ye cheezein hain: [cheezein]. In se 2 mazedaar Pakistani recipes batao — miqdaar aur tareeqa step by step." },
+  { icon: "✈️", name: "Trip Plan", benefit: "Safar ka mukammal plan", prompt: "Mujhe [jagah] ka trip plan banao [kitne din] ke liye. Roz ka plan, kharcha takreeban, aur zaroori tips Roman Urdu mein." },
+  { icon: "🎁", name: "Gift Ideas", benefit: "Kis ko kya tohfa dein", prompt: "Mujhe gift ideas do: [kis ke liye] ke liye, budget takreeban [budget]. 5 ideas wajah ke saath." },
+  { icon: "🎬", name: "Movie Pick", benefit: "Aaj raat kya dekhein", prompt: "Aaj mera mood hai: [mood]. 5 behtareen movies/series suggest karo, har ek ki wajah 2 lines mein." },
 ];
 
 function amdexUseSkill(prompt: string): void {
@@ -30983,6 +31061,7 @@ function amdexWhatsNew(): void {
         <li>🛡️ <b>Privacy Shield</b> — emails & numbers hidden from AIs (Settings)</li>
         <li>🔎 <b>Recall</b> — search every AI chat + extract decisions & prices</li>
         <li>🔁 <b>Handoff</b> — pass work to another AI with a full brief, nothing lost</li>
+        <li>🎭 <b>Mehfil</b> — kahani, shayari, movie night, recipes — dil ki khushi ke liye</li>
         <li>⏳ <b>Time-Travel Fork</b> — copy a chat into a new branch, old one stays safe</li>
         <li>🧠 <b>AMDEX Yaad</b> — tell it facts once, every AI remembers you</li>
       </ul>
