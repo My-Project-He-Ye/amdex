@@ -377,6 +377,25 @@ impl SessionManager {
     Ok(())
   }
 
+  /// Quota Guard: scan a pane for provider limit banners.
+  pub async fn check_pane_limit(&self, app: &AppHandle, provider_id: &str, uuid: &str) -> Result<String, String> {
+    let label = {
+      let locked = self.inner.lock().await;
+      locked
+        .warm_pool
+        .values()
+        .find(|e| e.account_key.provider_id.as_str() == provider_id && e.account_key.uuid == uuid)
+        .map(|e| e.webview_label.clone())
+    };
+    let Some(label) = label else { return Ok("unknown".to_string()); };
+    let Some(wv) = app.get_webview(&label) else { return Ok("unknown".to_string()); };
+    let js = "(() => { const t = (document.body ? document.body.innerText : '').toLowerCase(); const pats = [\"you've reached\", \"you have reached\", \"reached your limit\", \"message limit\", \"usage limit\", \"rate limit\", \"too many requests\", \"limit resets\", \"try again later\", \"quota exceeded\", \"out of messages\", \"limit reached\"]; return pats.some((p) => t.includes(p)) ? 'capped' : 'ok'; })()";
+    match Self::eval_json_callback(&wv, js).await {
+      Some(serde_json::Value::String(v)) => Ok(v),
+      _ => Ok("unknown".to_string()),
+    }
+  }
+
   pub async fn proxy_chain_health(self: &Arc<Self>, app: &AppHandle) -> Result<String, String> {
     let enabled = { self.inner.lock().await.store.settings.vpn_enabled };
     if !enabled { return Ok("off".to_string()); }

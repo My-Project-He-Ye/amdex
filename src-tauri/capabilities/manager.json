@@ -188,6 +188,7 @@
     "allow-whatsapp-send-text",
     "allow-vpn-doctor",
     "allow-proxy-chain-health",
-    "allow-set-pane-zoom"
+    "allow-set-pane-zoom",
+    "allow-check-pane-limit"
   ]
 }

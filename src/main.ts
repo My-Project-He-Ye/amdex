@@ -16159,6 +16159,9 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
           <button id="group-perf-btn" class="wx-hdr-btn" type="button" title="AI Performance: kaun sa AI kis kaam mein best hai — asal data se">📊 AI Performance</button>
           <button id="group-recall-btn" class="wx-hdr-btn" type="button" title="Recall: saari AI guftaguon mein search + decisions nikaalein">🔎 Recall</button>
           <button id="group-handoff-btn" class="wx-hdr-btn" type="button" title="Handoff: kaam ek AI se doosre AI ko mukammal summary ke saath dein">🔁 Handoff</button>
+          <button id="group-claims-btn" class="wx-hdr-btn" type="button" title="Claim Map: har daaway ka saboot aur status — kis AI ne kaha, sach hai ya nahi">🧾 Claim Map</button>
+          <button id="group-masterdoc-btn" class="wx-hdr-btn" type="button" title="Master Document: AIs mil kar ek mukammal document banayein, har hissa alag AI">🗂️ Master Doc</button>
+          <button id="group-golden-btn" class="wx-hdr-btn" type="button" title="Golden Tests: AIs ki quality ki baqaida jaanch — girawat foran pakri jaye">🧪 Golden Tests</button>
       </div>
     </div>
   `;
@@ -20109,6 +20112,162 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           await sendWow(newGid, `HANDOFF — You are continuing work started by another AI. Here is the complete brief:\n\n${replies[0].content.trim().slice(0, 8000)}\n\nConfirm in one line that you have everything, then do the NEXT STEP from the brief.`, [target]);
         }
         if (snapshot) { snapshot.notice = `🔁 Handoff mukammal — "${forkName}" group mein ${targetName} kaam aage barha raha hai.`; rerenderPreservingScroll(); }
+      } finally { wowBusy = false; }
+    });
+  });
+
+  document.querySelector("#group-claims-btn")?.addEventListener("click", async () => {
+    const round = latestRound();
+    if (!round || round.replies.length === 0 || wowBusy) {
+      if (snapshot) { snapshot.notice = "🧾 Claim Map ke liye pehle group mein sawal bhejein aur jawab aane dein."; rerenderPreservingScroll(); }
+      return;
+    }
+    wowBusy = true;
+    try {
+      if (snapshot) { snapshot.notice = "🧾 Daaway nikaale ja rahe hain — har daaway ka saboot parkha jayega…"; rerenderPreservingScroll(); }
+      const body = round.replies.map((m) => `ANSWER by ${resolveGroupMessageSenderName(state, m)}:\n${m.content.trim().slice(0, 2200)}`).join("\n\n---\n\n");
+      const before = latestRound()?.lastId ?? "";
+      await sendWow(round.gid, `CLAIM MAP — Extract every important factual claim from these answers to the question: "${round.question}"\n\nFor EACH claim reply in exactly this format (one claim per block):\nCLAIM: <the claim in one line>\nFROM: <which AI said it>\nSTATUS: VERIFIED / CONTRADICTED / UNVERIFIED / OPINION\nEVIDENCE: <what supports or contradicts it — quote or reference>\n\nRules: VERIFIED only if another answer or clear evidence supports it. CONTRADICTED if answers disagree. UNVERIFIED if only one AI claimed it without evidence. OPINION if it is judgement, not fact. End with: SUMMARY: <2 lines — what can be trusted, what needs checking>.\n\n${body}`, [round.group.members[0]]);
+      const replies = await waitForNewReplies(round.gid, before, 1, 240000);
+      if (replies.length === 0) { if (snapshot) { snapshot.notice = "🧾 Claim Map nahi bana — dobara try karein."; rerenderPreservingScroll(); } return; }
+      const text = replies[0].content.trim();
+      const blocks = text.split(/CLAIM:/i).slice(1);
+      const cards = blocks.map((b) => {
+        const lines = b.trim().split(/\r?\n/);
+        const claim = lines[0] ?? "";
+        const from = (b.match(/FROM:\s*(.*)/i)?.[1] ?? "").trim();
+        const status = (b.match(/STATUS:\s*(VERIFIED|CONTRADICTED|UNVERIFIED|OPINION)/i)?.[1] ?? "UNVERIFIED").toUpperCase();
+        const evidence = (b.match(/EVIDENCE:\s*([\s\S]*?)(?=\n\s*(?:CLAIM:|SUMMARY:)|$)/i)?.[1] ?? "").trim();
+        const icon = status === "VERIFIED" ? "✅" : status === "CONTRADICTED" ? "❌" : status === "OPINION" ? "💭" : "⚠️";
+        return `<div class="amdex-skill-card" style="align-items:flex-start"><div class="amdex-skill-ic">${icon}</div><div class="amdex-skill-body"><b>${escapeHtml(claim.slice(0, 220))}</b><span>${status}${from ? ` · Kaha: ${escapeHtml(from)}` : ""}<br/>${escapeHtml(evidence.slice(0, 300))}</span></div></div>`;
+      }).join("");
+      const summary = (text.match(/SUMMARY:\s*([\s\S]*)$/i)?.[1] ?? "").trim();
+      showResultCard("🧾 Claim Map", `${summary ? `<div class="amdex-battle-side" style="margin-bottom:12px"><h3>Khulasa</h3><div class="amdex-battle-text">${escapeHtml(summary)}</div></div>` : ""}<div style="display:flex;flex-direction:column;gap:8px">${cards || `<div class="amdex-battle-text">${escapeHtml(text)}</div>`}</div>`, `🧾 Claim Map — ${round.group.name}`, text);
+    } finally { wowBusy = false; }
+  });
+
+  document.querySelector("#group-masterdoc-btn")?.addEventListener("click", () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    if (!g || wowBusy) return;
+    document.querySelector(".amdex-masterdoc-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-masterdoc-overlay amdex-skills-overlay";
+    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(820px,96vw)">
+      <div class="amdex-skills-head"><h2>🗂️ Master Document</h2><button type="button" class="btn mini-btn" data-md-close="1">✕ Band karein</button></div>
+      <p class="amdex-skills-sub">Ek mukammal document jo saaray AIs mil kar banayenge — har hissa alag AI likhega, aakhir mein ek saaf master document milega (har hisse par likhne wale ka naam).</p>
+      <div class="amdex-skill-add">
+        <b>Document ka mauzu / maqsad</b>
+        <textarea id="amdex-md-topic" class="modal-input" rows="3" placeholder="Masalan: Client ke liye guest-post publisher shortlist report — DA, traffic, price ke saath"></textarea>
+        <b>Hisse (har line mein ek hissa)</b>
+        <textarea id="amdex-md-sections" class="modal-input" rows="5" placeholder="Masalan:&#10;Executive Summary&#10;Publisher List (table)&#10;Price Analysis&#10;Recommendations"></textarea>
+        <button type="button" class="btn primary" data-md-run="1">🗂️ Document banayein</button>
+      </div></div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", async (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-md-close]") || t === wrap) { wrap.remove(); return; }
+      if (!t.closest("[data-md-run]") || wowBusy) return;
+      const topic = (wrap.querySelector<HTMLTextAreaElement>("#amdex-md-topic")?.value ?? "").trim();
+      const sections = (wrap.querySelector<HTMLTextAreaElement>("#amdex-md-sections")?.value ?? "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+      if (!topic || sections.length === 0) return;
+      wrap.remove();
+      wowBusy = true;
+      try {
+        const parts: string[] = [];
+        for (let i = 0; i < sections.length; i += 1) {
+          const member = g.members[i % g.members.length];
+          const name = resolveMemberMeta(state, member).alias;
+          if (snapshot) { snapshot.notice = `🗂️ Master Document — hissa ${i + 1}/${sections.length} "${sections[i]}": ${name} likh raha hai…`; rerenderPreservingScroll(); }
+          const before = latestRound()?.lastId ?? "";
+          await sendWow(g.id, `MASTER DOCUMENT — You are writing ONE section of a professional document.\nDocument purpose: ${topic}\nAll sections: ${sections.join(" | ")}\nYOUR SECTION: "${sections[i]}"\n\nWrite ONLY this section, professionally, in clear English. Use headings/bullets/tables where useful. Do not write other sections. Do not add introductions like "Here is". Start directly with the section content.`, [member]);
+          const replies = await waitForNewReplies(g.id, before, 1, 240000);
+          parts.push(`## ${sections[i]}\n\n${replies.length ? replies[0].content.trim() : "_(is hisse ka jawab nahi aaya — dobara try karein)_"}\n\n— ${name}`);
+        }
+        const doc = `# ${topic.slice(0, 120)}\n\n${parts.join("\n\n---\n\n")}`;
+        showResultCard("🗂️ Master Document tayyar hai", `<div class="amdex-battle-text">${escapeHtml(doc)}</div>`, `🗂️ Master Doc — ${topic.slice(0, 50)}`, doc);
+      } finally { wowBusy = false; }
+    });
+  });
+
+  type GoldenTest = { name: string; prompt: string; criteria: string };
+  const loadGolden = (): GoldenTest[] => { try { return JSON.parse(localStorage.getItem("amdex-golden-tests") ?? "[]") as GoldenTest[]; } catch { return []; } };
+  document.querySelector("#group-golden-btn")?.addEventListener("click", () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    if (!g || wowBusy) return;
+    const tests = loadGolden();
+    let history: Array<{ at: string; test: string; account: string; score: number; total: number }> = [];
+    try { history = JSON.parse(localStorage.getItem("amdex-golden-history") ?? "[]") as typeof history; } catch { history = []; }
+    document.querySelector(".amdex-golden-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-golden-overlay amdex-skills-overlay";
+    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(840px,96vw)">
+      <div class="amdex-skills-head"><h2>🧪 Golden Tests</h2><button type="button" class="btn mini-btn" data-gt-close="1">✕ Band karein</button></div>
+      <p class="amdex-skills-sub">Apne asal kaam ke test mehfooz karein. Jab chahein, saaray AIs par chalayein — ek judge AI har jawab ko sharton par parkhega. Agar kisi AI ki quality gir gayi ho, foran pata chal jayega.</p>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        ${tests.map((tt, i) => `<div class="amdex-skill-card"><div class="amdex-skill-ic">🧪</div><div class="amdex-skill-body"><b>${escapeHtml(tt.name)}</b><span>${escapeHtml(tt.prompt.slice(0, 120))}…</span></div><button type="button" class="btn mini-btn danger" data-gt-del="${i}">✕</button></div>`).join("") || "<p>Abhi koi test nahi — neeche pehla test banayein.</p>"}
+      </div>
+      <div class="amdex-skill-add">
+        <b>＋ Naya test</b>
+        <input id="amdex-gt-name" class="modal-input" placeholder="Test ka naam (masalan: Guest post email)" />
+        <textarea id="amdex-gt-prompt" class="modal-input" rows="2" placeholder="Test sawal/task…"></textarea>
+        <textarea id="amdex-gt-criteria" class="modal-input" rows="2" placeholder="Shartein (har line mein ek): price likha ho, polite ho, 100 alfaaz se kam"></textarea>
+        <button type="button" class="btn" data-gt-save="1">Save test</button>
+        <button type="button" class="btn primary" data-gt-run="1" ${tests.length === 0 ? "disabled" : ""}>▶ Saaray tests chalayein</button>
+      </div>
+      ${history.length ? `<b style="display:block;margin-top:14px">Pichhle results</b><div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${history.slice(-8).reverse().map((h) => `<div class="amdex-skill-card"><div class="amdex-skill-ic">${h.score === h.total ? "✅" : h.score === 0 ? "❌" : "⚠️"}</div><div class="amdex-skill-body"><b>${escapeHtml(h.test)} — ${escapeHtml(h.account)}</b><span>Score ${h.score}/${h.total} · ${new Date(h.at).toLocaleDateString()}</span></div></div>`).join("")}</div>` : ""}
+    </div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", async (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-gt-close]") || t === wrap) { wrap.remove(); return; }
+      if (t.closest("[data-gt-save]")) {
+        const name = (wrap.querySelector<HTMLInputElement>("#amdex-gt-name")?.value ?? "").trim();
+        const prompt = (wrap.querySelector<HTMLTextAreaElement>("#amdex-gt-prompt")?.value ?? "").trim();
+        const criteria = (wrap.querySelector<HTMLTextAreaElement>("#amdex-gt-criteria")?.value ?? "").trim();
+        if (!name || !prompt || !criteria) return;
+        const all = loadGolden(); all.push({ name, prompt, criteria });
+        localStorage.setItem("amdex-golden-tests", JSON.stringify(all));
+        wrap.remove();
+        document.querySelector<HTMLElement>("#group-golden-btn")?.click();
+        return;
+      }
+      const del = t.closest<HTMLElement>("[data-gt-del]");
+      if (del) {
+        const all = loadGolden(); all.splice(Number(del.dataset.gtDel), 1);
+        localStorage.setItem("amdex-golden-tests", JSON.stringify(all));
+        wrap.remove();
+        document.querySelector<HTMLElement>("#group-golden-btn")?.click();
+        return;
+      }
+      if (!t.closest("[data-gt-run]") || wowBusy) return;
+      wrap.remove();
+      wowBusy = true;
+      try {
+        const results: string[] = [];
+        const newHistory = [...history];
+        for (const tt of loadGolden()) {
+          if (snapshot) { snapshot.notice = `🧪 Golden Test "${tt.name}" chal raha hai…`; rerenderPreservingScroll(); }
+          const before = latestRound()?.lastId ?? "";
+          await sendWow(g.id, tt.prompt);
+          const replies = await waitForNewReplies(g.id, before, 1, 240000);
+          if (replies.length === 0) { results.push(`🧪 ${tt.name}: koi jawab nahi aaya`); continue; }
+          const criteriaList = tt.criteria.split(/\r?\n/).map((c) => c.trim()).filter(Boolean);
+          for (const r of replies) {
+            const accName = resolveGroupMessageSenderName(state, r);
+            const judge = g.members.find((m) => resolveMemberMeta(state, m).alias !== accName) ?? g.members[0];
+            const b2 = latestRound()?.lastId ?? "";
+            await sendWow(g.id, `GOLDEN TEST JUDGE — Score this answer strictly against the criteria. For EACH criterion reply exactly:\nCRITERION <n>: PASS or FAIL — <short evidence>\n\nCriteria:\n${criteriaList.map((c, i) => `${i + 1}. ${c}`).join("\n")}\n\nANSWER TO JUDGE:\n${r.content.trim().slice(0, 4000)}`, [judge]);
+            const verdicts = await waitForNewReplies(g.id, b2, 1, 180000);
+            let score = 0;
+            if (verdicts.length) {
+              for (const m of verdicts[0].content.matchAll(/CRITERION\s*\d+\s*:\s*(PASS|FAIL)/gi)) if (m[1].toUpperCase() === "PASS") score += 1;
+            }
+            newHistory.push({ at: new Date().toISOString(), test: tt.name, account: accName, score, total: criteriaList.length });
+            results.push(`🧪 ${tt.name} — ${accName}: ${score}/${criteriaList.length}`);
+          }
+        }
+        localStorage.setItem("amdex-golden-history", JSON.stringify(newHistory.slice(-60)));
+        showResultCard("🧪 Golden Tests — Results", `<div class="amdex-battle-text">${escapeHtml(results.join("\n"))}</div>`, "🧪 Golden Tests Report", results.join("\n"));
       } finally { wowBusy = false; }
     });
   });
@@ -30983,6 +31142,10 @@ function amdexWhatsNew(): void {
         <li>🛡️ <b>Privacy Shield</b> — emails & numbers hidden from AIs (Settings)</li>
         <li>🔎 <b>Recall</b> — search every AI chat + extract decisions & prices</li>
         <li>🔁 <b>Handoff</b> — pass work to another AI with a full brief, nothing lost</li>
+        <li>🧾 <b>Claim Map</b> — every claim checked: verified, contradicted or unverified</li>
+        <li>🗂️ <b>Master Document</b> — AIs build one professional document together</li>
+        <li>🧪 <b>Golden Tests</b> — regular quality checks so a weak AI is caught early</li>
+        <li>⚠️ <b>Quota Guard</b> — warns when an AI hits its limit, suggests Handoff</li>
         <li>⏳ <b>Time-Travel Fork</b> — copy a chat into a new branch, old one stays safe</li>
         <li>🧠 <b>AMDEX Yaad</b> — tell it facts once, every AI remembers you</li>
       </ul>
@@ -31133,6 +31296,25 @@ function initAmdexZoomAndVpnChip(): void {
   window.setInterval(() => { void refreshVpnChip(); }, 30000);
   // Inner pane zoom: reapply so WhatsApp/Telegram/AI pages zoom with the app
   window.setInterval(() => { void amdexZoomActivePane(amdexZoom()); }, 3000);
+  // Quota Guard: watch for provider limit banners; warn + suggest Handoff
+  const cappedSeen = new Set<string>();
+  window.setInterval(async () => {
+    try {
+      const accs: any[] = (snapshot as any)?.accounts ?? [];
+      for (const acc of accs.slice(0, 12)) {
+        if (!acc?.providerId || !acc?.uuid) continue;
+        const key = `${acc.providerId}:${acc.uuid}`;
+        const st = await invoke<string>("check_pane_limit", { providerId: acc.providerId, uuid: acc.uuid }).catch(() => "unknown");
+        if (st === "capped" && !cappedSeen.has(key)) {
+          cappedSeen.add(key);
+          if (snapshot) { snapshot.notice = `⚠️ ${acc.alias ?? acc.providerId} ka limit lag gaya lagta hai — Group Chat mein 🔁 Handoff se kaam doosre AI ko dein, kuch zaya nahi hoga.`; rerenderPreservingScroll(); }
+          amdexSound("ding");
+        } else if (st === "ok") {
+          cappedSeen.delete(key);
+        }
+      }
+    } catch { /* ignore */ }
+  }, 90000);
 }
 
   // 1.9.14: button ripple + stagger index for list entrances

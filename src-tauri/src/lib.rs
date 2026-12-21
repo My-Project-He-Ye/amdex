@@ -2274,6 +2274,20 @@ async fn set_pane_zoom(
 }
 
 #[tauri::command]
+async fn check_pane_limit(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  provider_id: String,
+  uuid: String,
+) -> Result<String, String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can check limits".to_string());
+  }
+  mgr.check_pane_limit(&app, &provider_id, &uuid).await
+}
+
+#[tauri::command]
 async fn proxy_chain_health(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -4270,6 +4284,7 @@ pub fn run() {
       vpn_doctor,
       proxy_chain_health,
       set_pane_zoom,
+      check_pane_limit,
       test_connection,
       get_ip_info,
       save_telegram_settings,
