@@ -30228,6 +30228,134 @@ async function refreshVpnChip(): Promise<void> {
     }
   } catch { /* chip stays */ }
 }
+const AMDEX_SKILLS: Array<{ icon: string; name: string; benefit: string; prompt: string }> = [
+  { icon: "✉️", name: "Guest Post Email", benefit: "Vendor ko professional email, price negotiation ke saath", prompt: "Write a short professional guest-post outreach email. Website: [website name]. My offer: $[price] for one article with 1 permanent dofollow link, payment after the post is live. Ask them to confirm the price, link type and payment method. Keep it polite and short." },
+  { icon: "📝", name: "SEO Article", benefit: "Google par rank karne wala article", prompt: "Write an SEO article about [topic]. Use simple English, short paragraphs, headings (H2/H3), a FAQ section with 4 questions, and a strong intro. Target keyword: [keyword]. About 800 words." },
+  { icon: "💬", name: "Roman Urdu Reply", benefit: "Kisi bhi message ka pyara Roman Urdu jawab", prompt: "Is message ka jawab Roman Urdu mein likho — short, polite aur friendly: [message yahan likho]" },
+  { icon: "📧", name: "Pro English Email", benefit: "Office wali perfect English email", prompt: "Write a professional English email. Purpose: [purpose]. Tone: polite and confident. Keep it short with a clear subject line." },
+  { icon: "💻", name: "Code Fixer", benefit: "Code ki ghalti dhoondh kar fix kare", prompt: "Find the bug in this code, explain it in simple words, then give the fixed code: [code yahan paste karo]" },
+  { icon: "⚡", name: "Summarizer", benefit: "Lambi cheez ko chhota aur saaf kare", prompt: "Summarize this in simple English with bullet points. Keep only the important points: [text yahan paste karo]" },
+  { icon: "🌐", name: "Translator", benefit: "Urdu ↔ English foran tarjuma", prompt: "Translate this to [English/Urdu]. Keep the meaning exact and natural: [text yahan likho]" },
+  { icon: "💡", name: "Business Ideas", benefit: "Paise kamane ke naye ideas", prompt: "Give me 5 practical online business ideas for Pakistan with zero investment. For each: what to do, first step today, and how money comes." },
+  { icon: "🖼️", name: "Image Prompt Maker", benefit: "AI image ke liye perfect prompt", prompt: "Make a detailed AI image prompt for: [image ka idea]. Include style, lighting, colors and mood. Give 3 versions: realistic, 3D, cartoon." },
+  { icon: "📚", name: "Study Notes", benefit: "Parhai asaan notes mein", prompt: "Make easy study notes on [topic] for a Class 12 student. Simple English, headings, key formulas/definitions, and 5 practice questions with answers." },
+  { icon: "📱", name: "Social Post", benefit: "Facebook/Instagram post tayyar", prompt: "Write an engaging social media post about [topic] in Roman Urdu + English mix, with 5 hashtags and a call to action." },
+  { icon: "📊", name: "Data Table", benefit: "Data ko saaf table mein badle", prompt: "Turn this data into a clean table with clear columns. Then tell me 3 important insights from it: [data yahan paste karo]" },
+];
+
+function amdexUseSkill(prompt: string): void {
+  const ta = document.querySelector<HTMLTextAreaElement>(".group-composer textarea, .wx-composer textarea, textarea");
+  if (ta) {
+    ta.value = prompt;
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    ta.focus();
+    if (snapshot) { snapshot.notice = "🧩 Skill ready — [brackets] wali jagah apni detail likh kar Send dabayein."; rerenderPreservingScroll(); }
+  } else {
+    void navigator.clipboard?.writeText(prompt).catch(() => {});
+    if (snapshot) { snapshot.notice = "🧩 Skill copied — chat box mein paste kar dein (Ctrl+V)."; rerenderPreservingScroll(); }
+  }
+}
+
+function amdexSkillsPanel(): void {
+  document.querySelector(".amdex-skills-overlay")?.remove();
+  const custom: Array<{ name: string; prompt: string }> = (() => {
+    try { return JSON.parse(localStorage.getItem("amdex-custom-skills") ?? "[]") as Array<{ name: string; prompt: string }>; } catch { return []; }
+  })();
+  const skillCard = (icon: string, name: string, benefit: string, prompt: string, customIdx: number) => `
+    <div class="amdex-skill-card">
+      <div class="amdex-skill-ic">${icon}</div>
+      <div class="amdex-skill-body"><b>${escapeHtml(name)}</b><span>${escapeHtml(benefit)}</span></div>
+      <button type="button" class="btn primary mini-btn" data-skill-use="${escapeHtml(prompt)}">Use</button>
+      ${customIdx >= 0 ? `<button type="button" class="btn mini-btn danger" data-skill-del="${customIdx}">✕</button>` : ""}
+    </div>`;
+  const pluginRow = (key: string, icon: string, name: string, benefit: string, invert = false) => {
+    const on = invert ? localStorage.getItem(key) !== "off" : localStorage.getItem(key) === "on";
+    return `<div class="amdex-skill-card">
+      <div class="amdex-skill-ic">${icon}</div>
+      <div class="amdex-skill-body"><b>${name}</b><span>${benefit}</span></div>
+      <button type="button" class="btn mini-btn ${on ? "primary" : ""}" data-plugin-key="${key}" data-plugin-invert="${invert ? "1" : "0"}">${on ? "ON ✓" : "OFF"}</button>
+    </div>`;
+  };
+  const wrap = document.createElement("div");
+  wrap.className = "amdex-skills-overlay";
+  wrap.innerHTML = `
+    <div class="amdex-skills-card">
+      <div class="amdex-skills-head">
+        <h2>🧩 Skills & Plugins</h2>
+        <button type="button" class="btn mini-btn" data-skills-close="1">✕ Band karein</button>
+      </div>
+      <div class="amdex-skills-tabs">
+        <button type="button" class="btn mini-btn primary" data-skills-tab="skills">⭐ Skills</button>
+        <button type="button" class="btn mini-btn" data-skills-tab="plugins">🔌 Plugins</button>
+      </div>
+      <div data-skills-pane="skills">
+        <p class="amdex-skills-sub">Skill chunein → <b>Use</b> dabayein → message box mein tayyar prompt aa jayega. Bas [brackets] mein apni detail likh kar Send karein.</p>
+        <div class="amdex-skills-grid">
+          ${AMDEX_SKILLS.map((sk) => skillCard(sk.icon, sk.name, sk.benefit, sk.prompt, -1)).join("")}
+          ${custom.map((sk, i) => skillCard("⭐", sk.name, "Meri apni skill", sk.prompt, i)).join("")}
+        </div>
+        <div class="amdex-skill-add">
+          <b>＋ Apni skill banayein</b>
+          <input id="amdex-skill-name" class="modal-input" placeholder="Skill ka naam (masalan: Meri Email)" />
+          <textarea id="amdex-skill-prompt" class="modal-input" rows="2" placeholder="Prompt likhein… [brackets] mein wo jagah jahan detail badlegi"></textarea>
+          <button type="button" class="btn primary" data-skill-add="1">Save skill</button>
+        </div>
+      </div>
+      <div data-skills-pane="plugins" style="display:none">
+        <p class="amdex-skills-sub">Plugins app ko extra taqat dete hain. ON/OFF ek click mein.</p>
+        <div class="amdex-skills-grid">
+          ${pluginRow("amdex-sentinel", "👻", "Clipboard Sentinel", "Kuch copy karein to app khud poochhe: AI se karwaun?")}
+          ${pluginRow("amdex-nightshift", "🌙", "Night Shift", "Roz raat ko AI khud briefing bana kar Notebook mein rakhe")}
+          ${pluginRow("amdex-governor", "🎯", "Focus Governor", "Group chat mein jawab short aur focused rakhe")}
+          ${pluginRow("amdex-sounds", "🔔", "Sounds", "Click aur message ki pyari awazein", true)}
+          ${pluginRow("amdex-perf", "🚀", "Performance Mode", "Kamzor laptop par app halki aur tez chale")}
+          <div class="amdex-skill-card"><div class="amdex-skill-ic">🔁</div><div class="amdex-skill-body"><b>Proxy Chain</b><span>VPN ke saath hamesha ON — ek proxy band ho to doosri khud chale</span></div><button type="button" class="btn mini-btn primary" disabled>ON ✓</button></div>
+          <div class="amdex-skill-card"><div class="amdex-skill-ic">🔍</div><div class="amdex-skill-body"><b>Zoom</b><span>Ctrl + mouse wheel se screen bara/chhota karein</span></div><button type="button" class="btn mini-btn primary" disabled>ON ✓</button></div>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+  wrap.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("[data-skills-close]") || t === wrap) { wrap.remove(); return; }
+    const tab = t.closest<HTMLElement>("[data-skills-tab]");
+    if (tab) {
+      wrap.querySelectorAll<HTMLElement>("[data-skills-tab]").forEach((b) => b.classList.toggle("primary", b === tab));
+      wrap.querySelectorAll<HTMLElement>("[data-skills-pane]").forEach((pn) => { pn.style.display = pn.dataset.skillsPane === tab.dataset.skillsTab ? "" : "none"; });
+      return;
+    }
+    const use = t.closest<HTMLElement>("[data-skill-use]");
+    if (use?.dataset.skillUse) { wrap.remove(); amdexUseSkill(use.dataset.skillUse); return; }
+    const del = t.closest<HTMLElement>("[data-skill-del]");
+    if (del) {
+      custom.splice(Number(del.dataset.skillDel), 1);
+      localStorage.setItem("amdex-custom-skills", JSON.stringify(custom));
+      amdexSkillsPanel();
+      return;
+    }
+    if (t.closest("[data-skill-add]")) {
+      const name = (wrap.querySelector<HTMLInputElement>("#amdex-skill-name")?.value ?? "").trim();
+      const prompt = (wrap.querySelector<HTMLTextAreaElement>("#amdex-skill-prompt")?.value ?? "").trim();
+      if (!name || !prompt) return;
+      custom.push({ name, prompt });
+      localStorage.setItem("amdex-custom-skills", JSON.stringify(custom));
+      amdexSkillsPanel();
+      return;
+    }
+    const pl = t.closest<HTMLElement>("[data-plugin-key]");
+    if (pl?.dataset.pluginKey) {
+      const key = pl.dataset.pluginKey;
+      const invert = pl.dataset.pluginInvert === "1";
+      const on = invert ? localStorage.getItem(key) !== "off" : localStorage.getItem(key) === "on";
+      localStorage.setItem(key, invert ? (on ? "off" : "on") : (on ? "off" : "on"));
+      if (key === "amdex-perf") document.documentElement.classList.toggle("amdex-perf", !on);
+      amdexSkillsPanel();
+      const tabBtn = wrap.querySelector<HTMLElement>('[data-skills-tab="plugins"]');
+      tabBtn?.click();
+    }
+  });
+}
+
 function amdexApplyLayout(): void {
   const layout = localStorage.getItem("amdex-layout") ?? "left";
   document.documentElement.dataset.layout = layout;
@@ -30271,6 +30399,7 @@ function amdexWhatsNew(): void {
         <li>☀️ <b>New bright look</b> — clean and easy on the eyes</li>
         <li>🎨 <b>Layout styles</b> — accounts Left / Right / Top / Bottom (Settings)</li>
         <li>🗑️ <b>Remove account</b> — red trash button on every account</li>
+        <li>🧩 <b>Skills & Plugins</b> — ready-made skills, one click (bottom-left button)</li>
       </ul>
       <button type="button" class="btn primary amdex-whatsnew-ok">Start 🚀</button>
       <div class="amdex-whatsnew-credit">✦ Built by Ahmad ✦</div>
@@ -30434,6 +30563,13 @@ function initAmdexZoomAndVpnChip(): void {
     window.setTimeout(() => span.remove(), 600);
   }, true);
   amdexApplyLayout();
+  const skillsBtn = document.createElement("button");
+  skillsBtn.type = "button";
+  skillsBtn.className = "amdex-skills-fab";
+  skillsBtn.textContent = "🧩 Skills";
+  skillsBtn.title = "Skills & Plugins";
+  skillsBtn.addEventListener("click", () => amdexSkillsPanel());
+  document.body.appendChild(skillsBtn);
   document.addEventListener("click", (e) => {
     const lb = (e.target as HTMLElement).closest<HTMLElement>("[data-amdex-layout]");
     if (lb?.dataset.amdexLayout) {

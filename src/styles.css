@@ -16151,3 +16151,41 @@ html[data-bubble="sharp"] .wx-bubble, html[data-bubble="sharp"] .msg-bubble{ bor
   background: linear-gradient(135deg,#6366f1,#a855f7) !important; color:#fff !important;
   box-shadow: 0 4px 12px rgba(99,102,241,.35) !important; }
 .wx-plus-btn:hover{ transform: scale(1.08); }
+
+/* 1.9.18 — Skills & Plugins */
+.amdex-skills-fab{
+  position:fixed; left:14px; bottom:54px; z-index:9998; border:none; cursor:pointer;
+  padding:9px 16px; border-radius:999px; font-weight:800; font-size:13px; color:#fff;
+  background: linear-gradient(135deg,#6366f1,#a855f7,#ec4899);
+  box-shadow: 0 8px 22px rgba(99,102,241,.45), 0 3px 0 rgba(67,56,202,.8);
+  transition: transform .15s ease;
+}
+.amdex-skills-fab:hover{ transform: translateY(-2px) scale(1.04); }
+.amdex-skills-fab:active{ transform: translateY(2px); box-shadow: 0 3px 10px rgba(99,102,241,.4); }
+.amdex-skills-overlay{
+  position:fixed; inset:0; z-index:10001; display:flex; align-items:center; justify-content:center;
+  background: rgba(30,27,75,.45); backdrop-filter: blur(6px);
+}
+.amdex-skills-card{
+  width:min(760px,94vw); max-height:88vh; overflow:auto; border-radius:22px; padding:20px 22px;
+  background: linear-gradient(180deg,#fffdf9,#f3efff); color:#1e1b4b;
+  box-shadow: 0 24px 60px rgba(30,27,75,.4);
+}
+html[data-theme="dark"] .amdex-skills-card{ background: linear-gradient(180deg,#241f45,#1a1735); color:#eef2ff; }
+.amdex-skills-head{ display:flex; justify-content:space-between; align-items:center; }
+.amdex-skills-head h2{ margin:0; font-size:20px; }
+.amdex-skills-tabs{ display:flex; gap:8px; margin:12px 0; }
+.amdex-skills-sub{ font-size:13px; opacity:.85; margin:4px 0 12px; }
+.amdex-skills-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+@media (max-width:640px){ .amdex-skills-grid{ grid-template-columns:1fr; } }
+.amdex-skill-card{
+  display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:16px;
+  background: rgba(255,255,255,.75); border:1px solid rgba(99,102,241,.18);
+  box-shadow: 0 4px 12px rgba(99,102,241,.10);
+}
+html[data-theme="dark"] .amdex-skill-card{ background: rgba(255,255,255,.06); }
+.amdex-skill-ic{ font-size:22px; }
+.amdex-skill-body{ flex:1; display:flex; flex-direction:column; }
+.amdex-skill-body b{ font-size:14px; }
+.amdex-skill-body span{ font-size:12px; opacity:.75; }
+.amdex-skill-add{ margin-top:16px; display:flex; flex-direction:column; gap:8px; }
