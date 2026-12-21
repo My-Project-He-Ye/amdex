@@ -16141,3 +16141,13 @@ html[data-layout="top"] .wx-chat-row, html[data-layout="bottom"] .wx-chat-row{
 html[data-layout="top"] .wx-stage, html[data-layout="bottom"] .wx-stage{ flex:1 !important; min-height:0 !important; }
 html[data-bubble="pill"] .wx-bubble, html[data-bubble="pill"] .msg-bubble{ border-radius:26px !important; }
 html[data-bubble="sharp"] .wx-bubble, html[data-bubble="sharp"] .msg-bubble{ border-radius:6px !important; }
+
+/* 1.9.18 — remove/add account always easy to see */
+.wx-chat-del-btn{ opacity:1 !important; width:30px !important; height:30px !important; border-radius:10px !important;
+  background: rgba(239,68,68,.10) !important; color:#dc2626 !important; display:inline-flex !important; align-items:center; justify-content:center; }
+.wx-chat-del-btn:hover{ background: rgba(239,68,68,.22) !important; transform: scale(1.08); }
+.row-ops > .action-icon-btn, .row-ops > .reorder-stack{ opacity:1 !important; visibility:visible !important; }
+.wx-plus-btn{ min-width:34px !important; height:34px !important; border-radius:12px !important; font-size:18px !important;
+  background: linear-gradient(135deg,#6366f1,#a855f7) !important; color:#fff !important;
+  box-shadow: 0 4px 12px rgba(99,102,241,.35) !important; }
+.wx-plus-btn:hover{ transform: scale(1.08); }

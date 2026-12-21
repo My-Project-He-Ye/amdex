@@ -30270,6 +30270,7 @@ function amdexWhatsNew(): void {
         <li>↕️ <b>Move accounts</b> — up/down with ▲▼ buttons</li>
         <li>☀️ <b>New bright look</b> — clean and easy on the eyes</li>
         <li>🎨 <b>Layout styles</b> — accounts Left / Right / Top / Bottom (Settings)</li>
+        <li>🗑️ <b>Remove account</b> — red trash button on every account</li>
       </ul>
       <button type="button" class="btn primary amdex-whatsnew-ok">Start 🚀</button>
       <div class="amdex-whatsnew-credit">✦ Built by Ahmad ✦</div>
