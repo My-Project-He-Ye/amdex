@@ -603,7 +603,7 @@ pub async fn list_devices_with_profile(
   let url = format!("{clean_base}/v1/auth/devices");
   let (status, body) = cloud_http_request(app, "GET", &url, headers, None, false).await?;
   if status == 401 {
-    return Err("Login状态已失效，请重新Login".to_string());
+    return Err("The login expired. Please log in again".to_string());
   }
   if status == 403 {
     return Err(parse_error_message(&body, "This account operation is unauthorised (HTTP 403)".to_string()));
@@ -665,7 +665,7 @@ pub async fn test_connection(
   let (h_status, h_body) =
     cloud_http_request(app, "GET", &health_url, HashMap::new(), None, false).await?;
   if !(200..300).contains(&h_status) {
-    return Err(format!("Self-hosted sync service不可达（HTTP {h_status}）"));
+    return Err(format!("The self-hosted sync service is unreachable (HTTP {h_status})"));
   }
   let health_val = serde_json::from_str::<Value>(&h_body).ok();
   if token.trim().is_empty() {
@@ -674,7 +674,7 @@ pub async fn test_connection(
       .and_then(|v| v.get("registrationOpen").and_then(|b| b.as_bool()))
       .unwrap_or(false);
     let hint = if reg_open {
-      "Self-hosted sync service连通，尚未Login（当前开放Register，请先Register或Login账号）"
+      "The self-hosted sync service is reachable but you are not logged in (registration is open; please register or log in first)"
     } else {
       "Self-hosted sync service reachable, not logged in yet (please log in with your account)"
     };
@@ -738,7 +738,7 @@ pub async fn push_snapshot(
   let (status, body) =
     cloud_http_request(app, "PUT", &url, headers, Some(req_body.to_string()), false).await?;
   if status == 401 {
-    return Err("The self-hosted sync login expired，请重新Login".to_string());
+    return Err("The self-hosted sync login expired. Please log in again".to_string());
   }
   if status == 403 {
     return Err(parse_error_message(&body, "Snapshot upload unauthorised (HTTP 403)".to_string()));
@@ -762,7 +762,7 @@ pub async fn pull_snapshot(
   let url = format!("{clean_base}/v1/snapshot");
   let (status, body) = cloud_http_request(app, "GET", &url, headers, None, false).await?;
   if status == 401 {
-    return Err("The self-hosted sync login expired，请重新Login".to_string());
+    return Err("The self-hosted sync login expired. Please log in again".to_string());
   }
   if status == 403 {
     return Err(parse_error_message(&body, "Snapshot pull unauthorised (HTTP 403)".to_string()));
@@ -858,7 +858,7 @@ pub async fn pull_events(
   );
   let (status, body) = cloud_http_request(app, "GET", &url, headers, None, false).await?;
   if status == 401 {
-    return Err("The self-hosted sync login expired，请重新Login".to_string());
+    return Err("The self-hosted sync login expired. Please log in again".to_string());
   }
   if status == 403 {
     return Err(parse_error_message(&body, "Incremental event pull unauthorised (HTTP 403)".to_string()));
@@ -910,7 +910,7 @@ pub async fn upload_encrypted_blob(
   let (status, resp_body) =
     cloud_http_request(app, "PUT", &url, put_headers, Some(envelope_json), false).await?;
   if status == 401 {
-    return Err("The self-hosted sync login expired，请重新Login".to_string());
+    return Err("The self-hosted sync login expired. Please log in again".to_string());
   }
   if status == 403 {
     return Err(parse_error_message(&resp_body, "Encrypted attachment upload unauthorised (HTTP 403)".to_string()));
@@ -935,7 +935,7 @@ pub async fn download_encrypted_blob(
   let (status, resp_body) =
     cloud_http_request(app, "GET", &url, headers, None, false).await?;
   if status == 401 {
-    return Err("The self-hosted sync login expired，请重新Login".to_string());
+    return Err("The self-hosted sync login expired. Please log in again".to_string());
   }
   if status == 403 {
     return Err(parse_error_message(&resp_body, "Encrypted attachment download unauthorised (HTTP 403)".to_string()));
@@ -1094,7 +1094,7 @@ impl SelfHostedRealtimeRuntime {
                 if resp.status() == StatusCode::UNAUTHORIZED =>
               {
                 fatal_auth_or_policy = true;
-                "The self-hosted sync login expired，请重新Login".to_string()
+                "The self-hosted sync login expired. Please log in again".to_string()
               }
               tokio_tungstenite::tungstenite::Error::Http(resp)
                 if resp.status() == StatusCode::FORBIDDEN =>

@@ -2500,13 +2500,13 @@ impl SessionManager {
     let mut parts = Vec::new();
     let stage_label = if is_return {
       parts.push(format!(
-        "[Sent back for rework] Relay template "{}" step {}/{}",
+        "[Sent back for redo] Handling relay template '{}' step {}/{}",
         tpl.name, step_no, total
       ));
       format!("Sent back · {} {}/{}", tpl.name, step_no, total)
     } else {
       parts.push(format!(
-        "Running relay template "{}" step {}/{}",
+        "Running relay template '{}' step {}/{}",
         tpl.name, step_no, total
       ));
       format!("Template · {} {}/{}", tpl.name, step_no, total)
@@ -2518,7 +2518,7 @@ impl SessionManager {
       parts.push(format!("Expected deliverable: {}", step.expected_deliverable.trim()));
     }
     if is_return {
-      parts.push("完成后请 @ 下一步成员，或直接回复以按模板Continue接力。".to_string());
+      parts.push("When done, @ the next member, or reply directly to continue the relay by template.".to_string());
     }
     (step_idx as u8, stage_label, parts.join("\n"))
   }
@@ -2535,7 +2535,7 @@ impl SessionManager {
       snippet
     };
     let mut prompt = format!(
-      "Please respond in relay to the previous step result from "{speaker_alias}":\n{body}"
+      "Please relay-respond to the previous step's collaboration result from '{speaker_alias}':\n{body}"
     );
     if !deliverables.is_empty() {
       let lines: Vec<String> = deliverables
@@ -2675,7 +2675,7 @@ impl SessionManager {
       return false;
     }
     let has_work_action = [
-      "已完成", "已生成", "已修复", "已修改", "重做", "修改", "退回", "done", "completed", "fixed", "redo", "revise", "send back", "rework",
+      "已完成", "Generated", "已修复", "已修改", "重做", "修改", "退回",
       "不对", "有误", "错误", "重新", "改成", "调整", "新增", "补充",
       "问题", "缺陷", "建议", "通过", "不合格",
     ]
@@ -2717,7 +2717,7 @@ impl SessionManager {
   }
 
   pub(super) fn is_group_review_stage(stage_label: Option<&str>) -> bool {
-    matches!(stage_label, Some("方案初稿" | "交叉评审" | "Final synthesis"))
+    matches!(stage_label, Some("First draft" | "Cross review" | "Final synthesis"))
   }
 
   pub(super) fn build_group_review_stage(
@@ -2728,9 +2728,9 @@ impl SessionManager {
     let is_hark = member_key.provider_id.is_hark();
     if completed.is_empty() {
       let instruction = if is_hark {
-        "For the "Current question", give a clear, complete initial plan with key evidence. Output the full content in the reply body; do not omit anything."
+        "Give a clear, complete initial plan and key reasoning for the current question. Output the full content in the reply body; do not omit anything."
       } else {
-        "For the "Current question", give a clear, complete initial plan with key evidence."
+        "Give a clear, complete initial plan and key reasoning for the current question."
       };
       return (instruction.to_string(), None, None);
     }
@@ -3244,7 +3244,7 @@ impl SessionManager {
         if let (Some(tpl), Some((_, cur_step_idx))) = (active_tpl.as_ref(), card_template_info.as_ref()) {
           if (*cur_step_idx as usize) + 1 < tpl.steps.len() {
             blocked_reason = Some(format!(
-              "已达最大接力跳数上限（{effective_max_hops}），模板后续步骤未Continue"
+              "Reached the maximum relay hop limit ({effective_max_hops}); later template steps were not continued"
             ));
           }
         }
@@ -3291,7 +3291,7 @@ impl SessionManager {
               let explicit_done = ["已完成", "All completed", "Task complete", "Delivery complete"]
                 .iter()
                 .any(|kw| reply_text.contains(kw))
-                && !["处理中", "进行中", "还在", "稍等", "还未完成", "还没完成", "暂未完成", "processing", "in progress", "still working", "please wait", "not finished", "not done yet"]
+                && !["处理中", "进行中", "还在", "稍等", "还未完成", "还没完成", "暂未完成"]
                   .iter()
                   .any(|kw| reply_text.contains(kw));
               if !extracted_deliverables.is_empty() || explicit_done {
@@ -3557,7 +3557,7 @@ impl SessionManager {
       };
       let max_rounds = locked.store.group_chats[group_index].max_relay_hops.clamp(1, 3);
       let commander_alias = Self::resolve_member_alias_locked(&locked, &commander_key)
-        .unwrap_or_else(|| "指挥官".to_string());
+        .unwrap_or_else(|| "Commander".to_string());
       let workers = Self::commander_workers(&locked, group_index, &commander_key);
       let Some(task) = locked.store.group_chats[group_index].messages.iter_mut()
         .find(|message| message.id == initial_cmd_msg_id)

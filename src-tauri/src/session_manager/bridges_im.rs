@@ -438,8 +438,8 @@ impl SessionManager {
         let mode = match g.workflow_mode {
           GroupWorkflowMode::Parallel => "Parallel Q&A",
           GroupWorkflowMode::Review => "Collaborative review",
-          GroupWorkflowMode::A2aRelay => "AI relay",
-          GroupWorkflowMode::Commander => "Commander coordination",
+          GroupWorkflowMode::A2aRelay => "AIRelayRelay",
+          GroupWorkflowMode::Commander => "CommanderCommander",
         };
         (g.id.clone(), g.name.clone(), mode)
       })
@@ -486,7 +486,7 @@ impl SessionManager {
             .find(|g| g.name.to_ascii_lowercase().contains(&needle))
         })
         .map(|g| (g.id.clone(), g.name.clone()))
-        .ok_or_else(|| format!("No group containing "{}" found", keyword.trim()))?;
+        .ok_or_else(|| format!("No group containing '{}' was found", keyword.trim()))?;
       let ch = locked
         .store
         .settings
@@ -589,7 +589,7 @@ impl SessionManager {
       let (key, display, _, _) = candidates
         .into_iter()
         .next()
-        .ok_or_else(|| format!("No account containing "{raw_kw}" found"))?;
+        .ok_or_else(|| format!("No account containing '{raw_kw}' was found"))?;
 
       let ch = locked
         .store
@@ -673,8 +673,8 @@ impl SessionManager {
     let label = match mode {
       GroupWorkflowMode::Parallel => "Parallel Q&A",
       GroupWorkflowMode::Review => "Collaborative review",
-      GroupWorkflowMode::A2aRelay => "AI relay",
-      GroupWorkflowMode::Commander => "Commander coordination",
+      GroupWorkflowMode::A2aRelay => "AIRelayRelay",
+      GroupWorkflowMode::Commander => "CommanderCommander",
     };
     Ok((gname, label))
   }
@@ -724,7 +724,7 @@ impl SessionManager {
           })
         })
     }
-    .ok_or_else(|| format!("Member "{trimmed}" not found in the group. Send `/m` to see numbers"))?
+    .ok_or_else(|| format!("Member '{trimmed}' not found in the group. Send `/m` to see numbers"))?
     .clone();
 
     let snap = self
@@ -841,7 +841,7 @@ impl SessionManager {
           if let Some((speaker, _, text)) = finished_replies.iter().rev().find(|(_, stg, _)| {
             stg
               .as_deref()
-              .is_some_and(|s| s.starts_with("指挥汇总") || s == "综合定稿")
+              .is_some_and(|s| s.starts_with("指挥汇总") || s == "Final synthesis")
           }) {
             return Ok(format!("[{speaker} · Summary]\n{text}"));
           }

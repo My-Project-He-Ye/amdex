@@ -477,7 +477,7 @@ impl SessionManager {
           bypass_tun,
           enable_ipv6,
         } => {
-          let route_tag = format!("Pool "{}" · {} (fixed)", pool_name, node.name);
+          let route_tag = format!("Pool '{}' · {} (fixed)", pool_name, node.name);
           return crate::singbox_sidecar::probe_subscription_node_temp(
             app,
             &node,
@@ -503,7 +503,7 @@ impl SessionManager {
 
     if let Some((pool_name, node_name, pinned, candidate_url)) = pool_probe {
       let route_tag = format!(
-        "Pool "{}" · {} ({})",
+        "Pool '{}' · {} ({})",
         pool_name,
         node_name,
         if pinned { "fixed" } else { "auto" }
@@ -1060,7 +1060,7 @@ impl SessionManager {
       crate::protocol_client::evict_protocol_http_client(Some(&new_eff));
     }
 
-    let notice_text = format!("Refreshed the proxy session IP for "{alias}"");
+    let notice_text = format!("Refreshed the proxy session IP for '{alias}'");
     let key = AccountKey {
       provider_id: provider_id.clone(),
       uuid: uuid.clone(),
@@ -1556,7 +1556,7 @@ impl SessionManager {
             .unwrap_or_default();
           let message = if ok {
             format!(
-              "{route_prefix}Proxy pool "{}" available ({}/{} nodes · {}ms)",
+              "{route_prefix}Proxy pool '{}' available ({}/{} nodes · {}ms)",
               pool.name,
               ok_count,
               total_nodes,
@@ -1564,7 +1564,7 @@ impl SessionManager {
             )
           } else {
             format!(
-              "{route_prefix}All nodes in proxy pool "{}" are unavailable: {}",
+              "{route_prefix}All nodes in proxy pool '{}' are unavailable: {}",
               pool.name,
               first_err.unwrap_or_else(|| "Connection failed".to_string())
             )

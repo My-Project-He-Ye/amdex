@@ -569,7 +569,7 @@ fn parse_overrides_str(raw: &str) -> Result<Vec<SiteAdapterConfig>, String> {
       return Err("Every site adapter rule must contain a non-empty id and name".to_string());
     }
     if item.host_patterns.is_empty() {
-      return Err(format!("Site rule "{}" needs at least one hostPatterns entry", item.id));
+      return Err(format!("Site rule '{}' needs at least one hostPatterns entry", item.id));
     }
   }
   Ok(parsed)

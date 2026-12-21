@@ -722,21 +722,6 @@ fn is_dangerous_protocol_approval(approval: &DirectApprovalRequest) -> bool {
   let combined = format!("{} {}", approval.summary, hint);
   let cjk_terms = [
     "删除",
-    "delete",
-    "remove",
-    "log out",
-    "logout",
-    "sign out",
-    "pay",
-    "payment",
-    "buy",
-    "subscribe",
-    "transfer",
-    "password",
-    "change email",
-    "deactivate",
-    "bank card",
-    "credit card",
     "移除",
     "注销",
     "清空",
@@ -802,7 +787,7 @@ pub(super) fn is_negative_approval_decision(raw: &str) -> bool {
     || low.contains("decline")
     || low.contains("block")
     || low.contains("refuse")
-    || clean.contains("拒绝")
+    || clean.contains("Decline")
     || clean.contains("取消")
     || clean.contains("不允许")
     || clean.contains("不批准")
@@ -844,7 +829,7 @@ fn pick_protocol_auto_approve_decision(
       || low.contains("decline")
       || low.contains("cancel")
       || low.contains("never")
-      || raw.contains("拒绝")
+      || raw.contains("Decline")
       || raw.contains("不允许")
       || raw.contains("不批准")
       || raw.contains("禁止")
@@ -897,7 +882,7 @@ fn pick_protocol_auto_approve_decision(
       || o.label.contains("允许")
       || o.label.contains("同意")
       || o.label.contains("确认")
-      || o.label.contains("继续")
+      || o.label.contains("Continue")
       || o.label.contains("批准")
       || lbl_low == "yes"
       || lbl_low == "ok"
@@ -1226,12 +1211,12 @@ impl SessionManager {
         let needs_fix = acc.auth_state != AuthState::Authenticated
           || acc.cookie_expires_at_ms.is_some()
           || acc.cookie_session_only
-          || (acc.auto_alias && acc.alias == "待登录账号");
+          || (acc.auto_alias && acc.alias == "Account to log in");
         if needs_fix {
           acc.auth_state = AuthState::Authenticated;
           acc.cookie_expires_at_ms = None;
           acc.cookie_session_only = false;
-          if acc.auto_alias && acc.alias == "待登录账号" {
+          if acc.auto_alias && acc.alias == "Account to log in" {
             acc.alias = resolve_provider(&acc.provider_id)
               .map(|s| s.info.short_name)
               .filter(|s| !s.trim().is_empty())
@@ -2228,14 +2213,14 @@ impl SessionManager {
   ) -> Result<(), String> {
     if !enable_popup && !enable_sound {
       return Err(self.notification_text(
-        "Please enable at least one of "System popup notifications" or "Notification sound"",
+        "Please enable at least one of 'system popup notifications' or 'notification sound'",
         "Enable system notifications or a notification sound.",
       ).to_string());
     }
-    let title = self.notification_text("AMDEX · 通知测试", "AMDEX · Test notification");
+    let title = self.notification_text("AMDEX · Test notification", "AMDEX · Test notification");
     let body = self.notification_text("AI reply notifications are on", "AI reply notifications are enabled.");
     let permission_error = self.notification_text(
-      "系统通知权限未授予，请在系统设置中允许「AMDEX」发送通知",
+      "System notification permission is not granted. Please allow 'AMDEX' to send notifications in system settings",
       "Allow notifications for AMDEX in your system settings.",
     );
     let send_error = self.notification_text("Failed to send the test notification", "Failed to send test notification");
@@ -4222,7 +4207,7 @@ impl SessionManager {
   ) -> Result<crate::observability::DiagnosticSubmitResult, String> {
     let (meta, official_url, official_token, _) = self.build_diagnostic_meta_and_auth().await;
     let Some(base_url) = official_url else {
-      return Err("This build has no official log receiving service configured. Please use "Export local log" and send it to the developer".to_string());
+      return Err("This installer has no official log receiving service configured. Please use 'Export local log' and send it to the developer".to_string());
     };
     let clean_summary = summary.as_deref().unwrap_or("").trim();
     let (logs, log_lines) = crate::observability::read_sanitized_logs(256 * 1024);

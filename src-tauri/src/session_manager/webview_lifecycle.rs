@@ -3520,7 +3520,7 @@ impl SessionManager {
       let snap = {
         let mut locked = self.inner.lock().await;
         locked.notice = Some(
-          "Google OAuth policy requires the system browser. Log in with email/phone, or load the login state via "Import cookies" in account settings"
+          "Google OAuth policy requires the system browser. Please log in with email or phone, or load the login state via 'Import cookie' in account settings"
             .to_string(),
         );
         Self::snapshot_from_locked(&locked)
@@ -4107,7 +4107,7 @@ impl SessionManager {
       locked.notice = Some(if opened {
         "Site opened in the system browser; after logging in you can import cookies in account settings"
       } else {
-        "Google OAuth policy forbids embedded WebViews. Log in with email or phone, or use "Import cookies" in account settings to load the system-browser login state"
+        "Google OAuth policy forbids embedded WebViews. Please log in with email or phone, or use 'Import cookie' in account settings to load the system-browser login state"
       }.to_string());
       Self::snapshot_from_locked(&locked)
     };

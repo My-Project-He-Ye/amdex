@@ -475,7 +475,7 @@ pub fn assess_action_risk(action: &BrowserAction, snapshot: &PageSnapshot) -> Ri
           "delete",
           "remove account",
           "deactivate",
-          "支付", "pay now", "payment", "buy now", "place order", "checkout", "transfer", "delete", "log out", "unbind", "submit order", "confirm submit", "send",
+          "支付",
           "付款",
           "立即购买",
           "下单",
@@ -608,7 +608,7 @@ pub fn assess_action_risk(action: &BrowserAction, snapshot: &PageSnapshot) -> Ri
     },
     BrowserAction::SaveNote { title, .. } => RiskAssessment {
       requires_approval: true,
-      action_label: format!("Write to notebook "{}"", if title.trim().is_empty() { "Untitled note" } else { title.trim() }),
+      action_label: format!("Write to notebook '{}'", if title.trim().is_empty() { "Untitled note" } else { title.trim() }),
       reason: Some("Writing web content into the local notebook needs manual confirmation, to guard against indirect prompt injection.".to_string()),
     },
     BrowserAction::AskUser { .. } => RiskAssessment {
@@ -885,34 +885,34 @@ fn build_react_prompt(
   };
 
   format!(
-    r#"请帮我Done当前web上的操作任务，请立即执行第 {step}/{max_steps} 步操作。
-我的目标：{goal}
+    r#"Please complete the task on the current web page. Execute step {step}/{max_steps} now.
+My goal: {goal}
 
-请根据下方webcontent与可交互元素列表，每次只决定最合适的【1】个具体操作：先用一句话说明当前操作，然后另起一行直接输出单个纯 JSON 对象（不要用 Markdown 代码块包裹），例如 {{"type":"click","elementId":"e11"}}，我这边会自动按你给出的参数执行。可用动作格式：
-1. 点击：{{"type":"click","elementId":"e1"}}
-2. 输入：{{"type":"type","elementId":"e2","text":"content","clear":true,"pressEnter":false}}
-3. 下拉选择：{{"type":"select","elementId":"e3","value":"Option text or value"}}
-4. 滚动：{{"type":"scroll","direction":"down"}}  (direction 可选 up/down/top/bottom)
-5. 当前标签页跳转：{{"type":"navigate","url":"https://..."}}
-6. 新开标签页：{{"type":"open_tab","url":"https://..."}}
-7. 切换标签页：{{"type":"switch_tab","tabId":123}}
-8. 后退：{{"type":"go_back"}}
-9. 等待加载：{{"type":"wait","ms":1500}}
-10. Re-read the page：{{"type":"observe"}}
-11. 需要登录/验证码/人工操作：{{"type":"ask_user","message":"Explain what I need to do manually"}}
-12. 键盘按键：{{"type":"press_key","key":"Escape"}}  (可选 modifiers: ["Control"] / ["Meta"] / ["Shift"])
-13. 保存或追加到叠号笔记本：{{"type":"save_note","title":"Note title","content":"Markdown body","tags":["web"],"appendTo":"Optional existing note ID or title"}}
-14. 任务已Done：{{"type":"done","summary":"Summary result"}}
+Based on the page content and interactive elements below, decide exactly ONE best action at a time: first explain the action in one sentence, then on a new line output a single plain JSON object (no Markdown code block), for example {{"type":"click","elementId":"e11"}}. I will execute it with your parameters automatically. Available action formats:
+1. Click: {{"type":"click","elementId":"e1"}}
+2. Type: {{"type":"type","elementId":"e2","text":"content","clear":true,"pressEnter":false}}
+3. Select dropdown: {{"type":"select","elementId":"e3","value":"Option text or value"}}
+4. Scroll: {{"type":"scroll","direction":"down"}}  (direction: up/down/top/bottom)
+5. Navigate in current tab: {{"type":"navigate","url":"https://..."}}
+6. Open new tab: {{"type":"open_tab","url":"https://..."}}
+7. Switch tab: {{"type":"switch_tab","tabId":123}}
+8. Go back: {{"type":"go_back"}}
+9. Wait for loading: {{"type":"wait","ms":1500}}
+10. Re-read the page: {{"type":"observe"}}
+11. Login/captcha/manual action needed: {{"type":"ask_user","message":"Explain what I need to do manually"}}
+12. Press key: {{"type":"press_key","key":"Escape"}}  (optional modifiers: ["Control"] / ["Meta"] / ["Shift"])
+13. Save or append to the AMDEX notebook: {{"type":"save_note","title":"Note title","content":"Markdown body","tags":["web"],"appendTo":"Optional existing note ID or title"}}
+14. Task complete: {{"type":"done","summary":"Summary result"}}
 
-注意事项：
-- 只能使用下方列表中真实存在的 elementId，不要编造。
-- 遇到登录验证或付款等高风险确认，请用 ask_user 提醒我处理。
-- 仅在目标真正Done或确认无法继续时输出 done。
+Notes:
+- Only use elementIds that really exist in the list below. Do not invent them.
+- For login verification, payment, or other high-risk confirmations, use ask_user to ask me to handle it.
+- Only output done when the goal is truly complete or confirmed impossible to continue.
 
 已执行步骤历史：
 {recent_logs}
 
-当前web状态：
+当前网页状态：
 {}
 "#,
     format_snapshot_compact(snapshot, true, 3600)
@@ -1060,13 +1060,13 @@ impl ClientSession {
     }
     match tokio::time::timeout(Duration::from_secs(20), rx).await {
       Ok(Ok(res)) if res.ok => res.snapshot.ok_or_else(|| "The extension did not return a page snapshot".to_string()),
-      Ok(Ok(res)) => Err(res.error.unwrap_or_else(|| "读取webcontent失败".to_string())),
-      Ok(Err(_)) => Err("读取web任务被中断".to_string()),
+      Ok(Ok(res)) => Err(res.error.unwrap_or_else(|| "Failed to read web content".to_string())),
+      Ok(Err(_)) => Err("The web reading task was interrupted".to_string()),
       Err(_) => {
         if let Ok(mut map) = self.rpc.snapshot_waiters.lock() {
           map.remove(&request_id);
         }
-        Err("读取webcontent超时".to_string())
+        Err("Reading web content timed out".to_string())
       }
     }
   }
@@ -2234,7 +2234,7 @@ async fn wait_for_user_step_resume(
       *current_snapshot = s;
     }
     Err(err) => {
-      history_logs.push(format!("恢复后Re-read the page失败: {err}"));
+      history_logs.push(format!("Re-reading the page after recovery failed: {err}"));
     }
   }
   true
@@ -2334,7 +2334,7 @@ async fn run_universal_react_loop(
         &task_id,
         step,
         "Manual takeover",
-        "已切换为Manual takeover，请在webDone操作后点击「继续执行」。",
+        "Switched to manual takeover. Finish the action on the web page, then click 'Continue'.",
         "The user took over browser control",
         &mut cancel_rx,
         &mut history_logs,
@@ -2418,7 +2418,7 @@ async fn run_universal_react_loop(
         &task_id,
         step,
         "Manual takeover",
-        "已切换为Manual takeover，请在webDone操作后点击「继续执行」。",
+        "Switched to manual takeover. Finish the action on the web page, then click 'Continue'.",
         "The user took over browser control",
         &mut cancel_rx,
         &mut history_logs,
@@ -2455,7 +2455,7 @@ async fn run_universal_react_loop(
       if format_retries < 2 && step < max_steps {
         format_retries += 1;
         history_logs.push(
-          "Format error: the last reply contained only explanation text and no valid JSON action. Next, output a single pure JSON object on its own line, e.g. {\"type\":\"click\",\"elementId\":\"e11\"}, otherwise it cannot run.".to_string(),
+          "Format error: the last reply contained only explanation text and no valid JSON action. Next, output a single pure JSON object on its own line, e.g. {\'type\':\'click\',\'elementId\':\'e11\'}, otherwise it cannot run.".to_string(),
         );
         continue;
       }
@@ -2519,7 +2519,7 @@ async fn run_universal_react_loop(
         "taskId": task_id,
         "approval": {
           "approvalId": approval_id,
-          "actionLabel": format!("Write to notebook "{label}""),
+          "actionLabel": format!("Write to notebook '{label}'"),
           "reason": "Writing web content into the local notebook needs manual confirmation, to guard against indirect prompt injection.",
         }
       }));
@@ -2538,7 +2538,7 @@ async fn run_universal_react_loop(
         }
       };
       if !approved {
-        history_logs.push(format!("步骤{step}: 用户拒绝了Write to notebook "{label}""));
+        history_logs.push(format!("Step {step}: user declined writing to notebook '{label}'"));
         continue;
       }
       session.send_json(json!({
@@ -2546,7 +2546,7 @@ async fn run_universal_react_loop(
         "taskId": task_id,
         "step": {
           "step": step,
-          "action": format!("Write to notebook "{label}""),
+          "action": format!("Write to notebook '{label}'"),
           "detail": "",
           "thought": thought
         }
@@ -2575,7 +2575,7 @@ async fn run_universal_react_loop(
       {
         Ok((_nid, saved_title)) => {
           history_logs.push(format!(
-            "Step {step}: saved to notebook "{saved_title}""
+            "Step {step}: saved to notebook '{saved_title}'"
           ));
         }
         Err(err) => {
@@ -2617,7 +2617,7 @@ async fn run_universal_react_loop(
         &task_id,
         step,
         "Manual takeover",
-        "已切换为Manual takeover，请在webDone操作后点击「继续执行」。",
+        "Switched to manual takeover. Finish the action on the web page, then click 'Continue'.",
         &thought,
         &mut cancel_rx,
         &mut history_logs,
@@ -2686,7 +2686,7 @@ async fn run_universal_react_loop(
           &task_id,
           step,
           "Manual takeover",
-          "已切换为Manual takeover，请在webDone操作后点击「继续执行」。",
+          "Switched to manual takeover. Finish the action on the web page, then click 'Continue'.",
           "User takeover replaced continued execution",
           &mut cancel_rx,
           &mut history_logs,
@@ -2799,7 +2799,7 @@ mod tests {
 
   #[test]
   fn parse_browser_action_supports_fenced_and_raw_json() {
-    let fenced = "First I click the search box.\n```browser_action\n{\"type\":\"click\",\"elementId\":\"e3\"}\n```";
+    let fenced = "First I click the search box.\n```browser_action\n{\'type\':\'click\',\'elementId\':\'e3\'}\n```";
     let (thought, act) = parse_browser_action(fenced).expect("should parse fenced");
     assert_eq!(thought, "First I click the search box.");
     assert_eq!(
@@ -2809,7 +2809,7 @@ mod tests {
       }
     );
 
-    let raw = "Typing the keyword {\"type\":\"type\",\"elementId\":\"e5\",\"text\":\"hello\",\"pressEnter\":true}";
+    let raw = "Typing the keyword {\'type\':\'type\',\'elementId\':\'e5\',\'text\':\'hello\',\'pressEnter\':true}";
     let (thought2, act2) = parse_browser_action(raw).expect("should parse trailing json");
     assert_eq!(thought2, "Typing the keyword");
     assert_eq!(
@@ -2929,7 +2929,7 @@ mod tests {
       .requires_approval
     );
 
-    let key_act = "Press ESC to close the popup\n```browser_action\n{\"type\":\"press_key\",\"key\":\"Escape\",\"modifiers\":[\"Shift\"]}\n```";
+    let key_act = "Press ESC to close the popup\n```browser_action\n{\'type\':\'press_key\',\'key\':\'Escape\',\'modifiers\':[\'Shift\']}\n```";
     let (_, parsed_key) = parse_browser_action(key_act).expect("should parse press_key");
     assert_eq!(
       parsed_key,
@@ -2939,7 +2939,7 @@ mod tests {
       }
     );
 
-    let save_act = "保存到笔记本\n{\"type\":\"save_note\",\"title\":\"Test note\",\"content\":\"Body text\",\"tags\":[\"web\"]}";
+    let save_act = "Save to notebook\n{\'type\':\'save_note\',\'title\':\'Test note\',\'content\':\'Body text\',\'tags\':[\'web\']}";
     let (_, parsed_save) = parse_browser_action(save_act).expect("should parse save_note");
     assert_eq!(
       parsed_save,

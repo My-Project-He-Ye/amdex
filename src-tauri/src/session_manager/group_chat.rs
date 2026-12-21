@@ -90,18 +90,18 @@ impl SessionManager {
         return Err("The selected account does not exist or was removed".to_string());
       };
       if acc.auth_state == AuthState::LoggedOut {
-        return Err(format!("Account "{}" is logged out and cannot join the group chat", acc.alias));
+        return Err(format!("Account '{}' is logged out and cannot join the group chat", acc.alias));
       }
       let already_member = allowed_existing.is_some_and(|ex| ex.contains(&key));
       if !already_member && !Self::is_account_group_eligible(acc, now) {
         return Err(format!(
-          "Account "{}" has not completed a valid login (or the session expired)",
+          "Account '{}' has not completed a valid login yet (or the login expired)",
           acc.alias
         ));
       }
       if let Some(role_uid) = cue_role_uid_from_key(&key) {
         if !already_member && !acc.cue_agents.iter().any(|p| p.agent_uid == role_uid) {
-          return Err(format!("The selected Cue role was not found in account "{}"", acc.alias));
+          return Err(format!("The selected Cue role was not found in account '{}'", acc.alias));
         }
       }
       members.push(key);
@@ -157,7 +157,7 @@ impl SessionManager {
     } else if provider_id.is_cue() {
       "Cue"
     } else if provider_id.is_xiaodou() {
-      "小豆"
+      "Xiaodou"
     } else if provider_id.is_dot() {
       "Dot"
     } else if provider_id.is_api() {
@@ -267,7 +267,7 @@ impl SessionManager {
         if let Some(close_rel) = after[open_len..].find(close_ch) {
           let inner = &after[open_len..open_len + close_rel];
           if !inner.is_empty() && inner.chars().count() <= 80 && !inner.contains('\n') {
-            if inner == "全体Member"
+            if inner == "all members"
               || inner == "全体"
               || inner == "所有人"
               || inner.eq_ignore_ascii_case("all")
@@ -286,7 +286,7 @@ impl SessionManager {
           }
         }
       }
-      if after.starts_with("全体Member")
+      if after.starts_with("all members")
         || after.starts_with("全体")
         || after.starts_with("所有人")
       {
@@ -370,7 +370,7 @@ impl SessionManager {
         if let Some(close_rel) = after[open_len..].find(close_ch) {
           let inner = &after[open_len..open_len + close_rel];
           if !inner.is_empty() && inner.chars().count() <= 80 && !inner.contains('\n') {
-            let is_known = inner == "全体Member"
+            let is_known = inner == "all members"
               || inner == "所有人"
               || inner == "全体"
               || inner.eq_ignore_ascii_case("all")
@@ -382,7 +382,7 @@ impl SessionManager {
         }
       }
       if matched_len.is_none() {
-        for kw in ["全体Member", "所有人", "全体"] {
+        for kw in ["all members", "所有人", "全体"] {
           if after.starts_with(kw) {
             matched_len = Some(kw.len());
             break;
@@ -1537,7 +1537,7 @@ impl SessionManager {
 
     if channel_members.is_empty() {
       return Err(format!(
-        "No available, logged-in members under channel "{channel_label}""
+        "No available, logged-in members under channel '{channel_label}'"
       ));
     }
 
@@ -1626,7 +1626,7 @@ impl SessionManager {
 
     if usable.is_empty() {
       return Err(format!(
-        "All accounts under channel "{channel_label}" are out of quota or need authorisation. Switch channel or handle authorisation"
+        "All accounts under channel '{channel_label}' are out of quota or need authorisation. Switch channel or handle authorisation"
       ));
     }
 
@@ -1827,7 +1827,7 @@ impl SessionManager {
           continue;
         }
         if att.data_base64.len() > 70_000_000 {
-          return Err(format!("File "{}" exceeds the 50MB limit", att.name));
+          return Err(format!("File '{}' exceeds the 50MB limit", att.name));
         }
       }
       if trimmed.is_empty() && atts.is_empty() {
@@ -1845,7 +1845,7 @@ impl SessionManager {
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("我")
+        .unwrap_or("Me")
         .to_string();
 
       let group_automation_allowed = crate::extensions::is_group_automation_available(app).await;
@@ -1973,7 +1973,7 @@ impl SessionManager {
         let tpl_step0_hint = active_template.as_ref().and_then(|tpl| {
           let st = tpl.steps.first()?;
           let mut parts = Vec::new();
-          parts.push(format!("Running relay template "{}" step 1/{}", tpl.name, tpl.steps.len()));
+          parts.push(format!("Running relay template '{}' step 1/{}", tpl.name, tpl.steps.len()));
           if !st.stage_prompt.trim().is_empty() {
             parts.push(format!("Requirement: {}", st.stage_prompt.trim()));
           }
@@ -3167,7 +3167,7 @@ impl SessionManager {
           return Err("API/CLI members cannot sync from the page. Please use retry".to_string());
         }
         if member_key.provider_id.is_cue() {
-          return Err("Cue uses a native protocol channel. Please click "Retry" directly".to_string());
+          return Err("Cue uses a native protocol channel. Please click 'Retry' directly".to_string());
         }
         let member_available = Self::find_group_member_account_locked(&locked, &member_key).is_some_and(|acc| {
           acc.auth_state != AuthState::LoggedOut
@@ -4285,7 +4285,7 @@ impl SessionManager {
             mentioned_blocks.push(if is_hark {
               format!("{safe_alias} just replied:\n{full_text}")
             } else {
-              format!("[提及Member「{safe_alias}」的最近回复]\n{full_text}")
+              format!("[Recent reply from mentioned member '{safe_alias}']\n{full_text}")
             });
           }
         }
@@ -4330,7 +4330,7 @@ impl SessionManager {
             let peers_joined = peer_labels.join("、");
             if is_hark {
               sys_sections.push(format!(
-                "This is a multi-party discussion on the topic "{topic}" (other participants: {peers_joined}). Give your independent view directly."
+                "This is a multi-party discussion on the topic '{topic}' (other participants: {peers_joined}). Give your independent view directly."
               ));
             } else {
               sys_sections.push(format!(
@@ -4340,7 +4340,7 @@ impl SessionManager {
           }
         }
         if let Some(role) = my_role {
-          sys_sections.push(format!("Please answer mainly from the "{role}" perspective."));
+          sys_sections.push(format!("Please focus on answering from the '{role}' perspective."));
         }
         if let Some(wn) = my_work_note {
           sys_sections.push(format!("[Personal long-term work notes]\n{wn}"));
@@ -4411,9 +4411,9 @@ impl SessionManager {
           .collect::<Vec<_>>();
         if !delta_lines.is_empty() {
           let header = if is_hark {
-            "群内其他Member最近回复："
+            "Recent replies from other group members:"
           } else {
-            "[其他Member增量回复]"
+            "[New replies from other members]"
           };
           user_sections.push(format!("{header}\n{}", delta_lines.join("\n")));
         }
@@ -4519,10 +4519,10 @@ impl SessionManager {
     if needs_full_sync {
       if let Some(role) = my_role {
         if is_commander_stage && is_hark {
-          sys_sections.push(format!("Please handle this mainly from the "{role}" perspective."));
+          sys_sections.push(format!("Please focus on handling this from the '{role}' perspective."));
         } else {
           sys_sections.push(format!(
-            "[Answer perspective preference]\nFocus your analysis and answer on the "{role}" perspective."
+            "[Answer perspective preference]\nPlease analyse and answer mainly from the '{role}' perspective."
           ));
         }
       }
@@ -4616,7 +4616,7 @@ impl SessionManager {
         .join("、");
       if !other_names.is_empty() {
         let instruction = format!(
-          "如需接力或退回修改给其他Member，请在回答末尾原样附上完整 @标记（可选：{other_names}，同名Member需保留括号后缀）；若完成或交接且有产出文件/截图/链接，请另起一行标注 `交付物: 路径或链接`；重要：若仅为确认收到、等待结果或无新产出/新动作，严禁 @ 对方，也不要写「请回复@我」。"
+          "If you need to hand off or send work back to another member, append the full @mention unchanged at the end of your reply (options: {other_names}; keep the bracket suffix for members with the same name). If you finish or hand off with output files, screenshots or links, add a line `Deliverable: path or link`. Important: if you are only confirming receipt, waiting for results, or have no new output or action, do not @ anyone and do not write 'please reply @me'."
         );
         user_sections.push(if is_hark { instruction } else { format!("[Relay marker instructions]\n{instruction}") });
       }
@@ -4638,7 +4638,7 @@ impl SessionManager {
       }
 
       user_sections.push(format!(
-        "[Current question]\n{}\n(Answer the "Current question" directly; do not repeat the bracketed headings above)",
+        "[Current question]\n{}\n(Answer the current question directly; do not repeat the bracketed heading above)",
         clean_question
       ));
     }

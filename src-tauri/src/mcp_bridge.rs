@@ -221,7 +221,7 @@ impl StdioMcpSession {
     }
     let mut child = command
       .spawn()
-      .map_err(|e| format!("Failed to start MCP process "{cmd}": {e}"))?;
+      .map_err(|e| format!("Failed to start MCP process '{cmd}': {e}"))?;
 
     let mut stdin = child
       .stdin
@@ -561,7 +561,7 @@ impl McpClientPool {
       StdioMcpSession::open(&cfg_owned, MCP_DISCOVER_TIMEOUT, cancel_flag)
     })
     .await
-    .map_err(|e| format!("MCP "{}" startup error: {e}", cfg.name))??;
+    .map_err(|e| format!("MCP '{}' startup error: {e}", cfg.name))??;
     let arc = Arc::new(tokio::sync::Mutex::new(session));
     self
       .stdio_sessions
@@ -583,7 +583,7 @@ impl McpClientPool {
           guard.request("tools/list", json!({}), MCP_DISCOVER_TIMEOUT)
         })
         .await
-        .map_err(|e| format!("Reading the MCP "{}" tool list hit an error: {e}", srv.name))?;
+        .map_err(|e| format!("Failed to read the MCP '{}' tool list: {e}", srv.name))?;
         match res {
           Ok(val) => Ok(extract_raw_tools(&val)),
           Err(err) => {
@@ -1108,14 +1108,14 @@ async fn handle_local_mcp_http(
           "jsonrpc": "2.0",
           "id": id,
           "result": {
-            "content": [{ "type": "text", "text": "The "Allow AI assistant to control this computer" switch is not on in AMDEX yet." }],
+            "content": [{ "type": "text", "text": "The 'Allow AI assistant to control this computer' switch is not enabled in AMDEX yet." }],
             "isError": true
           }
         })
       } else if let Some(policy_err) = match (classify_tool_risk(tool_name, &tool_args), cu_settings.approval_mode) {
         (DesktopToolRisk::ReadOnly, _) => None,
-        (_, ComputerUseApprovalMode::AlwaysAsk) => Some("The local MCP channel is in "ask every time" safety mode and only allows read-only tools. Adjust the permission policy in AMDEX Settings before calling."),
-        (DesktopToolRisk::HighRisk, ComputerUseApprovalMode::AutoGuiAskShell) => Some("The local MCP channel currently allows only read-only and regular desktop actions. High-risk actions (Shell/write files) need "full auto" mode."),
+        (_, ComputerUseApprovalMode::AlwaysAsk) => Some("The local MCP channel is in 'ask every time' safety mode and only allows read-only tools. Adjust the permission policy in AMDEX settings before calling."),
+        (DesktopToolRisk::HighRisk, ComputerUseApprovalMode::AutoGuiAskShell) => Some("The local MCP channel currently allows only read-only and regular desktop actions. High-risk actions (shell / writing files) need 'fully automatic' mode enabled."),
         _ => None,
       } {
         json!({

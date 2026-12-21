@@ -539,7 +539,7 @@ impl SessionManager {
       .into_iter()
       .rev()
       .map(|m| {
-        let speaker = if m.role == "user" { "用户" } else { "助手" };
+        let speaker = if m.role == "user" { "User" } else { "Assistant" };
         let snippet = m.content.trim().chars().take(600).collect::<String>();
         format!("{}: {}", speaker, snippet)
       })
@@ -997,7 +997,7 @@ impl SessionManager {
         }
         locked.pending_open_urls.remove(&key);
         if changed {
-          locked.notice = Some(format!("Native lightweight direct chat enabled for "{}"; the web view was released", alias));
+          locked.notice = Some(format!("Native lightweight direct chat enabled for '{}'; web view released", alias));
         }
       } else {
         if provider_id.is_dot() && locked.dot_browser_waiting_uuid.as_deref() == Some(uuid.as_str()) {
@@ -1018,7 +1018,7 @@ impl SessionManager {
           locked.pending_open_urls.insert(key.clone(), thread_url);
         }
         if changed {
-          locked.notice = Some(format!(""{}" switched back to web mode", alias));
+          locked.notice = Some(format!("Switched '{}' back to web mode", alias));
         }
       }
       if store_dirty {
@@ -1421,7 +1421,7 @@ impl SessionManager {
         continue;
       }
       if att.data_base64.len() > 70_000_000 {
-        return Err(format!("File "{}" exceeds the 50MB limit", att.name));
+        return Err(format!("File '{}' exceeds the 50MB limit", att.name));
       }
     }
     if content.is_empty() && atts.is_empty() {
@@ -1472,7 +1472,7 @@ impl SessionManager {
             return Err("The target computer heartbeat timed out. Confirm AMDEX keeps running there".to_string());
           }
           if !host.remote_control_enabled {
-            return Err("The target computer has not enabled "Allow remote control" in Settings yet".to_string());
+            return Err("The target computer has not enabled 'Allow remote control' in settings yet".to_string());
           }
           if atts.iter().any(|a| {
             a.local_path
@@ -1544,7 +1544,7 @@ impl SessionManager {
         id: user_msg_id.clone(),
         role: "user".to_string(),
         sender: None,
-        sender_name: "我".to_string(),
+        sender_name: "Me".to_string(),
         content: content.clone(),
         created_at_ms: now,
         status: GroupReplyStatus::Done,
@@ -2718,7 +2718,7 @@ impl SessionManager {
         let hint = if key.provider_id.is_cue() {
           "Missing Cue login credentials. Please authorise again".to_string()
         } else if key.provider_id.is_dot() {
-          "Please click "Open system browser login" to complete OpenAI authorisation".to_string()
+          "Please click 'Open system browser to log in' to complete OpenAI authorisation".to_string()
         } else if key.provider_id.is_xiaodou() {
           "Missing Xiaodou (Doubao) login cookies. Switch back to web login or import cookies".to_string()
         } else if key.provider_id.is_gemini() {
@@ -3359,7 +3359,7 @@ impl SessionManager {
             return Err("The target computer heartbeat timed out. Confirm AMDEX keeps running there".to_string());
           }
           if !host.remote_control_enabled {
-            return Err("The target computer has not enabled "Allow remote control" in Settings yet".to_string());
+            return Err("The target computer has not enabled 'Allow remote control' in settings yet".to_string());
           }
         }
         (None, None, ext_opt, brain_targets, target_dev)

@@ -848,7 +848,7 @@ impl SessionManager {
           .is_some_and(|hid| hid != local_dev_id);
 
         if ext.kind == ExternalAgentKind::LocalCli && !remote_hosted && !include_full_config {
-          // 默认不同步本机 CLI 命令；仅在开启「全量备份 / Restore」总开关时Restore
+          // 默认不同步本机 CLI 命令；仅在开启「全量备份 / 恢复」总开关时恢复
           continue;
         }
 
@@ -3490,7 +3490,7 @@ impl SessionManager {
 
             if !remote_allowed || matched_ext.is_none() {
               let err_text = if !remote_allowed {
-                "The target computer has not enabled "Allow remote control" or the computer control switch".to_string()
+                "The target computer has not enabled 'Allow remote control' or the computer control switch".to_string()
               } else {
                 "No matching local agent configuration on the target computer".to_string()
               };
@@ -3735,7 +3735,7 @@ impl SessionManager {
               immediate_tool_rejects.push((
                 call_id,
                 source_device_id,
-                "The target computer has not enabled "Allow remote control"".to_string(),
+                "The target computer has not enabled 'Allow remote control'".to_string(),
               ));
               continue;
             }

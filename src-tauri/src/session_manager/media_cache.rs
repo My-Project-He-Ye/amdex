@@ -716,11 +716,11 @@ impl SessionManager {
       }
       let bytes = base64::engine::general_purpose::STANDARD
         .decode(att.data_base64.trim())
-        .map_err(|e| format!("Failed to parse the uploaded attachment "{}": {e}", att.name))?;
+        .map_err(|e| format!("Failed to parse uploaded attachment '{}': {e}", att.name))?;
       let ext = Self::safe_media_cache_ext(mime_opt, Some(&att.name), &att.name);
       let cache_name = format!("{}.{}", Uuid::new_v4().simple(), ext);
       let cache_path = cache_dir.join(&cache_name);
-      std::fs::write(&cache_path, &bytes).map_err(|e| format!("Failed to cache the uploaded attachment "{}": {e}", att.name))?;
+      std::fs::write(&cache_path, &bytes).map_err(|e| format!("Failed to cache uploaded attachment '{}': {e}", att.name))?;
       let text_preview = att
         .extracted_text
         .as_deref()

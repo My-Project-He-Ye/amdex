@@ -931,14 +931,14 @@ pub async fn fetch_lan_sync_bundle(
   .await
   .map_err(|_| {
     if cfg!(target_os = "android") {
-      "Timed out connecting to the sender. Confirm both devices are on the same LAN, the share dialog is still open, and AMDEX has "Local Network" permission in system settings".to_string()
+      "Timed out connecting to the sender. Make sure both devices are on the same local network, the sharing popup is still open, and AMDEX has 'Local Network' permission in system settings".to_string()
     } else {
       "Timed out connecting to the sender. Confirm both devices are on the same LAN and the share dialog is still open".to_string()
     }
   })?
   .map_err(|e| {
     if cfg!(target_os = "android") && e.kind() == std::io::ErrorKind::PermissionDenied {
-      format!("Could not connect to {ip}:{port}: {e} (grant AMDEX "Local Network" permission in system settings)")
+      format!("Cannot connect to {ip}:{port}: {e} (please grant AMDEX 'Local Network' permission in system settings)")
     } else {
       format!("Could not connect to {ip}:{port}: {e}")
     }
@@ -2458,7 +2458,7 @@ pub async fn download_webdav_bundle(
       Ok(trimmed)
     }
     401 | 403 => Err("WebDAV authentication failed. Check the account or app password".to_string()),
-    404 => Err("No remote backup yet. Click "Encrypted upload to WebDAV" on the source device first".to_string()),
+    404 => Err("The remote has no backup file yet. On the source device, click 'Encrypted upload to WebDAV' first".to_string()),
     _ => Err(format!("Pull from WebDAV failed (HTTP {status})")),
   }
 }

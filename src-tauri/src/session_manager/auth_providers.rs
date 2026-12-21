@@ -983,7 +983,7 @@ impl SessionManager {
     #[cfg(not(any(target_os = "macos", windows, target_os = "ios", target_os = "android")))]
     {
       let _ = (app, nonce);
-      Err("On this platform, click "Open system browser login", then paste the token or cookies after logging in".to_string())
+      Err("On this platform, please click 'Open system browser to log in', then paste the token or cookie after logging in".to_string())
     }
   }
 
@@ -1020,7 +1020,7 @@ impl SessionManager {
       return self.apply_cue_token_and_verify(app, &uuid, &tok).await;
     }
     if raw_input.trim().to_ascii_lowercase().contains("cue.im/login-success") {
-      return Err("This login-success link contains no authorisation token or login_code. Click "Open Cue" on the page to send it back, or paste a callback address containing token=/login_code=  / the cue_session_id cookie".to_string());
+      return Err("This login-success link itself contains no authorisation token or login_code. Please click 'Open Cue' on the page to send it back, or paste a link containing token=...".to_string());
     }
 
     let key = AccountKey {
@@ -1340,7 +1340,7 @@ impl SessionManager {
             sender_name: if m.role == "assistant" {
               alias.clone()
             } else {
-              "我".to_string()
+              "Me".to_string()
             },
             content: clean_text,
             created_at_ms,
@@ -1790,7 +1790,7 @@ impl SessionManager {
     if prof.is_custom {
       if rp.is_empty() {
         Some(format!(
-          "[Role setting: {}]\nAnswer the following message independently, strictly as "{}".\n\n[User message]\n{content}",
+          "[Role setting: {}]\nAnswer the following message independently, strictly in the identity of '{}'.\n\n[User message]\n{content}",
           prof.name, prof.name
         ))
       } else {
@@ -3042,7 +3042,7 @@ impl SessionManager {
             .filter(|p| p.uuid == uuid)
             .map(|p| (p.state.clone(), p.code_verifier.clone(), p.redirect_uri.clone()))
         }
-        .ok_or_else(|| "No OAuth authorisation session is in progress. Click "Open system browser login" first".to_string())?;
+        .ok_or_else(|| "There is no OAuth authorisation session in progress. Please click 'Open system browser to log in' first".to_string())?;
         if let Some(ref st) = state {
           if st != &pending.0 {
             return Err("The state in the callback link does not match the current authorisation session. Use the link opened this time".to_string());
@@ -3176,7 +3176,7 @@ impl SessionManager {
         } else if can_auto_monitor {
           None
         } else {
-          Some("Google account picker opened in the system browser. macOS blocks third-party apps from reading Chrome folders directly: enable the AMDEX Browser Companion extension to auto-fill cookies, or click "Paste cookies manually" after logging in".to_string())
+          Some("The Google account picker was opened in the system default browser. macOS stops third-party apps from reading the Chrome folder directly, so enable the AMDEX browser companion extension to auto-fill cookies, or click 'Paste cookie manually' below after logging in".to_string())
         };
         Self::snapshot_from_locked(&locked)
       };

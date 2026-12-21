@@ -293,7 +293,7 @@ impl QqTokenCache {
       .and_then(|v| v.as_str())
       .map(str::trim)
       .filter(|s| !s.is_empty())
-      .ok_or_else(|| format!("QQ Bot Token 响应缺少 access_token: {body_text}"))?
+      .ok_or_else(|| format!("The QQ Bot token response is missing access_token: {body_text}"))?
       .to_string();
     let expires_in = val
       .get("expires_in")
@@ -886,7 +886,7 @@ pub fn resolve_im_group_mentions(
     let token_l = token.to_ascii_lowercase();
     if matches!(
       token_l.as_str(),
-      "全体" | "全体成员" | "所有人" | "all"
+      "全体" | "all members" | "所有人" | "all"
     ) {
       return (true, Vec::new());
     }
@@ -1198,7 +1198,7 @@ async fn handle_inbound_message(
   }
 
   if let Some(cmd) = parse_im_command(&msg.text) {
-    let help_text = "叠号控制指令：\n• /m：查看当前群成员与编号（配合 @1 或 @平台名 点名）\n• /mode [Parallel|Review|Relay|Commander]：查看或切换群聊模式\n• /commander 编号或名称：指定群Commander\n• /group [群名]：查看全部群聊 / 切换目标群\n• /accounts：查看全部账号，/chat 账号名：切单聊\n• /status：查看当前绑定目标与模式\n• @1 @3 问题 或 @muse 问题：指定 1 个或多个成员回复";
+    let help_text = "AMDEX control commands:\n• /m: view current group members and numbers (use @1 or @platform to mention)\n• /mode [Parallel|Review|Relay|Commander]: view or switch the group mode\n• /commander number or name: set the group commander\n• /group [name]: view all groups / switch target group\n• /accounts: view all accounts; /chat name: switch to direct chat\n• /status: view the current bound target and mode\n• @1 @3 question or @muse question: pick one or more members to reply";
     let needs_admin = matches!(
       cmd,
       ImCommand::ListMembers
@@ -1211,7 +1211,7 @@ async fn handle_inbound_message(
         | ImCommand::UseTarget(_)
     );
     let reply = if needs_admin && !is_im_admin(&cfg, &msg.sender_id) {
-      "Only allowlisted admin senders can run admin commands (with "allow everyone" on, regular members can only ask questions).".to_string()
+      "Only senders on the admin allowlist can run management commands (when 'allow everyone' is on, regular members can only ask questions).".to_string()
     } else {
       match cmd {
       ImCommand::Help => help_text.to_string(),
@@ -1245,7 +1245,7 @@ async fn handle_inbound_message(
                 .collect::<Vec<_>>()
                 .join("\n");
               format!(
-                "Group "{gname}" (mode: {}):\n{lines}\n\nSend `@1 @2 question` or `@muse question` to pick members.",
+                "Group '{gname}' (mode: {}):\n{lines}\n\nSend `@1 @2 question` or `@muse question` to pick who replies.",
                 workflow_mode_label(gmode)
               )
             }
@@ -1261,20 +1261,20 @@ async fn handle_inbound_message(
           if arg.is_empty() {
             match mgr.list_im_group_members(gid).await {
               Ok((gname, gmode, _)) => format!(
-                "Group "{gname}"当前模式：{}\n\n发送 `/mode <模式>` 切换：\n1. Parallel（Parallel Q&A）\n2. Review（Collaborative review）\n3. Relay（AIRelayRelay）\n4. Commander（CommanderCommander）",
+                "Group '{gname}' current mode: {}\n\nSend `/mode <mode>` to switch:\n1. Parallel (parallel Q&A)\n2. Review (collaborative review)\n3. Relay (AI relay)\n4. Commander (commander coordination)",
                 workflow_mode_label(gmode)
               ),
               Err(err) => err,
             }
           } else if let Some(next_mode) = parse_workflow_mode_arg(&arg) {
             match mgr.set_im_group_workflow(&app, gid, next_mode).await {
-              Ok((gname, label)) => format!("Group "{gname}" switched to: {label}"),
+              Ok((gname, label)) => format!("Group '{gname}' switched to: {label}"),
               Err(err) => err,
             }
           } else {
-            "Unrecognised mode "".to_string()
+            "Unrecognised mode ".to_string()
               + &arg
-              + "」。可选：Parallel / Review / Relay / Commander（或数字 1~4）。"
+              + "'. Options: Parallel / Review / Relay / Commander (or numbers 1-4)."
           }
         }
       }
@@ -1285,7 +1285,7 @@ async fn handle_inbound_message(
           let gid = cfg.target_group_id.as_deref().unwrap_or("");
           match mgr.set_im_group_commander(&app, gid, &arg).await {
             Ok((gname, label)) => {
-              format!("Group "{gname}"已切换为Commander模式，Commander：{label}")
+              format!("Group '{gname}' switched to Commander mode. Commander: {label}")
             }
             Err(err) => err,
           }
@@ -1353,7 +1353,7 @@ async fn handle_inbound_message(
                 .unwrap_or_else(|| "Group not found".to_string()),
               None => "No group bound".to_string(),
             };
-            format!("Group "{gname}"")
+            format!("Group '{gname}'")
           }
           ImChannelTargetKind::Direct => {
             if let Some(ref key) = cfg.target_account {
@@ -1361,7 +1361,7 @@ async fn handle_inbound_message(
                 .lookup_account_display(key)
                 .await
                 .unwrap_or_else(|| format!("{}::{}", key.provider_id.as_str(), key.uuid));
-              format!("Direct "{alias}"")
+              format!("Direct chat '{alias}'")
             } else {
               "No direct-chat account bound".to_string()
             }
@@ -1387,7 +1387,7 @@ async fn handle_inbound_message(
             .rebind_im_channel_group(&app, &channel_id, &keyword)
             .await
           {
-            Ok((_gid, name)) => format!("Bound group switched to: "{name}""),
+            Ok((_gid, name)) => format!("Bound group switched to: '{name}'"),
             Err(err) => err,
           }
         }
@@ -1400,7 +1400,7 @@ async fn handle_inbound_message(
             .rebind_im_channel_account(&app, &channel_id, &keyword)
             .await
           {
-            Ok((_key, label)) => format!("Bound direct-chat account switched to: "{label}""),
+            Ok((_key, label)) => format!("Bound direct-chat account switched to: '{label}'"),
             Err(err) => err,
           }
         }
@@ -1413,13 +1413,13 @@ async fn handle_inbound_message(
             .rebind_im_channel_group(&app, &channel_id, &keyword)
             .await
           {
-            Ok((_gid, name)) => format!("Bound group switched to: "{name}""),
+            Ok((_gid, name)) => format!("Bound group switched to: '{name}'"),
             Err(_) => match mgr
               .rebind_im_channel_account(&app, &channel_id, &keyword)
               .await
             {
-              Ok((_key, label)) => format!("Bound direct-chat account switched to: "{label}""),
-              Err(_) => format!("No group or account containing "{keyword}" was found. Send `/groups` or `/accounts` to see the lists."),
+              Ok((_key, label)) => format!("Bound direct-chat account switched to: '{label}'"),
+              Err(_) => format!("No group or account containing '{keyword}' was found. Send `/groups` or `/accounts` to see the lists."),
             },
           }
         }
@@ -1482,7 +1482,7 @@ async fn handle_inbound_message(
         cancel_fwd.abort();
         if !*stop_rx.borrow() {
           let _ = sink
-            .send_text("当前通道尚No direct-chat account bound，请在叠号「设置 → 外部消息通道」选择目标账号。")
+            .send_text("This channel has no bound direct-chat account yet. Pick a target account in AMDEX Settings, External Message Channels.")
             .await;
         }
         return;
@@ -1544,7 +1544,7 @@ async fn run_wechat_ilink_worker(
       st.running = false;
       st.connected = false;
       st.state_label = "WeChat not logged in".to_string();
-      st.last_error = Some("Please click "WeChat QR bind" first to get an authorisation token".to_string());
+      st.last_error = Some("Please tap 'Bind with WeChat QR scan' first to get an authorisation token".to_string());
     });
     return;
   }
@@ -1653,7 +1653,7 @@ async fn run_wechat_ilink_worker(
               st.running = false;
               st.connected = false;
               st.state_label = "Login expired".to_string();
-              st.last_error = Some("WeChat iLink 会话已过期，请重新扫码绑定".to_string());
+              st.last_error = Some("The WeChat iLink session expired. Please scan the QR code again to re-bind".to_string());
             });
             break;
           }
@@ -1778,7 +1778,7 @@ async fn run_qq_bot_worker(
       st.running = false;
       st.connected = false;
       st.state_label = "Incomplete configuration".to_string();
-      st.last_error = Some("请填写 QQ Bot的 AppID 与 AppSecret".to_string());
+      st.last_error = Some("Please enter the QQ Bot AppID and AppSecret".to_string());
     });
     return;
   }
@@ -2029,7 +2029,7 @@ async fn run_qq_bot_worker(
               last_seq = None;
               runtime.update_status_for_gen(gen_id, &channel_id, |st| {
                 st.connected = false;
-                st.state_label = "鉴权失效，Reconnecting".to_string();
+                st.state_label = "Authentication expired, reconnecting".to_string();
                 st.last_error = Some("QQ Gateway Invalid Session. Please check the AppID/Secret and permissions".to_string());
               });
               break;
@@ -2111,7 +2111,7 @@ async fn run_qq_bot_worker(
 
     runtime.update_status_for_gen(gen_id, &channel_id, |st| {
       st.connected = false;
-      st.state_label = "已断开，Reconnecting".to_string();
+      st.state_label = "Disconnected, reconnecting".to_string();
     });
     let wait = backoff_secs;
     backoff_secs = (backoff_secs * 2).min(30);
@@ -2135,7 +2135,7 @@ mod tests {
   fn sample_cfg(kind: ImChannelKind) -> ImChannelConfig {
     ImChannelConfig {
       id: "ch1".to_string(),
-      name: "测试通道".to_string(),
+      name: "Test channel".to_string(),
       kind,
       enabled: true,
       target_kind: ImChannelTargetKind::Group,

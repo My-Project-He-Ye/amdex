@@ -86,7 +86,7 @@ pub fn build_commander_system_instruction(
       .join("\n");
 
     return format!(
-      "请帮我先把下面这个需求拆解成可并行推进的分工任务，分别交给我身边的同事去完成：\n\n需求：{goal_trim}\n\n可协助的同事：\n{roster}\n\n请按以下要求整理分工：\n1. 这一步只需要你拆解任务并分配给他们，不要代替他们直接把全部成品写出来。\n2. 请直接用以下格式逐行写出每个人的具体任务与产出要求：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实际需求时，才直接简短回复。"
+      "Please break the following request into parallel work tasks and assign them to the colleagues around me:\n\nRequest: {goal_trim}\n\nColleagues who can help:\n{roster}\n\nOrganise the split as follows:\n1. In this step, only break down and assign the tasks; do not write the full finished output for them.\n2. Write each person\u0027s specific task and output requirements line by line in this format:\n{example_lines}\n3. Only reply briefly and directly if the user is just greeting (for example \u0027hello\u0027) with no actual request."
     );
   }
 
@@ -126,7 +126,7 @@ pub fn build_commander_system_instruction(
     .join("\n");
 
   format!(
-    "请担任本次协作的任务统筹（第 {round}/{max_rounds} 轮），根据下方目标为团队成员拆解并分配并行子任务。\n\n用户目标：\n{goal_trim}\n\n可分配的Collaborator：\n{roster}\n\n执行规则：\n1. 这一步请重点做好拆解与分工，不要代替Collaborator直接把最终成品全部写完。\n2. 请按下面格式为每位被分配任务的Collaborator单独写一行指令（请原样保留 @ 后的完整成员标识，不要改用 A/B 等字母代号）：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实质任务时，才直接简短回复。"
+    "Act as the task coordinator for this collaboration (round {round}/{max_rounds}). Break the goal below into parallel sub-tasks and assign them to team members.\n\nUser goal:\n{goal_trim}\n\nCollaborators you can assign:\n{roster}\n\nRules:\n1. Focus on breaking down and assigning; do not write the full final output for the collaborators.\n2. Write one instruction line per assigned collaborator in this format (keep the full member identifier after @ unchanged; do not replace it with letters like A/B):\n{example_lines}\n3. Only reply briefly and directly if the user is just greeting (for example \u0027hello\u0027) with no real task."
   )
 }
 
@@ -272,7 +272,7 @@ fn match_worker<'a>(
     None
   };
 
-  // 1. Unique slot match (e.g. @A, CollaboratorA, @CollaboratorA, or bare A when allow_bare_slot=true)
+  // 1. Unique slot match (e.g. @A, 协作者A, @协作者A, or bare A when allow_bare_slot=true)
   if let Some(slot_cand) = slot_candidate {
     if !slot_cand.is_empty() {
       if let Some(found) = workers
@@ -750,7 +750,7 @@ mod tests {
 1. **@A（Muse）**：
 - 搭建 Rust CLI 骨架
 - 设计目录结构
-- **CollaboratorB**：搜集主流 Rust 学习路径与踩坑点
+- **协作者B**：搜集主流 Rust 学习路径与踩坑点
 
 请按分工推进。"#;
 
@@ -778,7 +778,7 @@ mod tests {
 
     let prompt = build_commander_system_instruction(1, 2, "帮我做一份Rust学习计划", &workers, true);
     assert!(!prompt.contains("群聊"));
-    assert!(!prompt.contains("指挥官"));
+    assert!(!prompt.contains("Commander"));
     assert!(!prompt.contains("派单"));
     assert!(!prompt.contains("调度"));
     assert!(!prompt.contains("dispatch"));

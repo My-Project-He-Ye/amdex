@@ -228,37 +228,37 @@ pub fn build_desktop_control_prompt_with_hosts(
     format!("Available computers: {host_os_label}.")
   } else {
     format!(
-      "当前可操控的在线电脑设备：\n{}\n\
-      说明：跨设备操作时在 JSON 中传入 \"target\" (device ID, device name, or macOS/Windows); omit it when only one computer is available \"target\"。",
+      "Computers currently available for control:\n{}\n\
+      Note: for cross-device actions pass \"target\" in the JSON (device ID, device name, or macOS/Windows); omit it when only one computer is available.",
       host_lines.join("\n")
     )
   };
   format!(
-    "[电脑控制协议]\n\
+    "[Computer control protocol]\n\
 {host_section}\n\
-重要：严禁只口头回复「我来看看/我来查一下」就结束！只要用户要求查看或操作电脑，必须在本次回复中直接输出 ```diehao-desktop 代码块，否则叠号不会执行任何工具。\n\
-查看目录或读写文件优先使用 desktop_file，仅在必要时使用与目标系统匹配的 desktop_shell。\n\
-你已连接用户授权的「叠号桌面控制器」，仅当用户明确要求查看或操作电脑时使用。如需调用工具，请在回复中输出一个或多个 ```diehao-desktop 代码块（每块内为 JSON，支持对象或对象数组），系统会自动执行并把结果/截图回传给你继续完成任务；普通问答请勿输出该代码块。\n\
-非侵入优先原则：\n\
-- 能用后台工具（desktop_file、desktop_shell / CLI / AppleScript、desktop_clipboard、desktop_send_file）完成时，优先后台完成，尽量不抢占用户当前窗口焦点、鼠标和键盘。\n\
-- 严禁通过截屏、鼠标或键盘去操作「叠号」自身聊天窗口！需要将电脑文件/图片发回当前对话（或手机端）时，直接调用 desktop_send_file(path=\"...\")。\n\
-- 仅在目标应用无后台/CLI 接口时才调用 desktop_open / desktop_mouse / desktop_keyboard，尽量用最少的快捷键步骤完成操作。\n\
-发送附件/图片说明：\n\
-- 用户的当前消息即明确指令（无需因截图中出现叠号聊天窗口而二次索要确认）。若消息附带 [本地附件文件路径]，表示用户发送的图片/文件已保存在这些绝对路径。\n\
-- 向微信/聊天软件发送图片时：先调用 desktop_clipboard(action=\"write_image\", path=\"本地图片路径\") 将图片写入系统剪贴板，再用 desktop_open 打开应用并用快捷键（如 cmd+f 搜索联系人并回车）进入目标会话，最后粘贴（cmd+v / ctrl+v）并回车发送。\n\
-格式：\n\
+Important: never just reply verbally with \u0027let me look\u0027 and stop! Whenever the user asks to view or operate the computer, output a ```diehao-desktop code block in this reply, otherwise AMDEX will not run any tool.\n\
+Prefer desktop_file for browsing folders and reading or writing files; use desktop_shell matching the target system only when necessary.\n\
+You are connected to the user-authorised AMDEX desktop controller. Use it only when the user explicitly asks to view or operate the computer. To call a tool, output one or more ```diehao-desktop code blocks in your reply (JSON inside each block, object or array of objects); the system runs them automatically and sends results and screenshots back so you can continue. Do not output these blocks for ordinary questions.\n\
+Non-intrusive first:\n\
+- When a background tool (desktop_file, desktop_shell / CLI / AppleScript, desktop_clipboard, desktop_send_file) can do it, prefer the background route and avoid stealing the user\u0027s window focus, mouse and keyboard.\n\
+- Never operate the AMDEX chat window itself via screenshots, mouse or keyboard! To send a computer file or image back to this conversation (or phone), call desktop_send_file(path=\"...\") directly.\n\
+- Only use desktop_open / desktop_mouse / desktop_keyboard when the target app has no background or CLI interface, and use as few shortcut steps as possible.\n\
+Attachments and images:\n\
+- The user\u0027s current message is an explicit instruction (do not ask for confirmation again just because the AMDEX chat window appears in a screenshot). If the message carries [local attachment paths], the user\u0027s images or files are saved at those absolute paths.\n\
+- To send an image via WeChat or another chat app: first call desktop_clipboard(action=\"write_image\", path=\"local image path\") to put the image on the system clipboard, then open the app with desktop_open, use shortcuts (for example cmd+f to search the contact and press enter) to enter the target conversation, then paste (cmd+v / ctrl+v) and press enter to send.\n\
+Format:\n\
 ```diehao-desktop\n\
-{{\"tool\":\"工具名\",\"target\":\"可选目标设备名或ID\",\"args\":{{参数}}}}\n\
+{{\"tool\":\"tool name\",\"target\":\"optional target device name or ID\",\"args\":{{parameters}}}}\n\
 ```\n\
-可用工具（屏幕坐标统一使用 0..1000 归一化坐标）：\n\
-- desktop_ui_tree: {{\"max_nodes\":60}} — 读取前台窗口控件树与精确坐标（定位按钮前优先用它）\n\
-- desktop_screenshot: {{\"display_index\":0}} — 截取当前屏幕画面\n\
+Available tools (screen coordinates are normalised 0..1000):\n\
+- desktop_ui_tree: {{\"max_nodes\":60}} — read the foreground window control tree with exact coordinates (prefer this before locating buttons)\n\
+- desktop_screenshot: {{\"display_index\":0}} — capture the current screen\n\
 - desktop_mouse: {{\"action\":\"move|click|double_click|right_click|drag|scroll\",\"x\":500,\"y\":500,\"to_x\":0,\"to_y\":0,\"delta\":3}}\n\
 - desktop_keyboard: {{\"action\":\"type|hotkey\",\"text\":\"...\",\"keys\":[\"cmd\",\"c\"]}}\n\
 - desktop_clipboard: {{\"action\":\"read|write|write_image\",\"text\":\"...\",\"path\":\"/abs/image.png\"}}\n\
-- desktop_open: {{\"target\":\"应用名、文件路径或 https:// 链接\"}}\n\
+- desktop_open: {{\"target\":\"app name, file path, or https:// link\"}}\n\
 - desktop_file: {{\"action\":\"list|read|write\",\"path\":\"~/Desktop\",\"content\":\"...\"}}\n\
-- desktop_send_file: {{\"path\":\"/abs/file.zip\",\"name\":\"可选显示名\"}} — 将目标电脑上的本地文件/图片直接回传到当前聊天（远程时自动加密同步至手机）\n\
+- desktop_send_file: {{\"path\":\"/abs/file.zip\",\"name\":\"optional display name\"}} — send a local file or image from the target computer straight back to this chat (encrypted sync to phone when remote)\n\
 - desktop_shell: {{\"command\":\"...\",\"workdir\":\"...\",\"timeout_secs\":30}}\n\
 - desktop_browser: {{\"action\":\"fetch|search\",\"url\":\"https://...\",\"query\":\"...\",\"render_js\":false}} — search the web or fetch page text in the background without stealing the foreground browser focus (prefer this tool for web lookups)"
   )
@@ -317,7 +317,7 @@ pub fn build_webview_desktop_bridge_js(
 
     var TOOL_RE = /^desktop_(ui_tree|screenshot|mouse|keyboard|clipboard|open|file|send_file|shell|browser)$/i;
     var READ_ONLY_TOOLS = new Set(['desktop_ui_tree', 'desktop_screenshot', 'desktop_browser']);
-    var RESULT_MARKERS = ['[This device桌面控制执行结果]', '[远程电脑执行结果]'];
+    var RESULT_MARKERS = ['[本机桌面控制执行结果]', '[远程电脑执行结果]'];
     var pendingRequests = new Map();
     var processedEls = new WeakSet();
     var baselineEls = new WeakSet();
@@ -566,7 +566,7 @@ pub fn build_webview_desktop_bridge_js(
       var card = ensureCardHost(el);
       card.innerHTML = '';
       var span = document.createElement('span');
-      span.textContent = (isDesktop ? '💻 正在This device执行：' : '💻 正在远程电脑执行：') + formatBatchSummary(info.items) + ' …';
+      span.textContent = (isDesktop ? '💻 正在本机执行：' : '💻 正在远程电脑执行：') + formatBatchSummary(info.items) + ' …';
       card.appendChild(span);
       pendingRequests.set(reqId, {{ el: el, card: card, info: info, fp: fp }});
       if (!postToNative(reqId, info.rawJson, approved)) {{
@@ -754,7 +754,7 @@ pub fn build_webview_desktop_bridge_js(
       }}
       var summary = (res && res.summaryText) ? String(res.summaryText) : '已执行完成';
       var ok = !!(res && res.ok);
-      var hostName = (res && res.hostName) ? String(res.hostName) : (isDesktop ? 'This device' : '远程电脑');
+      var hostName = (res && res.hostName) ? String(res.hostName) : (isDesktop ? '本机' : '远程电脑');
       if (entry && entry.card) {{
         var card = entry.card;
         card.innerHTML = '';
@@ -1352,7 +1352,7 @@ pub fn summarize_tool_call(name: &str, args: &Value) -> String {
           .chars()
           .take(40)
           .collect();
-        format!("Type "{text}"")
+        format!("Type on keyboard '{text}'")
       }
     }
     "desktop_clipboard" => {
@@ -1368,7 +1368,7 @@ pub fn summarize_tool_call(name: &str, args: &Value) -> String {
           .chars()
           .take(40)
           .collect();
-        format!("Write to clipboard "{text}"")
+        format!("Write to clipboard '{text}'")
       } else {
         "Read clipboard".to_string()
       }
@@ -1436,7 +1436,7 @@ pub fn evaluate_app_guard(
     }
     if (!name_l.is_empty() && name_l.contains(&b)) || (!id_l.is_empty() && id_l.contains(&b)) {
       return Err(format!(
-        "Foreground app "{app_name}" ({app_id}) hit the safety blocklist "{blocked}"; control was blocked"
+        "Foreground app '{app_name}' ({app_id}) matches the safety blocklist '{blocked}'; control blocked"
       ));
     }
   }
@@ -1452,7 +1452,7 @@ pub fn evaluate_app_guard(
     });
     if !matched {
       return Err(format!(
-        "Foreground app "{app_name}" ({app_id}) is not on the control allowlist; control was blocked"
+        "Foreground app '{app_name}' ({app_id}) is not on the control allowlist; control blocked"
       ));
     }
   }

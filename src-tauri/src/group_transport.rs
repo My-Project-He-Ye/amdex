@@ -738,20 +738,20 @@ where
   };
   let full_sys = if include_desktop_tools {
     format!(
-      "{base_sys}\n\n当前操作系统：{os_label}。\n\
-      你可以使用桌面控制工具操作当前电脑。关键规范：\n\
-      1. 所有屏幕坐标均使用 0..1000 归一化坐标（左上角 0,0；右下角 1000,1000）。\n\
-      2. 非侵入优先：凡是能通过后台工具（desktop_browser、desktop_file、desktop_shell / CLI / AppleScript、desktop_clipboard 或已挂载的 MCP 扩展工具）完成的任务，优先后台完成，避免抢占用户当前鼠标、键盘与窗口焦点；仅在目标应用没有后台/CLI 接口时再使用 desktop_open / desktop_mouse / desktop_keyboard，并尽量用快捷键以最少步骤完成。\n\
-      3. 定位窗口按钮/输入框前，优先调用 desktop_ui_tree 获取原生控件树与精确坐标；需要视觉确认或控件树不足时再调用 desktop_screenshot。\n\
-      4. 查找网页文档、下载链接或搜索信息优先调用 desktop_browser（完全后台不弹窗）；目录浏览与文件读写优先使用 desktop_file，仅在必要时使用与 {os_label} 匹配的 desktop_shell 命令。\n\
-      5. 严禁通过截屏、鼠标或键盘去操作「叠号」自身聊天窗口！当用户（包含手机端远程对话）要求把电脑上的本地文件、压缩包或图片发回给用户时，直接调用 desktop_send_file(path=\"...\") 原生工具即可，系统会自动把该文件/图片作为消息附件回传到当前对话（并自动加密同步至手机端）。\n\
-      6. 用户在当前聊天消息中发出的指令和附带的 [本地附件文件路径] 均已获得明确授权；不要仅因截图中看到叠号自身窗口而向用户重复确认。仅当要把文件发送到**微信等第三方软件**时，才使用 desktop_clipboard / desktop_open / 快捷键粘贴发送。\n\
-      7. 每次仅执行必要动作，完成后直接给出最终结果，不要复述工具调用轨迹。{mcp_summary_note}"
+      "{base_sys}\n\nCurrent operating system: {os_label}.\n\
+      You can operate this computer with desktop control tools. Key rules:\n\
+      1. All screen coordinates use normalised 0..1000 coordinates (top-left 0,0; bottom-right 1000,1000).\n\
+      2. Non-intrusive first: whenever a background tool (desktop_browser, desktop_file, desktop_shell / CLI / AppleScript, desktop_clipboard, or a mounted MCP extension tool) can do the task, prefer the background route and avoid taking over the user\u0027s mouse, keyboard and window focus. Only use desktop_open / desktop_mouse / desktop_keyboard when the target app has no background or CLI interface, with as few shortcut steps as possible.\n\
+      3. Before locating window buttons or input boxes, call desktop_ui_tree first for the native control tree and exact coordinates; use desktop_screenshot only when visual confirmation is needed or the control tree is not enough.\n\
+      4. Prefer desktop_browser for web documents, download links and search (fully background, no popups); prefer desktop_file for folders and file read/write, and use desktop_shell commands matching {os_label} only when necessary.\n\
+      5. Never operate the AMDEX chat window itself via screenshots, mouse or keyboard! When the user (including remote phone conversations) asks to send a local file, archive or image back, call the native desktop_send_file(path=\"...\") tool directly; the system sends it as a message attachment to this conversation (with encrypted sync to the phone).\n\
+      6. Instructions in the user\u0027s current chat message and any [local attachment paths] are already explicitly authorised; do not ask for confirmation again just because the AMDEX window appears in a screenshot. Only use desktop_clipboard / desktop_open / shortcut paste when sending a file to a third-party app such as WeChat.\n\
+      7. Run only the necessary actions each time, then give the final result directly without recounting the tool-call trail.{mcp_summary_note}"
     )
   } else {
     format!(
-      "{base_sys}\n\n当前操作系统：{os_label}。{mcp_summary_note}\n\
-      每次仅执行必要的 MCP 工具调用，完成后直接给出清晰结果，不要复述多余调用轨迹。"
+      "{base_sys}\n\nCurrent operating system: {os_label}.{mcp_summary_note}\n\
+      Run only the necessary MCP tool calls each time, then give a clear result directly without recounting extra call trails."
     )
   };
 
@@ -1050,7 +1050,7 @@ where
       };
 
       if !approved {
-        trace_log.push(format!("• [步骤 {step}] Declined: {compact_summary}"));
+        trace_log.push(format!("• [Step {step}] Declined: {compact_summary}"));
         let step_lbl = format_step_label(step, current_limit);
         on_progress(
           step_u8,
@@ -1349,7 +1349,7 @@ where
 
   let mut child = cmd
     .spawn()
-    .map_err(|e| format!("Failed to start local CLI "{}": {e}", agent.command))?;
+    .map_err(|e| format!("Failed to start local CLI '{}': {e}", agent.command))?;
 
   if let (Some(mut stdin_handle), Some(input_text)) = (child.stdin.take(), stdin_payload) {
     std::thread::spawn(move || {

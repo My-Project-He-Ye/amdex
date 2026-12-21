@@ -25,7 +25,7 @@ fn provider_short_label(pid: &ProviderId) -> &'static str {
   } else if pid.is_cue() {
     "Cue"
   } else if pid.is_xiaodou() {
-    "小豆"
+    "Xiaodou"
   } else if pid.is_dot() {
     "Dot"
   } else if pid.is_gemini() {
@@ -381,7 +381,7 @@ impl SessionManager {
             tags,
             pinned: Some(pinned),
             previous_note: None,
-            summary: Some("已自动New note".to_string()),
+            summary: Some("New note created automatically".to_string()),
             error: None,
           });
         }
@@ -1387,7 +1387,7 @@ impl SessionManager {
       }
 
       if !approved {
-        result_blocks.push(format!("[工具 {}] 用户Decline执行（{summary}）", act.tool));
+        result_blocks.push(format!("[Tool {}] User declined execution ({summary})", act.tool));
         continue;
       }
 
@@ -1422,7 +1422,7 @@ impl SessionManager {
           if let Err(err) =
             crate::extensions::verify_remote_control_sync_access(app, &webdav_cfg.url).await
           {
-            result_blocks.push(format!("[工具 {}] {err}", act.tool));
+            result_blocks.push(format!("[Tool {}] {err}", act.tool));
             continue;
           }
           if local_dev_id.is_empty() {
@@ -1518,7 +1518,7 @@ impl SessionManager {
           &act.tool,
           &act.args,
           &cu_settings,
-          Some("网页/单聊Assistant"),
+          Some("Web/direct-chat assistant"),
         )
         .await
         {
@@ -1842,7 +1842,7 @@ impl SessionManager {
       let (cu_settings, remote_hosts, webdav_cfg, local_dev_id, caller_name) = {
         let locked = self.inner.lock().await;
         let caller = Self::resolve_member_alias_locked(&locked, &key)
-          .unwrap_or_else(|| "网页Assistant".to_string());
+          .unwrap_or_else(|| "Web assistant".to_string());
         (
           locked.store.settings.computer_use.clone(),
           Self::collect_online_remote_control_hosts(&locked),
@@ -1884,7 +1884,7 @@ impl SessionManager {
           (
             false,
             "This device".to_string(),
-            format!("Needs the user to click "Allow execution" to confirm: {}", need_confirm_labels.join("；")),
+            format!("Needs the user to click 'Allow execution' to confirm: {}", need_confirm_labels.join("；")),
           )
         } else {
           let mut parts = Vec::new();
@@ -1916,7 +1916,7 @@ impl SessionManager {
                   crate::extensions::verify_remote_control_sync_access(app, &webdav_cfg.url).await
                 {
                   all_ok = false;
-                  parts.push(format!("[工具 {}] {err}", act.tool));
+                  parts.push(format!("[Tool {}] {err}", act.tool));
                   continue;
                 }
                 if local_dev_id.is_empty() {
@@ -1972,7 +1972,7 @@ impl SessionManager {
               None => {
                 if !cu_settings.enabled {
                   all_ok = false;
-                  parts.push(format!("[Tool {}] "Allow AI to control this computer" is off on this device", act.tool));
+                  parts.push(format!("[Tool {}] 'Allow AI to control this computer' is not enabled on this device", act.tool));
                   continue;
                 }
                 last_host = "This device".to_string();
@@ -1980,7 +1980,7 @@ impl SessionManager {
                   &act.tool,
                   &act.args,
                   &cu_settings,
-                  Some("单聊/直连Assistant"),
+                  Some("Direct-chat assistant"),
                 )
                 .await
                 {
@@ -2008,7 +2008,7 @@ impl SessionManager {
           );
           let body = parts.join("\n\n");
           let summary = format!(
-            "[This device桌面控制执行结果]\n{body}\n\nBased on the result above, continue with the next step (output a ```diehao-desktop code block), or if the task is complete, report the result to the user directly (no more code blocks)."
+            "[Desktop control result on this device]\n{body}\n\nBased on the result above, continue with the next step (output a ```diehao-desktop code block), or if the task is complete, report the result to the user directly (no more code blocks)."
           );
           (all_ok, last_host, summary)
         }
@@ -2238,7 +2238,7 @@ impl SessionManager {
         .iter()
         .find(|a| a.id == action_id)
         .cloned()
-        .ok_or_else(|| "Note not found操作记录".to_string())?
+        .ok_or_else(|| "Note operation record not found".to_string())?
     };
     let store_mutated = Self::resolve_single_note_action_locked(store, &mut next_action, approve)?;
     if let Some(msg) = Self::find_message_mut_locked(store, scope, target_id, msg_id) {
@@ -2264,7 +2264,7 @@ impl SessionManager {
         .iter()
         .find(|a| a.id == action_id)
         .cloned()
-        .ok_or_else(|| "Note not found操作记录".to_string())?
+        .ok_or_else(|| "Note operation record not found".to_string())?
     };
     Self::undo_single_note_action_locked(store, &mut next_action)?;
     if let Some(msg) = Self::find_message_mut_locked(store, scope, target_id, msg_id) {
@@ -2385,7 +2385,7 @@ impl SessionManager {
       if let Some(pid) = ProviderId::parse(&id) {
         locked.selected_provider_id = pid;
       }
-      locked.notice = Some(format!("Custom isolated site "{name}" added"));
+      locked.notice = Some(format!("Added custom isolated site '{name}'"));
       Self::snapshot_from_locked(&locked)
     };
     self.emit_snapshot(app, &snap);
@@ -2459,7 +2459,7 @@ impl SessionManager {
       self.mark_store_dirty();
       #[cfg(desktop)]
       Self::apply_desktop_layout_locked(app, &locked);
-      locked.notice = Some(format!("Custom site "{}" deleted", removed.name));
+      locked.notice = Some(format!("Deleted custom site '{}'", removed.name));
       Self::snapshot_from_locked(&locked)
     };
     #[cfg(desktop)]
@@ -3280,7 +3280,7 @@ impl SessionManager {
     let prompt = format!(
       "Translate the following text naturally and accurately into {target_lang_name}. Output only the translated plain text: no original text, no timestamps, explanations, quotes, prefixes or suffixes:\n\n{clipped_text}"
     );
-    let sys = "你是专业多语种实时翻译Assistant，只输出翻译后的纯文本。";
+    let sys = "You are a professional multilingual real-time translation assistant. Output only the translated plain text.";
     let mut last_err = String::new();
     for offset in 0..total {
       match &candidates[(start + offset) % total] {
@@ -3306,7 +3306,7 @@ impl SessionManager {
             let has_auth = crate::protocol_dot::has_oauth_credentials(&dot_profile_dir)
               || crate::protocol_dot::has_dot_auth_cookie(&cookie_header);
             if !has_auth {
-              last_err = format!("{provider_label} account "{alias}" is missing login credentials");
+              last_err = format!("{provider_label} account '{alias}' is missing login credentials");
               continue;
             }
             match crate::protocol_dot::send_and_stream_reply_with_meta(
@@ -3344,11 +3344,11 @@ impl SessionManager {
             let cookie_header = match self.read_protocol_cookie_header_for_key(app, key).await {
               Ok(c) if !c.trim().is_empty() => c,
               Ok(_) => {
-                last_err = format!("{provider_label} account "{alias}" is missing login cookies");
+                last_err = format!("{provider_label} account '{alias}' is missing login cookies");
                 continue;
               }
               Err(err) => {
-                last_err = format!("{provider_label} account "{alias}" failed to read cookies: {err}");
+                last_err = format!("Failed to read cookies for {provider_label} account '{alias}': {err}");
                 continue;
               }
             };
@@ -3425,16 +3425,16 @@ impl SessionManager {
             }
             crate::protocol_client::ProtocolOutcome::Ok(_) => {
               Self::clear_translate_thread_cache_for_account(&key.provider_id, &key.uuid);
-              last_err = format!("{provider_label} account "{alias}" returned empty content");
+              last_err = format!("{provider_label} account '{alias}' returned empty content");
             }
             crate::protocol_client::ProtocolOutcome::NeedsAuth(msg)
             | crate::protocol_client::ProtocolOutcome::FallbackWebView(msg) => {
               Self::clear_translate_thread_cache_for_account(&key.provider_id, &key.uuid);
-              last_err = format!("{provider_label} account "{alias}": {msg}");
+              last_err = format!("{provider_label} account '{alias}': {msg}");
             }
             crate::protocol_client::ProtocolOutcome::NeedsApproval { .. } => {
               Self::clear_translate_thread_cache_for_account(&key.provider_id, &key.uuid);
-              last_err = format!("{provider_label} account "{alias}" triggered a safety approval");
+              last_err = format!("{provider_label} account '{alias}' triggered a safety approval");
             }
           }
         }
@@ -3468,10 +3468,10 @@ impl SessionManager {
               });
             }
             Ok(_) => {
-              last_err = format!("External agent "{}" returned empty content", ext.name);
+              last_err = format!("External agent '{}' returned empty content", ext.name);
             }
             Err(err) => {
-              last_err = format!("External agent "{}" failed: {err}", ext.name);
+              last_err = format!("External agent '{}' failed: {err}", ext.name);
             }
           }
         }
@@ -3675,7 +3675,7 @@ impl SessionManager {
     if engine == "muse_side_chat" {
       if candidates.is_empty() {
         return Err(if selected_ids.is_empty() {
-          "未找到已登录的 Agent 账号，请在 AI Assistant中添加并登录账号，或在设置中手动勾选".to_string()
+          "No logged-in agent account found. Add and log in an account in AI Assistant, or select one manually in settings".to_string()
         } else {
           "The selected translation agent account does not exist. Please re-select in Settings".to_string()
         });
