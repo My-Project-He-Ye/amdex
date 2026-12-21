@@ -396,6 +396,20 @@ impl SessionManager {
     }
   }
 
+  /// Lock system: hide/show all account panes (native webviews sit above DOM overlays).
+  pub async fn set_panes_visible(&self, app: &AppHandle, visible: bool) -> Result<(), String> {
+    let labels: Vec<String> = {
+      let locked = self.inner.lock().await;
+      locked.warm_pool.values().map(|e| e.webview_label.clone()).collect()
+    };
+    for label in labels {
+      if let Some(wv) = app.get_webview(&label) {
+        if visible { let _ = wv.show(); } else { let _ = wv.hide(); }
+      }
+    }
+    Ok(())
+  }
+
   pub async fn proxy_chain_health(self: &Arc<Self>, app: &AppHandle) -> Result<String, String> {
     let enabled = { self.inner.lock().await.store.settings.vpn_enabled };
     if !enabled { return Ok("off".to_string()); }

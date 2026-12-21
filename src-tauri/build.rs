@@ -12,6 +12,7 @@ const APP_COMMANDS: &[&str] = &[
   "proxy_chain_health",
   "set_pane_zoom",
   "check_pane_limit",
+  "set_panes_visible",
   "vpn_disconnect",
   "vpn_connect_wg",
   "vpn_connect_warp",

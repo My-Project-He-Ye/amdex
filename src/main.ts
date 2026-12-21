@@ -5080,6 +5080,7 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
               <span class="wx-chat-preview ${presence.state === "limited" ? "limited" : isAlertSub ? "warn" : ""}">${escapeHtml(preview)}</span>
               <span class="wx-chat-sub-ops">
                 <button class="wx-pin-btn ${pinned ? "pinned" : ""}" data-desktop-pin-id="${escapeHtml(id)}" title="${pinned ? t("取消置顶") : t("置顶会话")}" type="button">${pinned ? t("已置顶") : t("置顶")}</button>
+                <button class="wx-chat-del-btn" data-lock-acc="${escapeHtml(acc.providerId)}:${escapeHtml(acc.uuid)}" title="Lock / Unlock account" type="button">${amdexIsAccLocked(acc.providerId, acc.uuid) ? "🔒" : "🔓"}</button>
                 <button class="wx-chat-del-btn ${presence.state === "offline" ? "always-show" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-remove-uuid="${escapeHtml(acc.uuid)}" title="${tHtml("移除该账号")}" type="button">${ICON_TRASH}</button>
               </span>
             </div>
@@ -5297,7 +5298,7 @@ function renderDesktopContactsTab(
                               usesNativeDirectStage(acc) ? t("⚡协议") : t("网页"),
                             ].filter(Boolean);
                             return `
-                              <div class="wx-contact-row account-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${presence.state === "limited" ? "is-limited" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}" ${canReorderAccs ? `draggable="true"` : ""}>
+                              <div class="wx-contact-row account-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${presence.state === "limited" ? "is-limited" : ""} ${amdexIsAccLocked(acc.providerId, acc.uuid) ? "amdex-locked-row" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}" ${canReorderAccs ? `draggable="true"` : ""}>
                                 ${(() => {
                                   const av = resolveAccountAvatarUrl(acc);
                                   return `<div class="wx-contact-avatar ${av ? "has-photo" : ""} ${isAlertSub ? "warn" : ""}">
@@ -5321,6 +5322,7 @@ function renderDesktopContactsTab(
                                     </div>
                                   ` : ""}
                                   <button class="wx-row-op-btn" data-provider-id="${escapeHtml(acc.providerId)}" data-rename-uuid="${escapeHtml(acc.uuid)}" title="${tHtml("编辑")}" type="button">${ICON_EDIT}</button>
+                                  <button class="wx-row-op-btn" data-lock-acc="${escapeHtml(acc.providerId)}:${escapeHtml(acc.uuid)}" title="Lock / Unlock account" type="button">${amdexIsAccLocked(acc.providerId, acc.uuid) ? "🔒" : "🔓"}</button>
                                   <button class="wx-row-op-btn danger" data-provider-id="${escapeHtml(acc.providerId)}" data-remove-uuid="${escapeHtml(acc.uuid)}" title="${tHtml("移除")}" type="button">${ICON_TRASH}</button>
                                 </div>
                               </div>
@@ -5415,7 +5417,7 @@ function renderDesktopContactsTab(
                         const active = viewMode === "groups" && state.activeGroupId === g.id;
                         const canReorderGroups = !q && canReorder && matchedGroups.length > 1;
                         return `
-                          <div class="wx-contact-row group-row ${active ? "active" : ""}" data-select-group-id="${escapeHtml(g.id)}">
+                          <div class="wx-contact-row group-row ${active ? "active" : ""} ${amdexIsGroupLocked(g.id) ? "amdex-locked-row" : ""}" data-select-group-id="${escapeHtml(g.id)}"><button class="wx-row-op-btn" data-lock-group="${escapeHtml(g.id)}" title="Lock / Unlock group" type="button" style="flex:0 0 auto">${amdexIsGroupLocked(g.id) ? "🔒" : "🔓"}</button>
                             <div class="wx-contact-avatar wx-group-avatar-wrap">
                               ${renderGroupAvatarGrid(state, g, "mini")}
                             </div>
@@ -9052,6 +9054,29 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           </div>
         </div>
 
+        <div class="setting-row">
+          <span class="setting-label">🔐 Lock System — PIN banayein (4-6 digits)</span>
+          <span class="amdex-seg">
+            <input id="modal-amdex-pin-new" class="modal-input" type="password" inputmode="numeric" maxlength="6" placeholder="Naya PIN" style="width:110px" />
+            <button id="modal-amdex-pin-save" type="button" class="btn mini-btn">PIN save karein</button>
+          </span>
+        </div>
+        <label class="setting-row" for="modal-amdex-lock-app">
+          <span class="setting-label">🔐 App khulte hi PIN mange (App Lock)</span>
+          <input id="modal-amdex-lock-app" type="checkbox" ${localStorage.getItem("amdex-lock-app") === "on" ? "checked" : ""} />
+        </label>
+        <label class="setting-row" for="modal-amdex-lock-idle">
+          <span class="setting-label">⏱️ Auto-lock (minutes khamoshi ke baad, 0 = band)</span>
+          <input id="modal-amdex-lock-idle" class="modal-input setting-select" type="number" min="0" max="120" value="${escapeHtml(localStorage.getItem("amdex-lock-idle") ?? "0")}" />
+        </label>
+        <label class="setting-row" for="modal-amdex-lock-stealth">
+          <span class="setting-label">🥷 Stealth — locked accounts/groups list mein chhupayein</span>
+          <input id="modal-amdex-lock-stealth" type="checkbox" ${localStorage.getItem("amdex-lock-stealth") === "on" ? "checked" : ""} />
+        </label>
+        <div class="setting-row">
+          <span class="setting-label">🔒 Abhi lock karein</span>
+          <button id="modal-amdex-lock-now" type="button" class="btn">🔒 Lock Now</button>
+        </div>
         <div class="setting-row">
           <span class="setting-label">🎨 Layout style — accounts kahan hon? (default: Left)</span>
           <span class="amdex-seg">
@@ -12976,7 +13001,7 @@ function renderMobileContactsTab(state: ManagerSnapshot): string {
                           })
                           .join("");
                         return `
-                          <div class="group-row qq-group-item ${active ? "active" : ""}" data-select-group-id="${escapeHtml(g.id)}">
+                          <div class="group-row qq-group-item ${active ? "active" : ""} ${amdexIsGroupLocked(g.id) ? "amdex-locked-row" : ""}" data-select-group-id="${escapeHtml(g.id)}"><button class="wx-row-op-btn" data-lock-group="${escapeHtml(g.id)}" title="Lock / Unlock group" type="button" style="flex:0 0 auto">${amdexIsGroupLocked(g.id) ? "🔒" : "🔓"}</button>
                             <div class="group-avatar-stack">
                               ${avatarStack || `<div class="avatar custom group-mini-avatar">${tHtml("群")}</div>`}
                             </div>
@@ -25830,6 +25855,29 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
     }
     rerenderPreservingScroll();
   });
+  document.querySelector("#modal-amdex-pin-save")?.addEventListener("click", async () => {
+    const pin = (document.querySelector<HTMLInputElement>("#modal-amdex-pin-new")?.value ?? "").trim();
+    if (!/^\d{4,6}$/.test(pin)) { if (snapshot) { snapshot.notice = "🔐 PIN 4 se 6 digits ka hona chahiye (sirf numbers)."; rerenderPreservingScroll(); } return; }
+    localStorage.setItem("amdex-lock-hash", await amdexSha256(pin));
+    if (snapshot) { snapshot.notice = "🔐 PIN save ho gaya — ab accounts/groups par 🔓 dabakar lock lagayein."; rerenderPreservingScroll(); }
+    amdexSound("pop");
+  });
+  document.querySelector<HTMLInputElement>("#modal-amdex-lock-app")?.addEventListener("change", (ev) => {
+    localStorage.setItem("amdex-lock-app", (ev.target as HTMLInputElement).checked ? "on" : "off");
+  });
+  document.querySelector<HTMLInputElement>("#modal-amdex-lock-idle")?.addEventListener("change", (ev) => {
+    localStorage.setItem("amdex-lock-idle", (ev.target as HTMLInputElement).value || "0");
+  });
+  document.querySelector<HTMLInputElement>("#modal-amdex-lock-stealth")?.addEventListener("change", (ev) => {
+    const on = (ev.target as HTMLInputElement).checked;
+    localStorage.setItem("amdex-lock-stealth", on ? "on" : "off");
+    document.documentElement.classList.toggle("amdex-stealth", on);
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#modal-amdex-lock-now")?.addEventListener("click", () => {
+    if (!amdexHasPin()) { if (snapshot) { snapshot.notice = "🔐 Pehle PIN banayein."; rerenderPreservingScroll(); } return; }
+    void amdexLockAppNow();
+  });
   document.querySelector<HTMLInputElement>("#modal-amdex-shield")?.addEventListener("change", (ev) => {
     localStorage.setItem("amdex-shield", (ev.target as HTMLInputElement).checked ? "on" : "off");
     if (snapshot) { snapshot.notice = (ev.target as HTMLInputElement).checked ? "🛡️ Privacy Shield ON — ab emails/numbers/keys AIs ko nahi jayenge." : "Privacy Shield OFF."; rerenderPreservingScroll(); }
@@ -31088,6 +31136,176 @@ function amdexSkillsPanel(): void {
   });
 }
 
+// ===== AMDEX Lock System (PIN, account/group locks, stealth, auto-lock) =====
+const amdexSessionUnlocked = new Set<string>();
+async function amdexSha256(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function amdexLockedSet(kind: "accounts" | "groups"): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(`amdex-locked-${kind}`) ?? "[]") as string[]); } catch { return new Set(); }
+}
+function amdexSaveLockedSet(kind: "accounts" | "groups", set: Set<string>): void {
+  localStorage.setItem(`amdex-locked-${kind}`, JSON.stringify([...set]));
+}
+function amdexIsAccLocked(pid: string, uuid: string): boolean {
+  return amdexLockedSet("accounts").has(`${pid}:${uuid}`);
+}
+function amdexIsGroupLocked(id: string): boolean {
+  return amdexLockedSet("groups").has(id);
+}
+function amdexHasPin(): boolean { return Boolean(localStorage.getItem("amdex-lock-hash")); }
+async function amdexCheckPin(pin: string): Promise<boolean> {
+  const hash = localStorage.getItem("amdex-lock-hash");
+  if (!hash) return false;
+  return (await amdexSha256(pin)) === hash;
+}
+function amdexPinPad(title: string, subtitle: string, onOk: () => void): void {
+  document.querySelector(".amdex-pin-overlay")?.remove();
+  let entered = "";
+  let attempts = 0;
+  let cooldownUntil = 0;
+  const wrap = document.createElement("div");
+  wrap.className = "amdex-pin-overlay";
+  wrap.innerHTML = `<div class="amdex-pin-card">
+    <div class="amdex-pin-ic">🔐</div>
+    <h2>${title}</h2><p>${subtitle}</p>
+    <div class="amdex-pin-dots">${"<span></span>".repeat(6)}</div>
+    <div class="amdex-pin-msg"></div>
+    <div class="amdex-pin-grid">
+      ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-pin="${n}">${n}</button>`).join("")}
+      <button type="button" data-pin="clear">C</button><button type="button" data-pin="0">0</button><button type="button" data-pin="back">⌫</button>
+    </div>
+    <button type="button" class="btn mini-btn" data-pin-cancel="1">Cancel</button>
+  </div>`;
+  document.body.appendChild(wrap);
+  const dots = wrap.querySelectorAll(".amdex-pin-dots span");
+  const msg = wrap.querySelector<HTMLElement>(".amdex-pin-msg");
+  const render = () => dots.forEach((d, i) => d.classList.toggle("on", i < entered.length));
+  const tryUnlock = async () => {
+    if (entered.length < 4) return;
+    if (await amdexCheckPin(entered)) {
+      wrap.remove();
+      amdexSound("pop");
+      onOk();
+      return;
+    }
+    attempts += 1;
+    entered = "";
+    render();
+    wrap.querySelector(".amdex-pin-card")?.classList.add("shake");
+    setTimeout(() => wrap.querySelector(".amdex-pin-card")?.classList.remove("shake"), 400);
+    if (attempts >= 3) {
+      cooldownUntil = Date.now() + 30000;
+      attempts = 0;
+      if (msg) msg.textContent = "3 ghalat koshishein — 30 second rukiye.";
+    } else if (msg) msg.textContent = `Ghalat PIN — dobara try karein (${3 - attempts} koshishein baqi)`;
+  };
+  wrap.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("[data-pin-cancel]")) { wrap.remove(); return; }
+    const b = t.closest<HTMLElement>("[data-pin]");
+    if (!b?.dataset.pin) return;
+    if (Date.now() < cooldownUntil) { if (msg) msg.textContent = "Thoda rukiye…"; return; }
+    const v = b.dataset.pin;
+    if (v === "clear") entered = "";
+    else if (v === "back") entered = entered.slice(0, -1);
+    else if (entered.length < 6) entered += v;
+    render();
+    if (entered.length >= 4) void tryUnlock();
+  });
+}
+async function amdexLockAppNow(): Promise<void> {
+  amdexSessionUnlocked.clear();
+  await invoke("set_panes_visible", { visible: false }).catch(() => {});
+  amdexPinPad("AMDEX Locked", "PIN daalein — aapke accounts aur chats mehfooz hain.", () => {
+    void invoke("set_panes_visible", { visible: true }).catch(() => {});
+    if (snapshot) { snapshot.notice = "🔓 Welcome back, Boss!"; rerenderPreservingScroll(); }
+  });
+}
+function amdexInitLockSystem(): void {
+  // Stealth class
+  document.documentElement.classList.toggle("amdex-stealth", localStorage.getItem("amdex-lock-stealth") === "on");
+  // Capture-phase guard: locked accounts/groups ask PIN before opening
+  document.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    const lockAccBtn = t.closest<HTMLElement>("[data-lock-acc]");
+    if (lockAccBtn?.dataset.lockAcc) {
+      e.stopPropagation(); e.preventDefault();
+      const key = lockAccBtn.dataset.lockAcc;
+      if (!amdexHasPin()) { if (snapshot) { snapshot.notice = "🔐 Pehle Settings → Lock System mein PIN banayein, phir lock lagayein."; rerenderPreservingScroll(); } return; }
+      const set = amdexLockedSet("accounts");
+      if (set.has(key)) {
+        amdexPinPad("Account Unlock", "Lock hatane ke liye PIN daalein.", () => { set.delete(key); amdexSaveLockedSet("accounts", set); amdexSessionUnlocked.add(`acc:${key}`); rerenderPreservingScroll(); });
+      } else {
+        set.add(key); amdexSaveLockedSet("accounts", set); amdexSessionUnlocked.delete(`acc:${key}`);
+        if (snapshot) { snapshot.notice = "🔒 Account lock ho gaya — kholne par PIN manga jayega."; rerenderPreservingScroll(); }
+      }
+      return;
+    }
+    const lockGrpBtn = t.closest<HTMLElement>("[data-lock-group]");
+    if (lockGrpBtn?.dataset.lockGroup) {
+      e.stopPropagation(); e.preventDefault();
+      const id = lockGrpBtn.dataset.lockGroup;
+      if (!amdexHasPin()) { if (snapshot) { snapshot.notice = "🔐 Pehle Settings → Lock System mein PIN banayein, phir lock lagayein."; rerenderPreservingScroll(); } return; }
+      const set = amdexLockedSet("groups");
+      if (set.has(id)) {
+        amdexPinPad("Group Unlock", "Lock hatane ke liye PIN daalein.", () => { set.delete(id); amdexSaveLockedSet("groups", set); amdexSessionUnlocked.add(`grp:${id}`); rerenderPreservingScroll(); });
+      } else {
+        set.add(id); amdexSaveLockedSet("groups", set); amdexSessionUnlocked.delete(`grp:${id}`);
+        if (snapshot) { snapshot.notice = "🔒 Group lock ho gaya — kholne par PIN manga jayega."; rerenderPreservingScroll(); }
+      }
+      return;
+    }
+    const accRow = t.closest<HTMLElement>("[data-switch-uuid]");
+    if (accRow && !t.closest("[data-remove-uuid],[data-rename-uuid],[data-move-uuid],[data-lock-acc]")) {
+      const pid = accRow.dataset.providerId ?? "";
+      const uuid = accRow.dataset.switchUuid ?? "";
+      const key = `${pid}:${uuid}`;
+      if (amdexIsAccLocked(pid, uuid) && !amdexSessionUnlocked.has(`acc:${key}`)) {
+        e.stopPropagation(); e.preventDefault();
+        amdexPinPad("Account Locked", "Ye account lock hai — PIN daalein.", () => {
+          amdexSessionUnlocked.add(`acc:${key}`);
+          accRow.click();
+        });
+        return;
+      }
+    }
+    const grpRow = t.closest<HTMLElement>("[data-select-group-id]");
+    if (grpRow && !t.closest("[data-lock-group],[data-move-group-id]")) {
+      const id = grpRow.dataset.selectGroupId ?? "";
+      if (amdexIsGroupLocked(id) && !amdexSessionUnlocked.has(`grp:${id}`)) {
+        e.stopPropagation(); e.preventDefault();
+        amdexPinPad("Group Locked", "Ye group lock hai — PIN daalein.", () => {
+          amdexSessionUnlocked.add(`grp:${id}`);
+          grpRow.click();
+        });
+        return;
+      }
+    }
+  }, true);
+  // Idle auto-lock
+  let lastActivity = Date.now();
+  const bump = () => { lastActivity = Date.now(); };
+  ["mousemove", "keydown", "click", "wheel"].forEach((ev) => document.addEventListener(ev, bump, { passive: true }));
+  window.setInterval(() => {
+    const mins = parseInt(localStorage.getItem("amdex-lock-idle") ?? "0", 10);
+    if (!mins || !amdexHasPin()) return;
+    if (document.querySelector(".amdex-pin-overlay")) return;
+    if (Date.now() - lastActivity > mins * 60000) {
+      lastActivity = Date.now();
+      void amdexLockAppNow();
+    }
+  }, 15000);
+  // App lock at startup
+  if (localStorage.getItem("amdex-lock-app") === "on" && amdexHasPin()) {
+    void invoke("set_panes_visible", { visible: false }).catch(() => {});
+    amdexPinPad("AMDEX Locked", "Khush aamdeed — PIN daalein.", () => {
+      void invoke("set_panes_visible", { visible: true }).catch(() => {});
+    });
+  }
+}
+
 function amdexApplyLayout(): void {
   const layout = localStorage.getItem("amdex-layout") ?? "left";
   document.documentElement.dataset.layout = layout;
@@ -31146,6 +31364,7 @@ function amdexWhatsNew(): void {
         <li>🗂️ <b>Master Document</b> — AIs build one professional document together</li>
         <li>🧪 <b>Golden Tests</b> — regular quality checks so a weak AI is caught early</li>
         <li>⚠️ <b>Quota Guard</b> — warns when an AI hits its limit, suggests Handoff</li>
+        <li>🔐 <b>Lock System</b> — PIN lock for app, accounts & groups + stealth mode</li>
         <li>⏳ <b>Time-Travel Fork</b> — copy a chat into a new branch, old one stays safe</li>
         <li>🧠 <b>AMDEX Yaad</b> — tell it facts once, every AI remembers you</li>
       </ul>
@@ -31332,6 +31551,7 @@ function initAmdexZoomAndVpnChip(): void {
     window.setTimeout(() => span.remove(), 600);
   }, true);
   amdexApplyLayout();
+  amdexInitLockSystem();
   const skillsBtn = document.createElement("button");
   skillsBtn.type = "button";
   skillsBtn.className = "amdex-skills-fab";

@@ -16200,3 +16200,34 @@ html[data-theme="dark"] .amdex-skill-card{ background: rgba(255,255,255,.06); }
 }
 .amdex-battle-side h3{ margin:0; font-size:15px; }
 .amdex-battle-text{ flex:1; max-height:300px; overflow:auto; white-space:pre-wrap; font-size:13px; line-height:1.5; }
+
+/* 1.9.18 — Lock System */
+.amdex-pin-overlay{
+  position:fixed; inset:0; z-index:10002; display:flex; align-items:center; justify-content:center;
+  background: linear-gradient(160deg, rgba(30,27,75,.92), rgba(76,29,149,.88), rgba(131,24,67,.85));
+  backdrop-filter: blur(10px);
+}
+.amdex-pin-card{
+  width:min(340px,92vw); text-align:center; padding:26px 22px; border-radius:24px; color:#fff;
+  background: rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.18);
+  box-shadow: 0 24px 60px rgba(0,0,0,.45);
+}
+.amdex-pin-card.shake{ animation: amdex-shake .35s ease; }
+@keyframes amdex-shake{ 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 75%{transform:translateX(8px)} }
+.amdex-pin-ic{ font-size:40px; }
+.amdex-pin-card h2{ margin:6px 0 4px; font-size:20px; }
+.amdex-pin-card p{ margin:0 0 14px; font-size:13px; opacity:.85; }
+.amdex-pin-dots{ display:flex; gap:10px; justify-content:center; margin:10px 0 6px; }
+.amdex-pin-dots span{ width:14px; height:14px; border-radius:50%; border:2px solid rgba(255,255,255,.6); transition:all .15s; }
+.amdex-pin-dots span.on{ background:#f59e0b; border-color:#f59e0b; transform:scale(1.15); }
+.amdex-pin-msg{ min-height:18px; font-size:12px; color:#fca5a5; margin-bottom:8px; }
+.amdex-pin-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:10px 0 14px; }
+.amdex-pin-grid button{
+  padding:14px 0; font-size:20px; font-weight:700; color:#fff; cursor:pointer;
+  background: rgba(255,255,255,.10); border:1px solid rgba(255,255,255,.16); border-radius:16px;
+  transition: all .12s ease;
+}
+.amdex-pin-grid button:hover{ background: rgba(255,255,255,.20); transform:scale(1.05); }
+.amdex-pin-grid button:active{ transform:scale(.95); background: rgba(245,158,11,.5); }
+html.amdex-stealth .amdex-locked-row{ display:none !important; }
+.amdex-locked-row .wx-contact-name, .amdex-locked-row .group-row-top{ opacity:.75; }

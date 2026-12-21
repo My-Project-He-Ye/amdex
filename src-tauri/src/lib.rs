@@ -2288,6 +2288,19 @@ async fn check_pane_limit(
 }
 
 #[tauri::command]
+async fn set_panes_visible(
+  app: AppHandle,
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  visible: bool,
+) -> Result<(), String> {
+  if webview.label() != "manager" {
+    return Err("Only the main window can control panes".to_string());
+  }
+  mgr.set_panes_visible(&app, visible).await
+}
+
+#[tauri::command]
 async fn proxy_chain_health(
   app: AppHandle,
   mgr: State<'_, Arc<SessionManager>>,
@@ -4285,6 +4298,7 @@ pub fn run() {
       proxy_chain_health,
       set_pane_zoom,
       check_pane_limit,
+      set_panes_visible,
       test_connection,
       get_ip_info,
       save_telegram_settings,
