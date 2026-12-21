@@ -16378,3 +16378,11 @@ html[data-theme="dark"] .amdex-battle-side, :root[data-theme="dark"] .amdex-batt
   background: linear-gradient(180deg,#241f45,#1a1735) !important; color:#eef2ff !important;
 }
 html[data-theme="dark"] .amdex-battle-text, :root[data-theme="dark"] .amdex-battle-text{ color:#eef2ff !important; }
+
+/* 1.9.26 — senior review fixes */
+.group-header-actions{ flex-wrap:wrap !important; justify-content:flex-end; row-gap:6px; }
+.wx-stage::after{ bottom:72px !important; }
+.wx-chat-name{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.amdex-locked-row .wx-chat-name{ opacity:.75; }
+.amdex-pin-forgot{ margin-top:10px; background:none; border:none; color:rgba(255,255,255,.75); font-size:12.5px; text-decoration:underline; cursor:pointer; }
+.amdex-pin-forgot:hover{ color:#fff; }

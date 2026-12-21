@@ -5062,7 +5062,7 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
       timeMs,
       activityMs,
       html: `
-        <div class="wx-chat-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${pinned ? "pinned" : ""} ${presence.state === "limited" ? "is-limited" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}" data-chat-entry-id="${escapeHtml(id)}" data-chat-pinned="${pinned ? "1" : "0"}" ${canDragChatRow(pinned) ? `draggable="true"` : ""}>
+        <div class="wx-chat-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${pinned ? "pinned" : ""} ${presence.state === "limited" ? "is-limited" : ""} ${amdexIsAccLocked(acc.providerId, acc.uuid) ? "amdex-locked-row" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}" data-chat-entry-id="${escapeHtml(id)}" data-chat-pinned="${pinned ? "1" : "0"}" ${canDragChatRow(pinned) ? `draggable="true"` : ""}>
           ${(() => {
             const av = resolveAccountAvatarUrl(acc);
             return `<div class="wx-chat-avatar ${av ? "has-photo" : ""} ${isAlertSub ? "warn" : ""}">
@@ -9109,7 +9109,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
         </div>
         <div class="setting-row amdex-about-row">
-          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.25</b> — ✦ Built by Ahmad ✦</span>
+          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.26</b> — ✦ Built by Ahmad ✦</span>
         </div>
         <div class="setting-row">
           <span class="setting-label">🎨 Layout style — accounts kahan hon? (default: Left)</span>
@@ -25927,7 +25927,15 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
     btn.addEventListener("click", async () => {
       const [pid, uuid] = (btn.dataset.settingsRemove ?? "").split(":");
       const acc = (snapshot as any)?.accounts?.find((a: any) => a.providerId === pid && a.uuid === uuid);
-      if (acc) await setModal({ kind: "remove", account: acc });
+      if (!acc) return;
+      if (amdexIsAccLocked(pid, uuid) && !amdexSessionUnlocked.has(`acc:${pid}:${uuid}`)) {
+        amdexPinPad("Account Locked", "Delete karne se pehle PIN daalein.", () => {
+          amdexSessionUnlocked.add(`acc:${pid}:${uuid}`);
+          void setModal({ kind: "remove", account: acc });
+        });
+        return;
+      }
+      await setModal({ kind: "remove", account: acc });
     });
   });
   document.querySelector("#modal-amdex-add-account")?.addEventListener("click", async () => {
@@ -31157,7 +31165,7 @@ function amdexSkillsPanel(): void {
       return;
     }
     const use = t.closest<HTMLElement>("[data-skill-use]");
-    if (use?.dataset.skillUse) { wrap.remove(); amdexUseSkill(use.dataset.skillUse); return; }
+    if (use?.dataset.skillUse) { wrap.remove(); void invoke("set_panes_visible", { visible: true }).catch(() => {}); amdexUseSkill(use.dataset.skillUse); return; }
     const del = t.closest<HTMLElement>("[data-skill-del]");
     if (del) {
       custom.splice(Number(del.dataset.skillDel), 1);
@@ -31360,6 +31368,22 @@ function amdexInitLockSystem(): void {
       }
       return;
     }
+    const remBtn = t.closest<HTMLElement>("[data-remove-uuid]");
+    if (remBtn) {
+      const rRow = remBtn.closest<HTMLElement>("[data-switch-uuid]");
+      const rKey = rRow ? `${rRow.dataset.providerId}:${rRow.dataset.switchUuid}` : (remBtn.dataset.providerId && remBtn.dataset.removeUuid ? `${remBtn.dataset.providerId}:${remBtn.dataset.removeUuid}` : "");
+      if (rKey) {
+        const [rPid, rUuid] = rKey.split(":");
+        if (amdexIsAccLocked(rPid, rUuid) && !amdexSessionUnlocked.has(`acc:${rKey}`)) {
+          ev.preventDefault(); ev.stopPropagation();
+          amdexPinPad("Account Locked", "Delete karne se pehle PIN daalein.", () => {
+            amdexSessionUnlocked.add(`acc:${rKey}`);
+            remBtn.click();
+          });
+          return;
+        }
+      }
+    }
     const accRow = t.closest<HTMLElement>("[data-switch-uuid]");
     if (accRow && !t.closest("[data-remove-uuid],[data-rename-uuid],[data-move-uuid],[data-lock-acc]")) {
       const pid = accRow.dataset.providerId ?? "";
@@ -31432,7 +31456,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.25";
+  const VERSION = "1.9.26";
   const credit = document.querySelector<HTMLElement>(".amdex-credit");
   if (credit) credit.textContent = "✦ Built by Ahmad ✦";
   // Boss order (2026-12-21): NO startup card blocking the app. What's New lives in Settings now.
@@ -31451,6 +31475,7 @@ function amdexShowWhatsNew(): void {
       <div class="amdex-whatsnew-logo">✦</div>
       <h2>What's new in AMDEX</h2>
       <div class="amdex-whatsnew-scroll"><ul>
+        <li>🛡️ <b>Senior review fixes</b> — locked delete needs PIN, PIN recovery, smoother panels</li>
         <li>🔀 <b>One option at a time</b> — opening something new closes the previous one</li>
         <li>🌓 <b>Menus adjust themselves</b> — readable in light and dark, always</li>
         <li>🖼️ <b>Auto DP</b> — WhatsApp/Telegram profile photos appear by themselves</li>
