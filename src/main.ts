@@ -3644,6 +3644,7 @@ function buildDesktopExtensionContext(state: ManagerSnapshot): DesktopExtensionC
 function syncDesktopOverlayActive(): void {
   if (!snapshot || isMobilePlatform(snapshot.platform)) return;
   const shouldHide =
+    Boolean(document.querySelector(".amdex-pin-overlay")) ||
     modal.kind !== "none" ||
     hasActiveExtensionModal() ||
     Boolean(findDesktopExtensionTab(desktopTab)?.hidesNativeWebview) ||
@@ -31168,10 +31169,10 @@ async function amdexCheckPin(pin: string): Promise<boolean> {
 let amdexStartupGate = true;
 function amdexShowPanes(): void {
   if (amdexStartupGate) return;
-  amdexShowPanes();
+  void callCommand("set_panes_visible", { visible: true });
 }
 function amdexHidePanes(): void {
-  amdexHidePanes();
+  void callCommand("set_panes_visible", { visible: false });
 }
 function amdexOpenGate(): void {
   if (!amdexStartupGate) return;

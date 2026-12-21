@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "AMDEX",
-  "version": "1.9.30",
+  "version": "1.9.31",
   "identifier": "com.amdex.app",
   "build": {
     "beforeDevCommand": "npm run dev",
