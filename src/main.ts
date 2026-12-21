@@ -9109,7 +9109,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
         </div>
         <div class="setting-row amdex-about-row">
-          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.22</b> — ✦ Built by Ahmad ✦</span>
+          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.23</b> — ✦ Built by Ahmad ✦</span>
         </div>
         <div class="setting-row">
           <span class="setting-label">🎨 Layout style — accounts kahan hon? (default: Left)</span>
@@ -31414,7 +31414,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.22";
+  const VERSION = "1.9.23";
   const credit = document.querySelector<HTMLElement>(".amdex-credit");
   if (credit) credit.textContent = "✦ Built by Ahmad ✦";
   // Boss order (2026-12-21): NO startup card blocking the app. What's New lives in Settings now.
@@ -31432,6 +31432,7 @@ function amdexShowWhatsNew(): void {
       <div class="amdex-whatsnew-logo">✦</div>
       <h2>What's new in AMDEX</h2>
       <div class="amdex-whatsnew-scroll"><ul>
+        <li>🖼️ <b>Auto DP</b> — WhatsApp/Telegram profile photos appear by themselves</li>
         <li>👤 <b>Accounts in Settings</b> — add, lock (per account!) or delete from Settings</li>
         <li>🔐 <b>Smarter locks</b> — locking the open account hides it instantly</li>
         <li>🤍 <b>Bright white look</b> — fresh light theme + golden credit pill</li>

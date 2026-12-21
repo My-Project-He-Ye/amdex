@@ -2223,13 +2223,37 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
       if (host === 'web.whatsapp.com') {
         const waIn = Boolean(document.querySelector('#pane-side, [data-testid="chat-list"], [data-testid="chatlist-header"], header img'));
         const waQr = Boolean(document.querySelector('[data-testid="qrcode"], canvas[aria-label*="Scan" i]')) || /scan the qr code|use whatsapp on your computer/i.test((document.body && document.body.innerText) || '');
-        if (waIn) return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, pageError: '', typed: '', email: '', displayName: '', avatar: '', quotaText: '', quotaPct: null, quotaDetail: null, pendingHotkey });
+        if (waIn) {
+          // AMDEX: auto-fetch own WhatsApp DP from the chat-list header avatar.
+          let waAvatar = '';
+          try {
+            const hdrImg = document.querySelector('[data-testid="chatlist-header"] img, #side header img, header img[src*="pps.whatsapp.net"]');
+            if (hdrImg && hdrImg.src && hdrImg.src.startsWith('http')) waAvatar = hdrImg.src;
+          } catch (_) {}
+          return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, pageError: '', typed: '', email: '', displayName: '', avatar: waAvatar, quotaText: '', quotaPct: null, quotaDetail: null, pendingHotkey });
+        }
         if (waQr) return makeLoggedOut(false);
         return makeLoading();
       }
       if (host === 'web.telegram.org') {
         const tgIn = Boolean(document.querySelector('.chat-list, #column-left, .sidebar-left, [class*="chat-list"]'));
-        if (tgIn) return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, pageError: '', typed: '', email: '', displayName: '', avatar: '', quotaText: '', quotaPct: null, quotaDetail: null, pendingHotkey });
+        if (tgIn) {
+          // AMDEX: auto-fetch own Telegram DP (blob -> small data URL via canvas).
+          let tgAvatar = '';
+          try {
+            const img = document.querySelector('.sidebar-header .avatar img, #column-left .avatar img, .chat-list .avatar img');
+            if (img && img.src) {
+              if (img.src.startsWith('http')) tgAvatar = img.src;
+              else if (img.complete && img.naturalWidth > 0) {
+                const c = document.createElement('canvas');
+                c.width = 96; c.height = 96;
+                c.getContext('2d').drawImage(img, 0, 0, 96, 96);
+                tgAvatar = c.toDataURL('image/jpeg', 0.85);
+              }
+            }
+          } catch (_) {}
+          return JSON.stringify({ auth: true, loggedOut: false, staleSession: false, pageError: '', typed: '', email: '', displayName: '', avatar: tgAvatar, quotaText: '', quotaPct: null, quotaDetail: null, pendingHotkey });
+        }
         return makeLoading();
       }
       if (composer && !signInBtn) {
@@ -2241,7 +2265,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
         } catch (_) {}
         let avatar = '';
         try {
-          const img = document.querySelector('img[alt*="profile" i], img[alt*="avatar" i], img[alt*="account" i]');
+          const img = document.querySelector('img[alt*="profile" i], img[alt*="avatar" i], img[alt*="account" i], img[src*="googleusercontent"], img[src*="cdn.auth0.com/avatars"], img[src*="pps.whatsapp.net"], [data-testid*="avatar" i] img, img[alt$="profile picture" i]');
           if (img && img.src) avatar = img.src;
         } catch (_) {}
         // AMDEX: usage/limit detection from the visible page (Claude/ChatGPT/etc.),
