@@ -9142,6 +9142,10 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">🛡️ Privacy Shield (emails/numbers/keys AIs se chhupayein)</span>
           <input id="modal-amdex-shield" type="checkbox" ${localStorage.getItem("amdex-shield") === "on" ? "checked" : ""} />
         </label>
+        <label class="setting-row" for="modal-amdex-pools">
+          <span class="setting-label">🔄 Capacity Pools + Failover (limit khatam ho to baat doosre account par wahi se aage)</span>
+          <input id="modal-amdex-pools" type="checkbox" ${localStorage.getItem("amdex-pools-on") !== "off" ? "checked" : ""} />
+        </label>
         <label class="setting-row" for="modal-amdex-sentinel">
           <span class="setting-label">👻 Clipboard Sentinel (copy par khud poochhe)</span>
           <input id="modal-amdex-sentinel" type="checkbox" ${localStorage.getItem("amdex-sentinel") === "on" ? "checked" : ""} />
@@ -16095,6 +16099,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
         <button id="group-alchemist-btn" class="wx-hdr-btn" type="button" title="Prompt Alchemist: turn your rough draft into a pro prompt">Alchemist</button>
         <button id="group-clip-btn" class="wx-hdr-btn" type="button" title="Clipboard Ask: send copied text to all AIs">Clipboard</button>
         <button id="group-briefing-btn" class="wx-hdr-btn" type="button" title="Daily Briefing: summarize this group into a Notebook note">Briefing</button>
+        <button id="group-translate-btn" class="wx-hdr-btn" type="button" title="Live Translator: any language, instant translation with voice">🌍 Translate</button>
           <button id="group-surprise-btn" class="wx-hdr-btn" type="button" title="Dil khush surprise">🎲 Surprise</button>
           <button id="group-retry-btn" class="wx-hdr-btn" type="button" title="Retry failed replies">↻ Retry failed</button>
           <button id="group-schedule-btn" class="wx-hdr-btn" type="button" title="Schedule this message">⏰ Schedule</button>
@@ -19520,6 +19525,76 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     }
   };
 
+  // AMDEX Live Translator: translate anything into any language, with voice.
+  document.querySelector("#group-translate-btn")?.addEventListener("click", () => {
+    const gid = state.activeGroupId;
+    const group = state.groupChats.find((g) => g.id === gid);
+    if (!gid || !group) { wowNotice("Pehle ek group kholein — translator wahi chalega."); return; }
+    document.querySelector(".amdex-tr-overlay")?.remove();
+    amdexHidePanes();
+    const langs = ["English", "Roman Urdu", "Urdu", "Arabic", "Chinese", "Spanish", "French", "German", "Hindi", "Bengali", "Turkish", "Russian"];
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-tr-overlay";
+    wrap.innerHTML = `<div class="amdex-tr-card">
+      <div class="amdex-tr-head"><span>🌍 Live Translator</span><button type="button" data-tr-close="1">✕</button></div>
+      <p class="amdex-tr-sub">Kisi bhi zubaan mein likhein ya bolein — tarjuma foran milega, awaz mein bhi sun sakte hain.</p>
+      <textarea class="amdex-tr-input" rows="4" placeholder="Yahan likhein… (ya 🎙️ dabayein)"></textarea>
+      <div class="amdex-tr-row">
+        <select class="amdex-tr-lang">${langs.map((l) => `<option>${l}</option>`).join("")}</select>
+        <button type="button" class="amdex-tr-mic">🎙️ Bolo</button>
+      </div>
+      <button type="button" class="amdex-tr-go">✦ Translate karein</button>
+      <button type="button" class="amdex-tr-last">Aakhri jawab ka tarjuma</button>
+      <div class="amdex-tr-out"></div>
+      <button type="button" class="amdex-tr-speak" style="display:none">🔊 Sunayein</button>
+    </div>`;
+    document.body.appendChild(wrap);
+    const input = wrap.querySelector<HTMLTextAreaElement>(".amdex-tr-input")!;
+    const langSel = wrap.querySelector<HTMLSelectElement>(".amdex-tr-lang")!;
+    const out = wrap.querySelector<HTMLElement>(".amdex-tr-out")!;
+    const speakBtn = wrap.querySelector<HTMLButtonElement>(".amdex-tr-speak")!;
+    let lastResult = "";
+    const close = () => { wrap.remove(); amdexShowPanes(); };
+    wrap.querySelector("[data-tr-close]")?.addEventListener("click", close);
+    const runTranslate = async (text: string) => {
+      const clean = text.trim();
+      if (!clean) { out.textContent = "Pehle kuch likhein ya bolein."; return; }
+      out.textContent = "Tarjuma ho raha hai…";
+      speakBtn.style.display = "none";
+      const before = latestRound()?.lastId ?? "";
+      await sendWow(gid, `LIVE TRANSLATOR. Translate the following text into ${langSel.value}. Reply with ONLY the translation, nothing else — no explanations, no quotes.\n\n${clean.slice(0, 3000)}`, [group.members[0]]);
+      const replies = await waitForNewReplies(gid, before, 1, 120000);
+      lastResult = (replies[0]?.content ?? "").trim();
+      out.textContent = lastResult || "Tarjuma nahi aaya — dobara try karein.";
+      if (lastResult) speakBtn.style.display = "block";
+    };
+    wrap.querySelector(".amdex-tr-go")?.addEventListener("click", () => { void runTranslate(input.value); });
+    wrap.querySelector(".amdex-tr-last")?.addEventListener("click", () => {
+      const round = latestRound();
+      const last = round?.replies?.[round.replies.length - 1]?.content ?? "";
+      void runTranslate(last);
+    });
+    speakBtn.addEventListener("click", () => {
+      try {
+        const u = new SpeechSynthesisUtterance(lastResult);
+        speechSynthesis.cancel();
+        speechSynthesis.speak(u);
+      } catch { wowNotice("Voice output is engine mein available nahi."); }
+    });
+    wrap.querySelector(".amdex-tr-mic")?.addEventListener("click", () => {
+      const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (!SR) { out.textContent = "Microphone is engine mein available nahi — likh kar try karein."; return; }
+      const rec = new SR(); rec.lang = "ur-PK"; rec.interimResults = false;
+      out.textContent = "Sun raha hoon… bolein 🎙️";
+      rec.onresult = (ev: any) => {
+        const text = String(ev.results?.[0]?.[0]?.transcript ?? "").trim();
+        if (text) { input.value = text; void runTranslate(text); }
+      };
+      rec.onerror = () => { out.textContent = "Awaz nahi aayi — microphone permission check karein."; };
+      try { rec.start(); } catch { out.textContent = "Microphone shuru nahi hua."; }
+    });
+  });
+
   document.querySelector("#group-fusion-btn")?.addEventListener("click", async () => {
     const round = latestRound();
     if (!round || round.replies.length < 2 || wowBusy) {
@@ -21028,10 +21103,47 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       render();
       restoreScrollPosition();
       amdexSound("send");
+      // AMDEX Capacity Pools: if a target account hit its limit, fail over to the
+      // next same-provider member and carry the conversation context along.
+      let failoverTargets: typeof chosen | null = null;
+      let failoverPrefix = "";
+      if (localStorage.getItem("amdex-pools-on") !== "off" && group) {
+        const accOf = (k: { providerId: string; uuid: string }) =>
+          state.accounts.find((a) => a.providerId === k.providerId && a.uuid === k.uuid);
+        const isLimited = (k: { providerId: string; uuid: string }) => {
+          const acc = accOf(k);
+          if (!acc) return false;
+          const qs = resolveQuotaState(acc);
+          return qs.status === "critical" || (typeof acc.quotaPercent === "number" && acc.quotaPercent >= 100);
+        };
+        const base = chosen.length > 0 ? chosen : group.members;
+        const swapped: typeof chosen = [];
+        const notes: string[] = [];
+        for (const k of base) {
+          if (isLimited(k)) {
+            const alt = group.members.find(
+              (m) => m.providerId === k.providerId && m.uuid !== k.uuid && !isLimited(m) && !swapped.some((x) => x.uuid === m.uuid)
+            );
+            if (alt) {
+              swapped.push(alt);
+              notes.push(`${resolveMemberMeta(state, k).alias} → ${resolveMemberMeta(state, alt).alias}`);
+              continue;
+            }
+          }
+          swapped.push(k);
+        }
+        if (notes.length > 0) {
+          failoverTargets = swapped;
+          const recent = (group.messages ?? []).filter((m) => m.content && m.content.trim()).slice(-3)
+            .map((m) => `${resolveGroupMessageSenderName(state, m)}: ${m.content.trim().slice(0, 350)}`).join("\n");
+          failoverPrefix = `[AMDEX Failover: the previous account reached its limit, so this conversation continues with you. Recent context:\n${recent}\nContinue seamlessly and answer the new message below.]\n\n`;
+          setTimeout(() => { if (snapshot) { snapshot.notice = `🔄 Capacity Pools: limit khatam — baat wahi se aage badh gayi (${notes.join(", ")}).`; rerenderPreservingScroll(); } }, 700);
+        }
+      }
       ok = await callCommand("send_group_message", {
         groupId: gid,
-        content: combinedContent,
-        targetMembers: chosen.length > 0 ? chosen : null,
+        content: failoverPrefix + combinedContent,
+        targetMembers: failoverTargets ?? (chosen.length > 0 ? chosen : null),
         autoChannels: chosenAutoChannels.length > 0 ? chosenAutoChannels : null,
         attachments: uploadAttachments.length > 0 ? uploadAttachments : undefined,
         replyToId,
@@ -25839,6 +25951,10 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
   document.querySelector("#modal-amdex-lock-now")?.addEventListener("click", () => {
     if (!amdexHasPin()) { if (snapshot) { snapshot.notice = "🔐 Pehle PIN banayein."; rerenderPreservingScroll(); } return; }
     void amdexLockAppNow();
+  });
+  document.querySelector<HTMLInputElement>("#modal-amdex-pools")?.addEventListener("change", (ev) => {
+    localStorage.setItem("amdex-pools-on", (ev.target as HTMLInputElement).checked ? "on" : "off");
+    if (snapshot) { snapshot.notice = (ev.target as HTMLInputElement).checked ? "🔄 Capacity Pools ON — limit par baat khud aage badhegi." : "Capacity Pools OFF."; rerenderPreservingScroll(); }
   });
   document.querySelector<HTMLInputElement>("#modal-amdex-shield")?.addEventListener("change", (ev) => {
     localStorage.setItem("amdex-shield", (ev.target as HTMLInputElement).checked ? "on" : "off");

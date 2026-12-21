@@ -16423,3 +16423,18 @@ html[data-theme="dark"] .amdex-home-card, :root[data-theme="dark"] .amdex-home-c
 html[data-theme="dark"] .amdex-home-chip, :root[data-theme="dark"] .amdex-home-chip{ background:linear-gradient(180deg,#2c2660,#241f45); color:#e9d5ff; }
 
 @keyframes amdex-orbit-pulse{ 0%,100%{ opacity:.55; transform: scale(1);} 50%{ opacity:1; transform: scale(1.04);} }
+
+/* AMDEX Live Translator panel */
+.amdex-tr-overlay{position:fixed;inset:0;background:rgba(30,27,75,.5);display:flex;align-items:center;justify-content:center;z-index:120;padding:18px}
+.amdex-tr-card{background:#FFFDF9;border-radius:24px;padding:22px;width:min(520px,94vw);box-shadow:0 24px 60px rgba(30,27,75,.35);border:1px solid #ede9fe}
+.amdex-tr-head{display:flex;align-items:center;justify-content:space-between;font-size:19px;font-weight:900;color:#1e1b4b}
+.amdex-tr-head button{border:none;background:#f5f3ff;width:34px;height:34px;border-radius:11px;font-size:15px}
+.amdex-tr-sub{color:#64748b;font-size:13px;margin:6px 0 12px}
+.amdex-tr-input{width:100%;border:1px solid #ddd6fe;border-radius:14px;padding:12px;font-size:15px;resize:vertical;background:#fff}
+.amdex-tr-row{display:flex;gap:10px;margin:10px 0}
+.amdex-tr-lang{flex:1;padding:11px;border:1px solid #ddd6fe;border-radius:13px;font-size:15px;background:#fff}
+.amdex-tr-mic{padding:11px 16px;border:1px solid #ddd6fe;border-radius:13px;background:#faf5ff;font-weight:800}
+.amdex-tr-go{width:100%;padding:14px;border:none;border-radius:15px;background:linear-gradient(135deg,#6366f1,#a855f7 55%,#ec4899);color:#fff;font-size:16px;font-weight:900}
+.amdex-tr-last{width:100%;padding:10px;border:none;background:transparent;color:#7c3aed;font-weight:800}
+.amdex-tr-out{margin-top:10px;background:#f5f3ff;border:1px solid #ede9fe;border-radius:14px;padding:13px;font-size:15px;line-height:1.55;min-height:24px;white-space:pre-wrap}
+.amdex-tr-speak{margin-top:10px;width:100%;padding:11px;border:1px solid #ddd6fe;border-radius:13px;background:#fff;font-weight:800}
