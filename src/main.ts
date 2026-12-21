@@ -16146,9 +16146,10 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
           <button id="group-board-btn" class="wx-hdr-btn" type="button" title="Board of Directors: each AI plays a role">🎩 Board</button>
           <button id="group-notes-btn" class="wx-hdr-btn" type="button" title="Ask using your Notebook as context">🧠 Ask Notes</button>
           <button id="group-auto-btn" class="wx-hdr-btn" type="button" title="Smart route: simple question to fast AI, hard to all">🤖 Auto</button>
-          <button id="group-battle-btn" class="wx-hdr-btn" type="button" title="Battle Arena: do AI jawabon mein se behtar chunein, jeetne wale ki rating barhegi">⚔️ Battle</button>
           <button id="group-fork-btn" class="wx-hdr-btn" type="button" title="Time-Travel Fork: is guftagu ki nayi branch banayein, purani mehfooz rahegi">⏳ Fork</button>
-          <button id="group-league-btn" class="wx-hdr-btn" type="button" title="AI League: kis AI ki rating sab se zyada hai">🏆 League</button>
+          <button id="group-negotiate-btn" class="wx-hdr-btn" type="button" title="Negotiation Copilot: vendor/client ka message box mein likhein, AIs strategy + tayyar jawab dein ge">🤝 Negotiate</button>
+          <button id="group-docintel-btn" class="wx-hdr-btn" type="button" title="Document Intelligence: document ka text box mein dein, mukammal report milegi">📄 Doc Intel</button>
+          <button id="group-workflow-btn" class="wx-hdr-btn" type="button" title="Workflows: multi-step AI pipelines — ek click mein poora kaam">🔗 Workflows</button>
       </div>
     </div>
   `;
@@ -19624,70 +19625,6 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     } finally { wowBusy = false; }
   });
 
-  type EloRec = { rating: number; wins: number; losses: number };
-  const loadElo = (): Record<string, EloRec> => {
-    try { return JSON.parse(localStorage.getItem("amdex-elo") ?? "{}") as Record<string, EloRec>; } catch { return {}; }
-  };
-  const eloOf = (elo: Record<string, EloRec>, name: string): EloRec => elo[name] ?? { rating: 1200, wins: 0, losses: 0 };
-  const showLeague = () => {
-    const elo = loadElo();
-    const rows = Object.entries(elo).sort((a, b) => b[1].rating - a[1].rating);
-    document.querySelector(".amdex-league-overlay")?.remove();
-    const wrap = document.createElement("div");
-    wrap.className = "amdex-league-overlay amdex-skills-overlay";
-    wrap.innerHTML = `<div class="amdex-skills-card">
-      <div class="amdex-skills-head"><h2>🏆 AI League</h2><button type="button" class="btn mini-btn" data-league-close="1">✕ Band karein</button></div>
-      <p class="amdex-skills-sub">Battle mein jeetne par rating barhti hai, haarne par ghatti hai — bilkul chess ki tarah. Rating 1200 se shuru hoti hai.</p>
-      ${rows.length === 0 ? "<p>Abhi koi battle nahi hua. Group mein sawal bhejein, phir ⚔️ Battle dabayein.</p>" : rows.map(([name, r], i) => `
-        <div class="amdex-skill-card"><div class="amdex-skill-ic">${i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : "⭐"}</div>
-        <div class="amdex-skill-body"><b>${escapeHtml(name)}</b><span>Rating ${Math.round(r.rating)} · Jeet ${r.wins} · Haar ${r.losses}</span></div></div>`).join("")}
-    </div>`;
-    document.body.appendChild(wrap);
-    wrap.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-league-close]") || e.target === wrap) wrap.remove(); });
-  };
-
-  document.querySelector("#group-league-btn")?.addEventListener("click", () => showLeague());
-
-  document.querySelector("#group-battle-btn")?.addEventListener("click", () => {
-    const round = latestRound();
-    if (!round || round.replies.length < 2) {
-      if (snapshot) { snapshot.notice = "⚔️ Battle ke liye pehle group mein sawal bhejein aur kam az kam 2 jawab aane dein."; rerenderPreservingScroll(); }
-      return;
-    }
-    const pool = [...round.replies].sort(() => Math.random() - 0.5).slice(0, 2);
-    const [a, b] = pool.map((m) => ({ name: resolveGroupMessageSenderName(state, m), text: m.content.trim() }));
-    document.querySelector(".amdex-battle-overlay")?.remove();
-    const wrap = document.createElement("div");
-    wrap.className = "amdex-battle-overlay amdex-skills-overlay";
-    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(920px,96vw)">
-      <div class="amdex-skills-head"><h2>⚔️ Battle Arena</h2><button type="button" class="btn mini-btn" data-battle-close="1">✕</button></div>
-      <p class="amdex-skills-sub">Sawal: <b>${escapeHtml(round.question.slice(0, 200))}</b><br/>Kaun sa jawab behtar hai? Jeetne wale ki League rating barhegi.</p>
-      <div class="amdex-battle-grid">
-        <div class="amdex-battle-side"><h3>🅰️ ${escapeHtml(a.name)}</h3><div class="amdex-battle-text">${escapeHtml(a.text.slice(0, 2500))}</div>
-        <button type="button" class="btn primary" data-battle-win="a">🏆 ${escapeHtml(a.name)} jeeta</button></div>
-        <div class="amdex-battle-side"><h3>🅱️ ${escapeHtml(b.name)}</h3><div class="amdex-battle-text">${escapeHtml(b.text.slice(0, 2500))}</div>
-        <button type="button" class="btn primary" data-battle-win="b">🏆 ${escapeHtml(b.name)} jeeta</button></div>
-      </div></div>`;
-    document.body.appendChild(wrap);
-    wrap.addEventListener("click", (e) => {
-      const t = e.target as HTMLElement;
-      if (t.closest("[data-battle-close]") || t === wrap) { wrap.remove(); return; }
-      const win = t.closest<HTMLElement>("[data-battle-win]")?.dataset.battleWin;
-      if (!win) return;
-      const elo = loadElo();
-      const ra = eloOf(elo, a.name); const rb = eloOf(elo, b.name);
-      const ea = 1 / (1 + Math.pow(10, (rb.rating - ra.rating) / 400));
-      const sa = win === "a" ? 1 : 0;
-      ra.rating += 32 * (sa - ea); rb.rating += 32 * ((1 - sa) - (1 - ea));
-      if (sa === 1) { ra.wins += 1; rb.losses += 1; } else { rb.wins += 1; ra.losses += 1; }
-      elo[a.name] = ra; elo[b.name] = rb;
-      localStorage.setItem("amdex-elo", JSON.stringify(elo));
-      wrap.remove();
-      amdexSound("pop");
-      if (snapshot) { snapshot.notice = `🏆 ${win === "a" ? a.name : b.name} jeet gaya! Rating ab ${Math.round(win === "a" ? ra.rating : rb.rating)}. 🏆 League mein poori list dekhein.`; rerenderPreservingScroll(); }
-    });
-  });
-
   document.querySelector("#group-fork-btn")?.addEventListener("click", async () => {
     const g = state.groupChats.find((x) => x.id === state.activeGroupId);
     if (!g || wowBusy) return;
@@ -19713,6 +19650,159 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       }
       if (snapshot) { snapshot.notice = `⏳ Fork ban gaya: "${forkName}" — groups list mein milega. Purani guftagu mehfooz hai, nayi branch alag chalegi.`; rerenderPreservingScroll(); }
     } finally { wowBusy = false; }
+  });
+
+  const showResultCard = (title: string, bodyHtml: string, saveTitle: string, saveText: string) => {
+    document.querySelector(".amdex-result-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-result-overlay amdex-skills-overlay";
+    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(860px,96vw)">
+      <div class="amdex-skills-head"><h2>${title}</h2><button type="button" class="btn mini-btn" data-result-close="1">✕ Band karein</button></div>
+      <div class="amdex-result-body">${bodyHtml}</div>
+      <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
+        <button type="button" class="btn primary" data-result-save="1">📓 Notebook mein save karein</button>
+        <button type="button" class="btn" data-result-copy="1">📋 Copy karein</button>
+      </div></div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", async (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-result-close]") || t === wrap) { wrap.remove(); return; }
+      if (t.closest("[data-result-save]")) {
+        await callCommand("upsert_note", { id: null, title: saveTitle, content: saveText, tags: ["AMDEX"], pinned: true, sourceLabel: "AMDEX" });
+        if (snapshot) { snapshot.notice = "📓 Notebook mein save ho gaya."; rerenderPreservingScroll(); }
+        wrap.remove();
+      }
+      if (t.closest("[data-result-copy]")) {
+        void navigator.clipboard?.writeText(saveText).catch(() => {});
+        if (snapshot) { snapshot.notice = "📋 Copy ho gaya."; rerenderPreservingScroll(); }
+      }
+    });
+  };
+  const composerText = () => (document.querySelector<HTMLTextAreaElement>(".group-composer textarea")?.value ?? "").trim();
+
+  document.querySelector("#group-negotiate-btn")?.addEventListener("click", async () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    const msg = composerText();
+    if (!g || wowBusy) return;
+    if (!msg) { if (snapshot) { snapshot.notice = "🤝 Pehle vendor/client ka message neeche wale box mein likhein (ya paste karein), phir Negotiate dabayein."; rerenderPreservingScroll(); } return; }
+    wowBusy = true;
+    try {
+      if (snapshot) { snapshot.notice = "🤝 AIs negotiation strategy bana rahe hain…"; rerenderPreservingScroll(); }
+      const before = latestRound()?.lastId ?? "";
+      await sendWow(g.id, `NEGOTIATION COPILOT — A vendor/client sent this message:\n\n"${msg.slice(0, 2500)}"\n\nAnalyze it like a professional negotiator and reply in exactly these sections:\n1. THEIR POSITION: what they really want, their flexibility, any hidden signals or pressure tactics.\n2. MY LEVERAGE: my strengths in this deal and what I should protect.\n3. PRICE LADDER: my opening counter, target price, and walk-away limit (suggest numbers if prices are mentioned).\n4. THREE REPLIES: (a) Soft & friendly, (b) Firm & professional, (c) Final offer. Each ready to send.\n5. RECOMMENDED MOVE: which reply to send and why, in 2 lines.\nBe practical and specific — this is real business.`);
+      const replies = await waitForNewReplies(g.id, before, 1, 240000);
+      if (replies.length === 0) { if (snapshot) { snapshot.notice = "🤝 Jawab nahi aaya — accounts login check karke dobara try karein."; rerenderPreservingScroll(); } return; }
+      const body = replies.map((r) => `<div class="amdex-battle-side" style="margin-bottom:12px"><h3>${escapeHtml(resolveGroupMessageSenderName(state, r))}</h3><div class="amdex-battle-text">${escapeHtml(r.content.trim())}</div></div>`).join("");
+      const text = replies.map((r) => `— ${resolveGroupMessageSenderName(state, r)} —\n${r.content.trim()}`).join("\n\n");
+      showResultCard("🤝 Negotiation Copilot", body, `🤝 Negotiation — ${g.name}`, `Vendor message:\n${msg}\n\n${text}`);
+    } finally { wowBusy = false; }
+  });
+
+  document.querySelector("#group-docintel-btn")?.addEventListener("click", async () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    const doc = composerText();
+    if (!g || wowBusy) return;
+    if (!doc) { if (snapshot) { snapshot.notice = "📄 Pehle document ka text neeche wale box mein paste karein, phir Doc Intel dabayein."; rerenderPreservingScroll(); } return; }
+    wowBusy = true;
+    try {
+      if (snapshot) { snapshot.notice = "📄 AIs document parh kar report bana rahe hain…"; rerenderPreservingScroll(); }
+      const before = latestRound()?.lastId ?? "";
+      await sendWow(g.id, `DOCUMENT INTELLIGENCE — Analyze this document and reply in exactly these sections:\n1. SUMMARY: 5 lines, simple English.\n2. KEY POINTS: the 7 most important points.\n3. RISKS & PROBLEMS: anything dangerous, unclear or missing.\n4. ACTION ITEMS: who should do what, in order.\n5. QUESTIONS TO ASK: 5 smart questions about this document.\n6. VERDICT: one paragraph — is this good, risky, or needs changes?\n\nDOCUMENT:\n${doc.slice(0, 9000)}`);
+      const replies = await waitForNewReplies(g.id, before, 1, 240000);
+      if (replies.length === 0) { if (snapshot) { snapshot.notice = "📄 Report nahi bani — accounts login check karke dobara try karein."; rerenderPreservingScroll(); } return; }
+      const body = replies.map((r) => `<div class="amdex-battle-side" style="margin-bottom:12px"><h3>${escapeHtml(resolveGroupMessageSenderName(state, r))}</h3><div class="amdex-battle-text">${escapeHtml(r.content.trim())}</div></div>`).join("");
+      const text = replies.map((r) => `— ${resolveGroupMessageSenderName(state, r)} —\n${r.content.trim()}`).join("\n\n");
+      showResultCard("📄 Document Intelligence Report", body, `📄 Doc Report — ${g.name}`, text);
+    } finally { wowBusy = false; }
+  });
+
+  type AmdexWorkflow = { name: string; steps: Array<{ member: string; instruction: string }> };
+  const loadWorkflows = (): AmdexWorkflow[] => {
+    try { return JSON.parse(localStorage.getItem("amdex-workflows") ?? "[]") as AmdexWorkflow[]; } catch { return []; }
+  };
+  document.querySelector("#group-workflow-btn")?.addEventListener("click", () => {
+    const g = state.groupChats.find((x) => x.id === state.activeGroupId);
+    if (!g) return;
+    const memberNames = g.members.map((m) => resolveMemberMeta(state, m).alias);
+    const workflows = loadWorkflows();
+    document.querySelector(".amdex-workflow-overlay")?.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "amdex-workflow-overlay amdex-skills-overlay";
+    const stepRow = (n: number) => `<div style="display:flex;gap:6px;margin:4px 0">
+      <select class="modal-input" data-wf-member="${n}" style="flex:0 0 170px">${memberNames.map((mn) => `<option>${escapeHtml(mn)}</option>`).join("")}</select>
+      <input class="modal-input" data-wf-instr="${n}" placeholder="Step ${n + 1}: ye AI kya kare? (masalan: draft likho)" style="flex:1" /></div>`;
+    wrap.innerHTML = `<div class="amdex-skills-card" style="width:min(820px,96vw)">
+      <div class="amdex-skills-head"><h2>🔗 Workflows</h2><button type="button" class="btn mini-btn" data-wf-close="1">✕ Band karein</button></div>
+      <p class="amdex-skills-sub">Workflow = AIs ki assembly line. Pehla AI kaam kare, uska output doosre ko jaye, phir teesre ko — aakhir mein tayyar result. Ek dafa banayein, roz ek click mein chalain.</p>
+      <div class="amdex-skills-grid">
+        ${workflows.map((w, i) => `<div class="amdex-skill-card"><div class="amdex-skill-ic">🔗</div><div class="amdex-skill-body"><b>${escapeHtml(w.name)}</b><span>${w.steps.length} steps: ${w.steps.map((st) => escapeHtml(st.member)).join(" → ")}</span></div>
+          <button type="button" class="btn primary mini-btn" data-wf-run="${i}">▶ Run</button>
+          <button type="button" class="btn mini-btn danger" data-wf-del="${i}">✕</button></div>`).join("") || "<p>Abhi koi workflow nahi. Neeche pehla banayein — masalan: ChatGPT draft likhe → Claude review kare → Gemini final kare.</p>"}
+      </div>
+      <div class="amdex-skill-add">
+        <b>＋ Naya workflow</b>
+        <input id="amdex-wf-name" class="modal-input" placeholder="Workflow ka naam (masalan: Guest Post Email Pipeline)" />
+        ${stepRow(0)}${stepRow(1)}${stepRow(2)}
+        <button type="button" class="btn primary" data-wf-save="1">Save workflow</button>
+      </div>
+      <div class="amdex-skill-add">
+        <b>▶ Run karne ke liye input</b>
+        <textarea id="amdex-wf-input" class="modal-input" rows="3" placeholder="Yahan wo text/topic likhein jis par workflow chalega…"></textarea>
+      </div>
+    </div>`;
+    document.body.appendChild(wrap);
+    wrap.addEventListener("click", async (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("[data-wf-close]") || t === wrap) { wrap.remove(); return; }
+      if (t.closest("[data-wf-save]")) {
+        const name = (wrap.querySelector<HTMLInputElement>("#amdex-wf-name")?.value ?? "").trim();
+        const steps: Array<{ member: string; instruction: string }> = [];
+        for (let n = 0; n < 3; n += 1) {
+          const member = wrap.querySelector<HTMLSelectElement>(`[data-wf-member="${n}"]`)?.value ?? "";
+          const instruction = (wrap.querySelector<HTMLInputElement>(`[data-wf-instr="${n}"]`)?.value ?? "").trim();
+          if (member && instruction) steps.push({ member, instruction });
+        }
+        if (!name || steps.length === 0) return;
+        const all = loadWorkflows(); all.push({ name, steps });
+        localStorage.setItem("amdex-workflows", JSON.stringify(all));
+        wrap.remove();
+        document.querySelector<HTMLElement>("#group-workflow-btn")?.click();
+        return;
+      }
+      const del = t.closest<HTMLElement>("[data-wf-del]");
+      if (del) {
+        const all = loadWorkflows(); all.splice(Number(del.dataset.wfDel), 1);
+        localStorage.setItem("amdex-workflows", JSON.stringify(all));
+        wrap.remove();
+        document.querySelector<HTMLElement>("#group-workflow-btn")?.click();
+        return;
+      }
+      const run = t.closest<HTMLElement>("[data-wf-run]");
+      if (run && !wowBusy) {
+        const wf = loadWorkflows()[Number(run.dataset.wfRun)];
+        const input = (wrap.querySelector<HTMLTextAreaElement>("#amdex-wf-input")?.value ?? "").trim();
+        if (!wf) return;
+        if (!input) { if (snapshot) { snapshot.notice = "🔗 Pehle neeche input likhein, phir Run dabayein."; rerenderPreservingScroll(); } return; }
+        wrap.remove();
+        wowBusy = true;
+        try {
+          let current = input;
+          const log: string[] = [`INPUT:\n${input}`];
+          for (let si = 0; si < wf.steps.length; si += 1) {
+            const step = wf.steps[si];
+            const member = g.members.find((m) => resolveMemberMeta(state, m).alias === step.member) ?? g.members[0];
+            if (snapshot) { snapshot.notice = `🔗 Workflow "${wf.name}" — Step ${si + 1}/${wf.steps.length}: ${step.member} kaam kar raha hai…`; rerenderPreservingScroll(); }
+            const before = latestRound()?.lastId ?? "";
+            await sendWow(g.id, `WORKFLOW STEP ${si + 1} of ${wf.steps.length} — Your task: ${step.instruction}\n\nINPUT:\n${current.slice(0, 8000)}\n\nReply with ONLY your finished work for this step (no explanations about the workflow).`, [member]);
+            const replies = await waitForNewReplies(g.id, before, 1, 240000);
+            if (replies.length === 0) { if (snapshot) { snapshot.notice = `🔗 Step ${si + 1} par jawab nahi aaya — workflow ruk gaya.`; rerenderPreservingScroll(); } return; }
+            current = replies[0].content.trim();
+            log.push(`STEP ${si + 1} (${step.member} — ${step.instruction}):\n${current}`);
+          }
+          showResultCard(`🔗 ${escapeHtml(wf.name)} — Final Result`, `<div class="amdex-battle-text">${escapeHtml(current)}</div>`, `🔗 Workflow — ${wf.name}`, log.join("\n\n---\n\n"));
+        } finally { wowBusy = false; }
+      }
+    });
   });
 
   document.querySelector("#group-mission-btn")?.addEventListener("click", async () => {
@@ -30542,7 +30632,9 @@ function amdexWhatsNew(): void {
         <li>🎨 <b>Layout styles</b> — accounts Left / Right / Top / Bottom (Settings)</li>
         <li>🗑️ <b>Remove account</b> — red trash button on every account</li>
         <li>🧩 <b>Skills & Plugins</b> — ready-made skills, one click (bottom-left button)</li>
-        <li>⚔️ <b>Battle Arena + AI League</b> — AIs fight, winner's rating grows</li>
+        <li>🔗 <b>Workflows</b> — AI assembly lines: draft → review → final, one click</li>
+        <li>🤝 <b>Negotiation Copilot</b> — vendor message in, strategy + ready replies out</li>
+        <li>📄 <b>Document Intelligence</b> — any document → full report with risks & actions</li>
         <li>⏳ <b>Time-Travel Fork</b> — copy a chat into a new branch, old one stays safe</li>
         <li>🧠 <b>AMDEX Yaad</b> — tell it facts once, every AI remembers you</li>
       </ul>
