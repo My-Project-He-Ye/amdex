@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>AMDEX</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:#FFFDF9;color:#1e1b4b;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  .top{display:flex;align-items:center;gap:10px;padding:16px 18px 8px}
+  .logo{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#6366f1,#a855f7 55%,#ec4899);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:22px;box-shadow:0 8px 20px rgba(139,92,246,.35)}
+  .brand{font-size:22px;font-weight:800;letter-spacing:.5px}
+  .credit{margin-left:auto;font-size:11px;color:#92400e;background:linear-gradient(90deg,#fff7ed,#fef3c7);border:1px solid #fcd34d;padding:5px 10px;border-radius:999px;font-weight:700}
+  .sub{padding:2px 18px 12px;color:#6d28d9;font-size:13px}
+  .sec{padding:10px 18px 6px;font-size:12px;font-weight:800;letter-spacing:1.2px;color:#7c3aed;text-transform:uppercase}
+  .card{margin:8px 14px;background:#fff;border:1px solid #ede9fe;border-radius:18px;padding:14px;box-shadow:0 6px 18px rgba(99,102,241,.08);display:flex;align-items:center;gap:12px}
+  .card:active{transform:scale(.99)}
+  .chip{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;background:#eef2ff;flex:none}
+  .name{font-weight:700;font-size:16px}
+  .meta{font-size:12px;color:#64748b;margin-top:2px}
+  .sp{flex:1}
+  .iconbtn{width:38px;height:38px;border-radius:12px;border:1px solid #ede9fe;background:#faf5ff;font-size:17px;display:flex;align-items:center;justify-content:center}
+  .fab{position:fixed;right:18px;bottom:22px;width:60px;height:60px;border-radius:20px;border:none;background:linear-gradient(135deg,#6366f1,#a855f7 55%,#ec4899);color:#fff;font-size:30px;box-shadow:0 12px 26px rgba(139,92,246,.45)}
+  .empty{margin:22px 18px;text-align:center;color:#64748b;font-size:14px;line-height:1.6}
+  .overlay{position:fixed;inset:0;background:rgba(30,27,75,.45);display:none;align-items:flex-end;z-index:50}
+  .overlay.on{display:flex}
+  .sheet{background:#FFFDF9;width:100%;border-radius:24px 24px 0 0;padding:20px 18px 26px;max-height:88vh;overflow:auto}
+  .sheet h2{margin:2px 0 4px;font-size:19px}
+  .sheet p{margin:0 0 12px;color:#64748b;font-size:13px}
+  .prov{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+  .prov button{border:1px solid #ede9fe;background:#fff;border-radius:16px;padding:14px 10px;font-size:15px;font-weight:700;display:flex;gap:8px;align-items:center;justify-content:center}
+  .prov button.sel{border-color:#8b5cf6;background:#f5f3ff;box-shadow:0 0 0 2px #c4b5fd inset}
+  input[type=text],input[type=password]{width:100%;padding:13px 14px;border:1px solid #ddd6fe;border-radius:14px;font-size:16px;background:#fff;margin:6px 0 12px}
+  .primary{width:100%;padding:15px;border:none;border-radius:16px;background:linear-gradient(135deg,#6366f1,#a855f7 55%,#ec4899);color:#fff;font-size:16px;font-weight:800}
+  .ghost{width:100%;padding:12px;border:none;background:transparent;color:#7c3aed;font-weight:700;font-size:15px}
+  .row{display:flex;align-items:center;gap:10px;padding:13px 2px;border-bottom:1px solid #f1f5f9}
+  .pinwrap{text-align:center;padding-top:8px}
+  .dots{display:flex;gap:10px;justify-content:center;margin:16px 0}
+  .dots span{width:14px;height:14px;border-radius:50%;border:2px solid #c4b5fd;background:transparent}
+  .dots span.on{background:#8b5cf6}
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:280px;margin:0 auto}
+  .pad button{padding:16px 0;font-size:20px;font-weight:700;border:1px solid #ede9fe;background:#fff;border-radius:16px}
+  .msg{min-height:20px;color:#dc2626;font-size:13px;font-weight:600}
+  .badge{font-size:11px;background:#fef3c7;color:#92400e;border-radius:999px;padding:2px 8px;font-weight:700}
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="logo">A</div>
+    <div class="brand">AMDEX</div>
+    <div class="credit">✦ Built by Ahmad ✦</div>
+  </div>
+  <div class="sub">Sab AI accounts, ek hi jagah. Account par tap karein — tabhi khulega.</div>
+
+  <div class="sec">Accounts</div>
+  <div id="list"></div>
+  <div id="empty" class="empty" style="display:none">Abhi koi account nahi hai.<br>Neeche <b>+</b> dabayein aur pehla account banayein.</div>
+
+  <div class="sec">Settings</div>
+  <div class="card" style="display:block">
+    <div class="row"><div class="sp"><b>Lock PIN</b><div class="meta" id="pinState">PIN set nahi hai</div></div><button class="iconbtn" onclick="openPinSetup()">🔐</button></div>
+    <div class="row"><div class="sp"><b>Group Chat</b><div class="meta">Sab AI ek saath — jald aa raha hai</div></div><span class="badge">Soon</span></div>
+    <div class="row" style="border:none"><div class="sp"><b>AMDEX Mobile</b><div class="meta">Version 1.0.0</div></div><span class="badge">v1</span></div>
+  </div>
+
+  <button class="fab" onclick="openAdd()">+</button>
+
+  <!-- Add account sheet -->
+  <div class="overlay" id="addOv">
+    <div class="sheet">
+      <h2>Naya Account</h2>
+      <p>Pehle service chunein, phir naam dein. Login official page par hoga — bilkul safe.</p>
+      <div class="prov" id="provGrid"></div>
+      <input type="text" id="accName" placeholder="Account ka naam (masalan: Personal)" />
+      <button class="primary" onclick="createAccount()">✦ Account banayein</button>
+      <button class="ghost" onclick="closeOv('addOv')">Cancel</button>
+    </div>
+  </div>
+
+  <!-- PIN sheet -->
+  <div class="overlay" id="pinOv">
+    <div class="sheet pinwrap">
+      <div class="logo" style="margin:0 auto">A</div>
+      <h2 id="pinTitle" style="margin-top:10px">PIN daalein</h2>
+      <p id="pinSub">Ye account lock hai.</p>
+      <div class="dots" id="pinDots"></div>
+      <div class="msg" id="pinMsg"></div>
+      <div class="pad" id="pinPad"></div>
+      <button class="ghost" id="pinCancel" onclick="closeOv('pinOv')">Cancel</button>
+    </div>
+  </div>
+
+<script>
+const PROVIDERS = [
+  {id:"chatgpt", name:"ChatGPT", icon:"🤖", url:"https://chatgpt.com/"},
+  {id:"claude", name:"Claude", icon:"🧠", url:"https://claude.ai/"},
+  {id:"gemini", name:"Gemini", icon:"✨", url:"https://gemini.google.com/"},
+  {id:"muse", name:"Muse", icon:"💬", url:"https://www.meta.ai/"},
+  {id:"deepseek", name:"DeepSeek", icon:"🔍", url:"https://chat.deepseek.com/"},
+  {id:"perplexity", name:"Perplexity", icon:"🌐", url:"https://www.perplexity.ai/"},
+  {id:"telegram", name:"Telegram", icon:"✈️", url:"https://web.telegram.org/k/"},
+  {id:"instagram", name:"Instagram", icon:"📸", url:"https://www.instagram.com/"},
+  {id:"whatsapp", name:"WhatsApp", icon:"🟢", url:"https://web.whatsapp.com/?lang=en"},
+];
+const N = window.AmdexNative;
+function load(key, def){ try{ const v = N ? N.loadData(key) : localStorage.getItem(key); return v ? JSON.parse(v) : def; }catch(e){ return def; } }
+function save(key, val){ const s = JSON.stringify(val); if(N) N.saveData(key, s); else localStorage.setItem(key, s); }
+let accounts = load("accounts", []);
+let locked = load("locked", []);
+let pinHash = load("pinHash", "");
+let pinLen = load("pinLen", 0);
+let unlocked = new Set();
+let selProv = PROVIDERS[0];
+let pinMode = null; // {type:'unlock'|'setup'|'setup2', accId?, first?}
+let entered = "";
+
+async function sha(t){ const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); }
+function prov(id){ return PROVIDERS.find(p=>p.id===id) || PROVIDERS[0]; }
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function render(){
+  const list = document.getElementById("list");
+  document.getElementById("empty").style.display = accounts.length ? "none" : "block";
+  list.innerHTML = accounts.map(a=>{
+    const p = prov(a.providerId);
+    const isL = locked.includes(a.id);
+    return `<div class="card" onclick="openAcc('${a.id}')">
+      <div class="chip">${p.icon}</div>
+      <div class="sp"><div class="name">${esc(a.name)} ${isL?"🔒":""}</div><div class="meta">${p.name}</div></div>
+      <button class="iconbtn" onclick="event.stopPropagation();toggleLock('${a.id}')">${isL?"🔓":"🔐"}</button>
+      <button class="iconbtn" onclick="event.stopPropagation();delAcc('${a.id}')">🗑️</button>
+    </div>`;
+  }).join("");
+  document.getElementById("pinState").textContent = pinHash ? "PIN set hai ("+pinLen+" digits)" : "PIN set nahi hai";
+}
+
+function openAcc(id){
+  const a = accounts.find(x=>x.id===id); if(!a) return;
+  if(locked.includes(id) && !unlocked.has(id)){
+    if(!pinHash){ alert("Pehle Settings mein PIN set karein."); return; }
+    pinMode = {type:"unlock", accId:id};
+    showPin("Account Locked", "PIN daalein — phir account khulega.");
+    return;
+  }
+  doOpen(a);
+}
+function doOpen(a){ if(N) N.openAccount(a.id, prov(a.providerId).url); }
+window.amdexOnAccountClosed = function(){ render(); };
+
+function toggleLock(id){
+  if(!pinHash){ openPinSetup(); return; }
+  if(locked.includes(id)){
+    pinMode = {type:"unlockRemove", accId:id};
+    showPin("Lock Hatayein", "Lock hatane ke liye PIN daalein.");
+  } else {
+    locked.push(id); save("locked", locked); unlocked.delete(id); render();
+    alert("🔒 Account lock ho gaya. Ab ye PIN ke baghair nahi khulega.");
+  }
+}
+function delAcc(id){
+  const a = accounts.find(x=>x.id===id);
+  if(!confirm("Account delete karein? "+(a?a.name:"")+" ka login bhi saaf ho jayega.")) return;
+  accounts = accounts.filter(x=>x.id!==id);
+  locked = locked.filter(x=>x!==id);
+  save("accounts", accounts); save("locked", locked);
+  if(N) N.deleteAccountData(id);
+  render();
+}
+
+function openAdd(){
+  document.getElementById("provGrid").innerHTML = PROVIDERS.map(p=>
+    `<button class="${p.id===selProv.id?"sel":""}" onclick="pickProv('${p.id}')">${p.icon} ${p.name}</button>`).join("");
+  document.getElementById("addOv").classList.add("on");
+}
+function pickProv(id){ selProv = prov(id); openAdd(); }
+function createAccount(){
+  const name = document.getElementById("accName").value.trim() || selProv.name;
+  const a = {id: "a"+Date.now().toString(36), providerId: selProv.id, name};
+  accounts.push(a); save("accounts", accounts);
+  document.getElementById("accName").value = "";
+  closeOv("addOv"); render(); doOpen(a);
+}
+function closeOv(id){ document.getElementById(id).classList.remove("on"); }
+
+function openPinSetup(){
+  pinMode = {type:"setup"};
+  showPin(pinHash ? "Naya PIN" : "PIN Set Karein", "4 se 6 digits ka PIN chunein.");
+}
+function showPin(title, sub){
+  document.getElementById("pinTitle").textContent = title;
+  document.getElementById("pinSub").textContent = sub;
+  entered = ""; document.getElementById("pinMsg").textContent = "";
+  drawDots();
+  document.getElementById("pinPad").innerHTML =
+    [1,2,3,4,5,6,7,8,9].map(n=>`<button onclick="pinKey('${n}')">${n}</button>`).join("") +
+    `<button onclick="pinKey('C')">C</button><button onclick="pinKey('0')">0</button><button onclick="pinKey('B')">⌫</button>`;
+  document.getElementById("pinOv").classList.add("on");
+}
+function drawDots(){
+  const total = pinMode && pinMode.type.startsWith("setup") ? Math.max(entered.length, 4) : (pinLen || 6);
+  document.getElementById("pinDots").innerHTML = Array.from({length:total},(_,i)=>`<span class="${i<entered.length?"on":""}"></span>`).join("");
+}
+async function pinKey(k){
+  if(k==="C") entered = "";
+  else if(k==="B") entered = entered.slice(0,-1);
+  else if(entered.length < 6) entered += k;
+  drawDots();
+  if(pinMode.type === "setup"){
+    if(entered.length >= 4){ /* wait for confirm via long-enough: auto move at 6 or after pause */ }
+    if(entered.length === 6){ pinMode = {type:"setup2", first: entered}; entered=""; drawDots(); document.getElementById("pinSub").textContent = "Wahi PIN dobara daalein (confirm)."; }
+    return;
+  }
+  if(pinMode.type === "setup2"){
+    if(entered.length === 6 || entered.length === pinMode.first.length){
+      if(entered === pinMode.first){
+        pinHash = await sha(entered); pinLen = entered.length;
+        save("pinHash", pinHash); save("pinLen", pinLen);
+        closeOv("pinOv"); render(); alert("✅ PIN set ho gaya!");
+      } else { document.getElementById("pinMsg").textContent = "PIN match nahi hua — dobara try karein."; entered=""; drawDots(); }
+    }
+    return;
+  }
+  // unlock flows
+  const need = pinLen || 6;
+  if(entered.length >= need){
+    if(await sha(entered) === pinHash){
+      const id = pinMode.accId;
+      closeOv("pinOv");
+      if(pinMode.type === "unlockRemove"){ locked = locked.filter(x=>x!==id); save("locked", locked); unlocked.add(id); render(); }
+      else { unlocked.add(id); const a = accounts.find(x=>x.id===id); if(a) doOpen(a); }
+    } else {
+      document.getElementById("pinMsg").textContent = "Ghalat PIN — dobara try karein.";
+      entered = ""; drawDots();
+    }
+  }
+}
+render();
+</script>
+</body>
+</html>
