@@ -16331,3 +16331,16 @@ html.amdex-perf .amdex-credit, html.amdex-perf .amdex-skills-card, html.amdex-pe
 /* 1.9.21 — new logo presentation */
 .glass-topbar-brand-img, .account-modal-logo{ border-radius:22%; object-fit:cover; }
 .amdex-id-logo, .amdex-id-logo-lg, .amdex-pin-logo{ object-fit:cover; }
+
+/* 1.9.22 — credit pill white-gold everywhere, settings account rows */
+.amdex-credit, :root[data-theme="dark"] .amdex-credit, html[data-theme="dark"] .amdex-credit{
+  background: linear-gradient(110deg,#ffffff,#fff3d6 40%,#ffffff 60%,#ffe3a3) !important;
+  background-size: 220% 100% !important;
+  border:1px solid rgba(245,158,11,.55) !important;
+  color:#92400e !important;
+  box-shadow: 0 6px 18px rgba(245,158,11,.30), inset 0 1px 0 #ffffff !important;
+  backdrop-filter:none !important;
+}
+.amdex-credit b{ color:#b45309 !important; background:none !important; -webkit-text-fill-color:#b45309; }
+.amdex-acc-row small{ opacity:.6; font-weight:600; }
+.amdex-acc-row .btn.mini-btn{ margin-left:6px; }

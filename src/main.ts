@@ -5073,7 +5073,7 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
           })()}
           <div class="wx-chat-body">
             <div class="wx-chat-top">
-              <span class="wx-chat-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
+              ${amdexProvChip(acc.providerId)}<span class="wx-chat-name">${escapeHtml(localizeAccountAlias(acc.alias))}${amdexIsAccLocked(acc.providerId, acc.uuid) ? " 🔒" : ""}</span>
               <span class="wx-brand-tag ${lightweight ? "proto" : "web"}">${escapeHtml(localizeProviderShortName(prov))}${lightweight ? t(" ⚡协议") : t(" · 网页")}</span>
               ${timeText ? `<span class="wx-chat-time">${escapeHtml(timeText)}</span>` : ""}
             </div>
@@ -5310,7 +5310,7 @@ function renderDesktopContactsTab(
                                 <span class="amdex-grip row-grip" title="Drag to reorder">⠿</span>
                                 <div class="wx-contact-meta">
                                   <div class="wx-contact-name-row">
-                                    ${amdexProvChip(acc.providerId)}<span class="wx-contact-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
+                                    ${amdexProvChip(acc.providerId)}<span class="wx-contact-name">${escapeHtml(localizeAccountAlias(acc.alias))}${amdexIsAccLocked(acc.providerId, acc.uuid) ? " 🔒" : ""}</span>
                                   </div>
                                   <div class="wx-contact-sub ${presence.state === "limited" ? "limited" : isAlertSub ? "warn" : ""}">${escapeHtml(subParts.join(" · ") || t("点击打开会话"))}</div>
                                   ${renderSidebarQuotaStrip(acc, sidebarQuota)}
@@ -9080,6 +9080,23 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">🔒 Abhi lock karein</span>
           <button id="modal-amdex-lock-now" type="button" class="btn">🔒 Lock Now</button>
         </div>
+        <div class="appearance-section">
+          <div class="appearance-row-head">
+            <div>
+              <div class="appearance-title">👤 Accounts — yahan se add, lock ya delete karein</div>
+              <div class="appearance-sub">Har account ka lock alag hai — misal WhatsApp ke 3 accounts mein se sirf 1 ko lock kar sakte hain.</div>
+            </div>
+            <button id="modal-amdex-add-account" type="button" class="btn primary">➕ Account add karein</button>
+          </div>
+          ${state.accounts.map((a) => `
+            <div class="setting-row amdex-acc-row">
+              <span class="setting-label">${amdexProvChip(a.providerId)} <b>${escapeHtml(localizeAccountAlias(a.alias))}</b> <small>${escapeHtml(a.providerId)}</small> ${amdexIsAccLocked(a.providerId, a.uuid) ? "🔒 Locked" : ""}</span>
+              <span class="amdex-seg">
+                <button type="button" class="btn mini-btn" data-lock-acc="${escapeHtml(a.providerId)}:${escapeHtml(a.uuid)}">${amdexIsAccLocked(a.providerId, a.uuid) ? "🔒 Unlock" : "🔓 Lock"}</button>
+                <button type="button" class="btn mini-btn danger" data-settings-remove="${escapeHtml(a.providerId)}:${escapeHtml(a.uuid)}">🗑️ Delete</button>
+              </span>
+            </div>`).join("") || `<div class="setting-row"><span class="setting-label">Abhi koi account nahi — ➕ se pehla account add karein.</span></div>`}
+        </div>
         <div class="setting-row">
           <span class="setting-label">🧩 Skills & Plugins — ready skills, plugins aur Yaad</span>
           <button id="modal-amdex-skills" type="button" class="btn">🧩 Kholein</button>
@@ -9092,7 +9109,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">⌨️ Shortcuts — Ctrl+K Command · Ctrl+mouse-wheel Zoom · Ctrl+0 Zoom reset · Esc Band karein</span>
         </div>
         <div class="setting-row amdex-about-row">
-          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.21</b> — ✦ Built by Ahmad ✦</span>
+          <span class="setting-label"><img src="/logos/amdex.png" alt="AMDEX" class="amdex-id-logo" /> <b>AMDEX 1.9.22</b> — ✦ Built by Ahmad ✦</span>
         </div>
         <div class="setting-row">
           <span class="setting-label">🎨 Layout style — accounts kahan hon? (default: Left)</span>
@@ -12803,7 +12820,7 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
           })()}
           <div class="wx-chat-body">
             <div class="wx-chat-top">
-              <span class="wx-chat-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
+              ${amdexProvChip(acc.providerId)}<span class="wx-chat-name">${escapeHtml(localizeAccountAlias(acc.alias))}${amdexIsAccLocked(acc.providerId, acc.uuid) ? " 🔒" : ""}</span>
               <span class="wx-brand-tag ${lightweight ? "proto" : "web"}">${escapeHtml(localizeProviderShortName(prov))}${lightweight ? t(" ⚡协议") : t(" · 网页")}</span>
               ${timeText ? `<span class="wx-chat-time">${escapeHtml(timeText)}</span>` : ""}
             </div>
@@ -25904,6 +25921,17 @@ document.querySelectorAll("[data-vpn-country]").forEach((btn) => btn.addEventLis
   });
   document.querySelector("#modal-amdex-whatsnew")?.addEventListener("click", () => { amdexShowWhatsNew(); });
   document.querySelector("#modal-amdex-skills")?.addEventListener("click", () => { amdexSkillsPanel(); });
+  document.querySelectorAll<HTMLElement>("[data-settings-remove]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const [pid, uuid] = (btn.dataset.settingsRemove ?? "").split(":");
+      const acc = (snapshot as any)?.accounts?.find((a: any) => a.providerId === pid && a.uuid === uuid);
+      if (acc) await setModal({ kind: "remove", account: acc });
+    });
+  });
+  document.querySelector("#modal-amdex-add-account")?.addEventListener("click", async () => {
+    await setModal({ kind: "none" });
+    window.setTimeout(() => document.querySelector<HTMLElement>("#desktop-quick-plus-btn")?.click(), 250);
+  });
   document.querySelector("#modal-amdex-lock-now")?.addEventListener("click", () => {
     if (!amdexHasPin()) { if (snapshot) { snapshot.notice = "🔐 Pehle PIN banayein."; rerenderPreservingScroll(); } return; }
     void amdexLockAppNow();
@@ -31285,7 +31313,13 @@ function amdexInitLockSystem(): void {
         amdexPinPad("Account Unlock", "Lock hatane ke liye PIN daalein.", () => { set.delete(key); amdexSaveLockedSet("accounts", set); amdexSessionUnlocked.add(`acc:${key}`); rerenderPreservingScroll(); });
       } else {
         set.add(key); amdexSaveLockedSet("accounts", set); amdexSessionUnlocked.delete(`acc:${key}`);
-        if (snapshot) { snapshot.notice = "🔒 Account lock ho gaya — kholne par PIN manga jayega."; rerenderPreservingScroll(); }
+        const act = (snapshot as any)?.activeAccount;
+        if (act && `${act.providerId}:${act.uuid}` === key) {
+          amdexPinPad("Account Locked", "Ye account lock ho gaya hai — jaari rakhne ke liye PIN daalein.", () => {
+            amdexSessionUnlocked.add(`acc:${key}`);
+            rerenderPreservingScroll();
+          }, false);
+        } else if (snapshot) { snapshot.notice = "🔒 Account lock ho gaya — kholne par PIN manga jayega."; rerenderPreservingScroll(); }
       }
       return;
     }
@@ -31299,7 +31333,12 @@ function amdexInitLockSystem(): void {
         amdexPinPad("Group Unlock", "Lock hatane ke liye PIN daalein.", () => { set.delete(id); amdexSaveLockedSet("groups", set); amdexSessionUnlocked.add(`grp:${id}`); rerenderPreservingScroll(); });
       } else {
         set.add(id); amdexSaveLockedSet("groups", set); amdexSessionUnlocked.delete(`grp:${id}`);
-        if (snapshot) { snapshot.notice = "🔒 Group lock ho gaya — kholne par PIN manga jayega."; rerenderPreservingScroll(); }
+        if ((snapshot as any)?.activeGroupId === id) {
+          amdexPinPad("Group Locked", "Ye group lock ho gaya hai — jaari rakhne ke liye PIN daalein.", () => {
+            amdexSessionUnlocked.add(`grp:${id}`);
+            rerenderPreservingScroll();
+          }, false);
+        } else if (snapshot) { snapshot.notice = "🔒 Group lock ho gaya — kholne par PIN manga jayega."; rerenderPreservingScroll(); }
       }
       return;
     }
@@ -31366,7 +31405,8 @@ function amdexApplyLayout(): void {
 function amdexWhatsNew(): void {
   // One-time switch to the bright new look so the change is visible.
   try {
-    if (localStorage.getItem("amdex-light-migrated") !== "1") {
+    if (localStorage.getItem("amdex-light-migrated-2") !== "1") {
+      localStorage.setItem("amdex-light-migrated-2", "1");
       localStorage.setItem("amdex-light-migrated", "1");
       themeMode = "light";
       localStorage.setItem(THEME_STORAGE_KEY, "light");
@@ -31374,7 +31414,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.21";
+  const VERSION = "1.9.22";
   const credit = document.querySelector<HTMLElement>(".amdex-credit");
   if (credit) credit.textContent = "✦ Built by Ahmad ✦";
   // Boss order (2026-12-21): NO startup card blocking the app. What's New lives in Settings now.
@@ -31392,6 +31432,9 @@ function amdexShowWhatsNew(): void {
       <div class="amdex-whatsnew-logo">✦</div>
       <h2>What's new in AMDEX</h2>
       <div class="amdex-whatsnew-scroll"><ul>
+        <li>👤 <b>Accounts in Settings</b> — add, lock (per account!) or delete from Settings</li>
+        <li>🔐 <b>Smarter locks</b> — locking the open account hides it instantly</li>
+        <li>🤍 <b>Bright white look</b> — fresh light theme + golden credit pill</li>
         <li>✦ <b>New AMDEX logo</b> — glowing connected A, everywhere in the app</li>
         <li>🧊 <b>3D pyara look</b> — soft 3D depth + buttery smoothness everywhere</li>
         <li>🏷️ <b>Official icons</b> — WhatsApp/ChatGPT/Claude icon beside every account</li>
