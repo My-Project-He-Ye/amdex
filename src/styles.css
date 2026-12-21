@@ -16115,3 +16115,29 @@ html[data-theme="dark"] .wx-contact-row, html[data-theme="dark"] .account-row{
   background: linear-gradient(92deg, rgba(99,102,241,.20), rgba(168,85,247,.16), rgba(236,72,153,.14)) !important;
   backdrop-filter: blur(12px) !important;
 }
+
+/* 1.9.18 — Layout styles (Settings → Layout) + bubble styles */
+.amdex-seg{ display:inline-flex; gap:6px; flex-wrap:wrap; }
+html[data-layout="right"] .desktop-shell.wx-desktop{ flex-direction: row-reverse !important; }
+html[data-layout="top"] .desktop-shell.wx-desktop{ flex-direction: column !important; }
+html[data-layout="bottom"] .desktop-shell.wx-desktop{ flex-direction: column-reverse !important; }
+html[data-layout="top"] .wx-rail, html[data-layout="bottom"] .wx-rail{
+  flex-direction: row !important; width:100% !important; flex:0 0 58px !important; height:58px;
+  overflow-x:auto !important; overflow-y:hidden !important; border-right:none !important; padding:4px 10px !important;
+}
+html[data-layout="top"] .wx-rail{ border-bottom:1px solid var(--wx-border); }
+html[data-layout="bottom"] .wx-rail{ border-top:1px solid var(--wx-border); }
+html[data-layout="top"] .wx-rail-drag-spacer, html[data-layout="bottom"] .wx-rail-drag-spacer{ display:none !important; }
+html[data-layout="top"] .wx-middle-col, html[data-layout="bottom"] .wx-middle-col{
+  width:100% !important; flex:0 0 150px !important; height:150px !important; max-height:150px;
+}
+html[data-layout="top"] .wx-list-scroll, html[data-layout="bottom"] .wx-list-scroll{
+  display:flex !important; flex-direction:row !important; overflow-x:auto !important; overflow-y:hidden !important; align-items:stretch;
+}
+html[data-layout="top"] .wx-contact-row, html[data-layout="bottom"] .wx-contact-row,
+html[data-layout="top"] .wx-chat-row, html[data-layout="bottom"] .wx-chat-row{
+  min-width:200px !important; max-width:230px !important; flex:0 0 auto !important;
+}
+html[data-layout="top"] .wx-stage, html[data-layout="bottom"] .wx-stage{ flex:1 !important; min-height:0 !important; }
+html[data-bubble="pill"] .wx-bubble, html[data-bubble="pill"] .msg-bubble{ border-radius:26px !important; }
+html[data-bubble="sharp"] .wx-bubble, html[data-bubble="sharp"] .msg-bubble{ border-radius:6px !important; }

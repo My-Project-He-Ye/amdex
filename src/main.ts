@@ -9052,6 +9052,23 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           </div>
         </div>
 
+        <div class="setting-row">
+          <span class="setting-label">🎨 Layout style — accounts kahan hon? (default: Left)</span>
+          <span class="amdex-seg">
+            <button type="button" class="btn mini-btn" data-amdex-layout="left">◀ Left</button>
+            <button type="button" class="btn mini-btn" data-amdex-layout="right">Right ▶</button>
+            <button type="button" class="btn mini-btn" data-amdex-layout="top">▲ Top</button>
+            <button type="button" class="btn mini-btn" data-amdex-layout="bottom">▼ Bottom</button>
+          </span>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">💬 Chat bubble style</span>
+          <span class="amdex-seg">
+            <button type="button" class="btn mini-btn" data-amdex-bubble="round">Round</button>
+            <button type="button" class="btn mini-btn" data-amdex-bubble="pill">Pill</button>
+            <button type="button" class="btn mini-btn" data-amdex-bubble="sharp">Sharp</button>
+          </span>
+        </div>
         <label class="setting-row" for="modal-amdex-nightshift">
           <span class="setting-label">🌙 Night Shift (roz raat ko AI khud briefing banaye)</span>
           <input id="modal-amdex-nightshift" type="checkbox" ${localStorage.getItem("amdex-nightshift") === "on" ? "checked" : ""} />
@@ -30211,6 +30228,19 @@ async function refreshVpnChip(): Promise<void> {
     }
   } catch { /* chip stays */ }
 }
+function amdexApplyLayout(): void {
+  const layout = localStorage.getItem("amdex-layout") ?? "left";
+  document.documentElement.dataset.layout = layout;
+  const bubble = localStorage.getItem("amdex-bubble") ?? "round";
+  document.documentElement.dataset.bubble = bubble;
+  document.querySelectorAll<HTMLElement>("[data-amdex-layout]").forEach((b) => {
+    b.classList.toggle("primary", b.dataset.amdexLayout === layout);
+  });
+  document.querySelectorAll<HTMLElement>("[data-amdex-bubble]").forEach((b) => {
+    b.classList.toggle("primary", b.dataset.amdexBubble === bubble);
+  });
+}
+
 function amdexWhatsNew(): void {
   // One-time switch to the bright new look so the change is visible.
   try {
@@ -30239,6 +30269,7 @@ function amdexWhatsNew(): void {
         <li>🔘 <b>New 3D buttons</b> — soft, smooth, fun to press</li>
         <li>↕️ <b>Move accounts</b> — up/down with ▲▼ buttons</li>
         <li>☀️ <b>New bright look</b> — clean and easy on the eyes</li>
+        <li>🎨 <b>Layout styles</b> — accounts Left / Right / Top / Bottom (Settings)</li>
       </ul>
       <button type="button" class="btn primary amdex-whatsnew-ok">Start 🚀</button>
       <div class="amdex-whatsnew-credit">✦ Built by Ahmad ✦</div>
@@ -30401,6 +30432,22 @@ function initAmdexZoomAndVpnChip(): void {
     t.appendChild(span);
     window.setTimeout(() => span.remove(), 600);
   }, true);
+  amdexApplyLayout();
+  document.addEventListener("click", (e) => {
+    const lb = (e.target as HTMLElement).closest<HTMLElement>("[data-amdex-layout]");
+    if (lb?.dataset.amdexLayout) {
+      localStorage.setItem("amdex-layout", lb.dataset.amdexLayout);
+      amdexApplyLayout();
+      amdexSound("pop");
+      return;
+    }
+    const bb = (e.target as HTMLElement).closest<HTMLElement>("[data-amdex-bubble]");
+    if (bb?.dataset.amdexBubble) {
+      localStorage.setItem("amdex-bubble", bb.dataset.amdexBubble);
+      amdexApplyLayout();
+      amdexSound("pop");
+    }
+  });
   amdexWhatsNew();
   initAmdexZoomAndVpnChip();
 
