@@ -61,7 +61,7 @@
   <div class="card" style="display:block">
     <div class="row"><div class="sp"><b>Lock PIN</b><div class="meta" id="pinState">PIN set nahi hai</div></div><button class="iconbtn" onclick="openPinSetup()">🔐</button></div>
     <div class="row"><div class="sp"><b>Group Chat</b><div class="meta">Sab AI ek saath — jald aa raha hai</div></div><span class="badge">Soon</span></div>
-    <div class="row" style="border:none"><div class="sp"><b>AMDEX Mobile</b><div class="meta">Version 1.0.0</div></div><span class="badge">v1</span></div>
+    <div class="row" style="border:none"><div class="sp"><b>AMDEX Mobile</b><div class="meta">Version 1.0.1</div></div><span class="badge">v1</span></div>
   </div>
 
   <button class="fab" onclick="openAdd()">+</button>
@@ -96,7 +96,7 @@ const PROVIDERS = [
   {id:"chatgpt", name:"ChatGPT", icon:"🤖", url:"https://chatgpt.com/"},
   {id:"claude", name:"Claude", icon:"🧠", url:"https://claude.ai/"},
   {id:"gemini", name:"Gemini", icon:"✨", url:"https://gemini.google.com/"},
-  {id:"muse", name:"Muse", icon:"💬", url:"https://www.meta.ai/"},
+  {id:"muse", name:"Muse", icon:"💬", url:"https://muse.ai/"},
   {id:"deepseek", name:"DeepSeek", icon:"🔍", url:"https://chat.deepseek.com/"},
   {id:"perplexity", name:"Perplexity", icon:"🌐", url:"https://www.perplexity.ai/"},
   {id:"telegram", name:"Telegram", icon:"✈️", url:"https://web.telegram.org/k/"},
@@ -145,7 +145,7 @@ function openAcc(id){
   }
   doOpen(a);
 }
-function doOpen(a){ if(N) N.openAccount(a.id, prov(a.providerId).url); }
+function doOpen(a){ if(N) N.openAccount(a.id, prov(a.providerId).url, prov(a.providerId).icon + " " + a.name); }
 window.amdexOnAccountClosed = function(){ render(); };
 
 function toggleLock(id){
