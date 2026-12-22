@@ -16484,3 +16484,7 @@ html[data-theme="dark"] .amdex-home-chip, :root[data-theme="dark"] .amdex-home-c
 /* Boss rule: logo bilkul still — koi vibration/float nahi */
 .amdex-home-logo,.amdex-pin-logo,.amdex-sp-logo,.stage-orbit-ring{animation:none !important;transform:none !important}
 .amdex-spaces-fab{bottom:78px;right:18px}
+
+.amdex-sp-sec-head{display:flex;align-items:center;gap:9px;font-size:19px;font-weight:900;color:#1e1b4b;margin:2px 0 13px}
+.amdex-sp-sec-head img{width:27px;height:27px;object-fit:contain}
+.amdex-sp-sec-head small{color:#94a3b8;font-size:13px;font-weight:700}

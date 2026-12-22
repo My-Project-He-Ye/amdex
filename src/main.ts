@@ -31359,7 +31359,7 @@ function amdexSpaces(): void {
   const accs: any[] = st?.accounts ?? [];
   const grps: any[] = st?.groupChats ?? [];
   const providers = [...new Set(accs.map((a) => a.providerId as string))];
-  let tab = "all";
+  let tab = providers[0] ?? "groups";
   let query = "";
   const wrap = document.createElement("div");
   wrap.className = "amdex-spaces-overlay";
@@ -31385,7 +31385,7 @@ function amdexSpaces(): void {
     const unread = unreadOf(a);
     const quota = typeof a.quotaPercent === "number" ? Math.max(0, Math.min(100, a.quotaPercent)) : null;
     const officialLogo = PROVIDER_LOGOS[a.providerId]?.src;
-    const dp = `<span class="amdex-sp-dp-wrap">${a.avatarUrl ? `<img class="amdex-sp-dp" src="${escapeHtml(a.avatarUrl)}" alt="" />` : officialLogo ? `<img class="amdex-sp-dp amdex-sp-dp-logo" src="${escapeHtml(officialLogo)}" alt="" />` : `<span class="amdex-sp-dp amdex-sp-dp-fallback">${amdexProvChip(a.providerId)}</span>`}${officialLogo && a.avatarUrl ? `<img class="amdex-sp-logo-badge" src="${escapeHtml(officialLogo)}" alt="" title="${escapeHtml(AMDEX_PROVIDER_NAMES[a.providerId] ?? a.providerId)}" />` : ""}</span>`;
+    const dp = `<span class="amdex-sp-dp-wrap">${a.avatarUrl ? `<img class="amdex-sp-dp" src="${escapeHtml(a.avatarUrl)}" alt="" onerror="this.onerror=null;this.src='${officialLogo ?? ""}';this.classList.add('amdex-sp-dp-logo')" />` : officialLogo ? `<img class="amdex-sp-dp amdex-sp-dp-logo" src="${escapeHtml(officialLogo)}" alt="" />` : `<span class="amdex-sp-dp amdex-sp-dp-fallback">${amdexProvChip(a.providerId)}</span>`}${officialLogo && a.avatarUrl ? `<img class="amdex-sp-logo-badge" src="${escapeHtml(officialLogo)}" alt="" title="${escapeHtml(AMDEX_PROVIDER_NAMES[a.providerId] ?? a.providerId)}" />` : ""}</span>`;
     return `<div class="amdex-sp-card">
       <div class="amdex-sp-card-top">${dp}<div class="amdex-sp-card-meta">
         <b>${escapeHtml(localizeAccountAlias(a.alias))}</b>
@@ -31397,7 +31397,7 @@ function amdexSpaces(): void {
   };
   const draw = () => {
     const list = accs.filter((a) => (tab === "all" || tab === a.providerId) && (!query || String(a.alias).toLowerCase().includes(query) || (AMDEX_PROVIDER_NAMES[a.providerId] ?? "").toLowerCase().includes(query)));
-    const showGroups = (tab === "all" || tab === "groups") && (!query || grps.some((g) => String(g.name).toLowerCase().includes(query)));
+    const showGroups = tab === "groups" && (!query || grps.some((g) => String(g.name).toLowerCase().includes(query)));
     const dnd = localStorage.getItem("amdex-dnd") === "on";
     wrap.innerHTML = `<div class="amdex-sp-shell">
       <div class="amdex-sp-head">
@@ -31415,15 +31415,15 @@ function amdexSpaces(): void {
         <div class="amdex-sp-stat"><b>${lockedCount}</b><span>🔒 Locked</span></div>
       </div>
       <div class="amdex-sp-tabs">
-        <button type="button" class="${tab === "all" ? "on" : ""}" data-sp-tab="all">🏠 Sab</button>
         ${providers.map((pid) => {
           const n = accs.filter((a) => a.providerId === pid).length;
           const u = accs.filter((a) => a.providerId === pid).reduce((x, a) => x + unreadOf(a), 0);
           return `<button type="button" class="${tab === pid ? "on" : ""}" data-sp-tab="${escapeHtml(pid)}">${amdexProvChip(pid)} ${escapeHtml(AMDEX_PROVIDER_NAMES[pid] ?? pid)} <small>${n}</small>${u > 0 ? `<span class="amdex-sp-badge">${u}</span>` : ""}</button>`;
         }).join("")}
         <button type="button" class="${tab === "groups" ? "on" : ""}" data-sp-tab="groups">👥 Group Chat <small>${grps.length}</small></button>
-        ${tab !== "all" && tab !== "groups" ? `<button type="button" class="amdex-sp-lockspace" data-sp-lockspace="1">🔒 Is Space ko lock karein</button>` : ""}
+        ${tab !== "groups" ? `<button type="button" class="amdex-sp-lockspace" data-sp-lockspace="1">🔒 Is Space ko lock karein</button>` : ""}
       </div>
+      <div class="amdex-sp-sec-head">${tab === "groups" ? "👥 Group Chat" : `${PROVIDER_LOGOS[tab] ? `<img src="${escapeHtml(PROVIDER_LOGOS[tab].src)}" alt="" />` : ""} ${escapeHtml(AMDEX_PROVIDER_NAMES[tab] ?? tab)}`} <small>${tab === "groups" ? grps.length : accs.filter((a) => a.providerId === tab).length} accounts</small></div>
       <div class="amdex-sp-grid">
         ${list.map(cardHtml).join("")}
         ${showGroups ? grps.filter((g) => !query || String(g.name).toLowerCase().includes(query)).map((g) => `<div class="amdex-sp-card amdex-sp-group">
