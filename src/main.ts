@@ -31345,6 +31345,140 @@ function amdexShowHome(): void {
   }, 600);
   window.setTimeout(() => window.clearInterval(timer), 10 * 60 * 1000);
 }
+
+// ===== AMDEX Spaces: har service ka apna hissa (Boss design, Multi-Muse style feeling) =====
+const AMDEX_PROVIDER_NAMES: Record<string, string> = {
+  chatgpt: "ChatGPT", Muse: "Muse", gemini: "Gemini", geminiweb: "Gemini", muse: "Muse",
+  deepseek: "DeepSeek", perplexity: "Perplexity", whatsapp: "WhatsApp", telegramweb: "Telegram",
+  instagram: "Instagram", grok: "Grok", kimi: "Kimi", qwen: "Qwen", doubao: "Doubao",
+};
+function amdexSpaces(): void {
+  document.querySelector(".amdex-spaces-overlay")?.remove();
+  amdexHidePanes();
+  const st: any = snapshot as any;
+  const accs: any[] = st?.accounts ?? [];
+  const grps: any[] = st?.groupChats ?? [];
+  const providers = [...new Set(accs.map((a) => a.providerId as string))];
+  let tab = "all";
+  let query = "";
+  const wrap = document.createElement("div");
+  wrap.className = "amdex-spaces-overlay";
+  document.body.appendChild(wrap);
+  const unreadOf = (a: any) => getUnreadCount(unreadKeyForAccount(a.providerId, a.uuid));
+  const totalUnread = accs.reduce((n, a) => n + unreadOf(a), 0) + grps.reduce((n, g) => n + getUnreadCount(unreadKeyForGroup(g.id)), 0);
+  const lockedCount = accs.filter((a) => amdexIsAccLocked(a.providerId, a.uuid)).length;
+  const close = () => { wrap.remove(); if (!amdexStartupGate) amdexShowPanes(); };
+  const openAcc = (uuid: string) => {
+    close();
+    const row = document.querySelector<HTMLElement>(`[data-switch-uuid="${uuid}"]`);
+    if (row) { row.click(); return; }
+    amdexOpenGate();
+  };
+  const openGrp = (id: string) => {
+    close();
+    const row = document.querySelector<HTMLElement>(`[data-select-group-id="${id}"]`);
+    if (row) { row.click(); return; }
+    amdexOpenGate();
+  };
+  const cardHtml = (a: any) => {
+    const locked = amdexIsAccLocked(a.providerId, a.uuid);
+    const unread = unreadOf(a);
+    const quota = typeof a.quotaPercent === "number" ? Math.max(0, Math.min(100, a.quotaPercent)) : null;
+    const dp = a.avatarUrl ? `<img class="amdex-sp-dp" src="${escapeHtml(a.avatarUrl)}" alt="" />` : `<span class="amdex-sp-dp amdex-sp-dp-fallback">${amdexProvChip(a.providerId)}</span>`;
+    return `<div class="amdex-sp-card">
+      <div class="amdex-sp-card-top">${dp}<div class="amdex-sp-card-meta">
+        <b>${escapeHtml(localizeAccountAlias(a.alias))}</b>
+        <span>${escapeHtml(AMDEX_PROVIDER_NAMES[a.providerId] ?? a.providerId)} ${locked ? "· 🔒 Locked" : "· Session saved"}</span>
+      </div>${unread > 0 ? `<span class="amdex-sp-badge">${unread}</span>` : ""}</div>
+      ${quota !== null ? `<div class="amdex-sp-quota"><div style="width:${quota}%"></div></div><div class="amdex-sp-quota-txt">Limit ${Math.round(quota)}% istemal</div>` : ""}
+      <button type="button" class="amdex-sp-open" data-sp-acc="${escapeHtml(a.uuid)}">Open karein →</button>
+    </div>`;
+  };
+  const draw = () => {
+    const list = accs.filter((a) => (tab === "all" || tab === a.providerId) && (!query || String(a.alias).toLowerCase().includes(query) || (AMDEX_PROVIDER_NAMES[a.providerId] ?? "").toLowerCase().includes(query)));
+    const showGroups = (tab === "all" || tab === "groups") && (!query || grps.some((g) => String(g.name).toLowerCase().includes(query)));
+    const dnd = localStorage.getItem("amdex-dnd") === "on";
+    wrap.innerHTML = `<div class="amdex-sp-shell">
+      <div class="amdex-sp-head">
+        <img src="/logos/amdex.png" alt="AMDEX" class="amdex-sp-logo" />
+        <div class="amdex-sp-title"><b>AMDEX Spaces</b><span>Har service ka apna hissa — jo chahiye, wahi khulega</span></div>
+        <input class="amdex-sp-search" placeholder="Search accounts… (Ctrl+K)" value="${escapeHtml(query)}" />
+        <button type="button" class="amdex-sp-pill ${dnd ? "on" : ""}" data-sp-dnd="1">🌙 DND ${dnd ? "ON" : "OFF"}</button>
+        <button type="button" class="amdex-sp-close" data-sp-close="1">✕</button>
+      </div>
+      <div class="amdex-sp-stats">
+        <div class="amdex-sp-stat"><b>${accs.length}</b><span>Total Accounts</span></div>
+        <div class="amdex-sp-stat"><b>${providers.length}</b><span>Services</span></div>
+        <div class="amdex-sp-stat"><b>${grps.length}</b><span>Group Chats</span></div>
+        <div class="amdex-sp-stat"><b>${totalUnread}</b><span>Unread</span></div>
+        <div class="amdex-sp-stat"><b>${lockedCount}</b><span>🔒 Locked</span></div>
+      </div>
+      <div class="amdex-sp-tabs">
+        <button type="button" class="${tab === "all" ? "on" : ""}" data-sp-tab="all">🏠 Sab</button>
+        ${providers.map((pid) => {
+          const n = accs.filter((a) => a.providerId === pid).length;
+          const u = accs.filter((a) => a.providerId === pid).reduce((x, a) => x + unreadOf(a), 0);
+          return `<button type="button" class="${tab === pid ? "on" : ""}" data-sp-tab="${escapeHtml(pid)}">${amdexProvChip(pid)} ${escapeHtml(AMDEX_PROVIDER_NAMES[pid] ?? pid)} <small>${n}</small>${u > 0 ? `<span class="amdex-sp-badge">${u}</span>` : ""}</button>`;
+        }).join("")}
+        <button type="button" class="${tab === "groups" ? "on" : ""}" data-sp-tab="groups">👥 Group Chat <small>${grps.length}</small></button>
+        ${tab !== "all" && tab !== "groups" ? `<button type="button" class="amdex-sp-lockspace" data-sp-lockspace="1">🔒 Is Space ko lock karein</button>` : ""}
+      </div>
+      <div class="amdex-sp-grid">
+        ${list.map(cardHtml).join("")}
+        ${showGroups ? grps.filter((g) => !query || String(g.name).toLowerCase().includes(query)).map((g) => `<div class="amdex-sp-card amdex-sp-group">
+          <div class="amdex-sp-card-top"><span class="amdex-sp-dp amdex-sp-dp-fallback">👥</span><div class="amdex-sp-card-meta"><b>${escapeHtml(g.name)}</b><span>Group Chat ${amdexIsGroupLocked(g.id) ? "· 🔒 Locked" : ""}</span></div>${getUnreadCount(unreadKeyForGroup(g.id)) > 0 ? `<span class="amdex-sp-badge">${getUnreadCount(unreadKeyForGroup(g.id))}</span>` : ""}</div>
+          <button type="button" class="amdex-sp-open" data-sp-grp="${escapeHtml(g.id)}">Open karein →</button>
+        </div>`).join("") : ""}
+        ${list.length === 0 && !showGroups ? `<div class="amdex-sp-empty">Is Space mein abhi koi account nahi. Sidebar se Add Account karein.</div>` : ""}
+      </div>
+      <div class="amdex-sp-credit">✦ Built by Ahmad ✦</div>
+    </div>`;
+    const search = wrap.querySelector<HTMLInputElement>(".amdex-sp-search");
+    if (search) {
+      search.addEventListener("input", () => { query = search.value.trim().toLowerCase(); const pos = search.selectionStart; draw(); const s2 = wrap.querySelector<HTMLInputElement>(".amdex-sp-search"); s2?.focus(); s2?.setSelectionRange(pos, pos); });
+    }
+  };
+  wrap.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("[data-sp-close]")) { close(); return; }
+    const tabBtn = t.closest<HTMLElement>("[data-sp-tab]");
+    if (tabBtn?.dataset.spTab) { tab = tabBtn.dataset.spTab; draw(); return; }
+    const accBtn = t.closest<HTMLElement>("[data-sp-acc]");
+    if (accBtn?.dataset.spAcc) { openAcc(accBtn.dataset.spAcc); return; }
+    const grpBtn = t.closest<HTMLElement>("[data-sp-grp]");
+    if (grpBtn?.dataset.spGrp) { openGrp(grpBtn.dataset.spGrp); return; }
+    if (t.closest("[data-sp-dnd]")) {
+      const on = localStorage.getItem("amdex-dnd") !== "on";
+      localStorage.setItem("amdex-dnd", on ? "on" : "off");
+      if (snapshot) { snapshot.notice = on ? "🌙 DND ON — notifications band." : "DND OFF."; rerenderPreservingScroll(); }
+      draw(); return;
+    }
+    if (t.closest("[data-sp-lockspace]")) {
+      if (!amdexHasPin()) { if (snapshot) { snapshot.notice = "🔐 Pehle Settings se PIN banayein, phir Space lock hoga."; rerenderPreservingScroll(); } return; }
+      const set = amdexLockedSet("accounts");
+      accs.filter((a) => a.providerId === tab).forEach((a) => set.add(`${a.providerId}:${a.uuid}`));
+      amdexSaveLockedSet("accounts", set);
+      if (snapshot) { snapshot.notice = `🔒 ${AMDEX_PROVIDER_NAMES[tab] ?? tab} Space lock ho gaya — ab PIN ke baghair nahi khulega.`; rerenderPreservingScroll(); }
+      draw(); return;
+    }
+  });
+  draw();
+  window.setTimeout(() => wrap.querySelector<HTMLInputElement>(".amdex-sp-search")?.focus(), 60);
+}
+function amdexInitSpacesButton(): void {
+  if (document.querySelector(".amdex-spaces-fab")) return;
+  const fab = document.createElement("button");
+  fab.type = "button";
+  fab.className = "amdex-spaces-fab";
+  fab.textContent = "🏠 Spaces";
+  fab.title = "AMDEX Spaces — har service ka apna hissa (Ctrl+K)";
+  fab.addEventListener("click", () => amdexSpaces());
+  document.body.appendChild(fab);
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); amdexSpaces(); }
+    if (e.key === "Escape") document.querySelector(".amdex-spaces-overlay")?.remove();
+  });
+}
 function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancellable = true): void {
   amdexClosePanels("pin");
   document.querySelector(".amdex-pin-overlay")?.remove();
@@ -31842,6 +31976,7 @@ function initAmdexZoomAndVpnChip(): void {
   }, true);
   amdexApplyLayout();
   amdexInitLockSystem();
+amdexInitSpacesButton();
   // Boss order: Skills button lives in Settings now (no floating button).
   document.addEventListener("click", (e) => {
     const lb = (e.target as HTMLElement).closest<HTMLElement>("[data-amdex-layout]");

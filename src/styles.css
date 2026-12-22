@@ -16438,3 +16438,40 @@ html[data-theme="dark"] .amdex-home-chip, :root[data-theme="dark"] .amdex-home-c
 .amdex-tr-last{width:100%;padding:10px;border:none;background:transparent;color:#7c3aed;font-weight:800}
 .amdex-tr-out{margin-top:10px;background:#f5f3ff;border:1px solid #ede9fe;border-radius:14px;padding:13px;font-size:15px;line-height:1.55;min-height:24px;white-space:pre-wrap}
 .amdex-tr-speak{margin-top:10px;width:100%;padding:11px;border:1px solid #ddd6fe;border-radius:13px;background:#fff;font-weight:800}
+
+/* AMDEX Spaces dashboard */
+.amdex-spaces-fab{position:fixed;right:18px;bottom:18px;z-index:90;border:none;border-radius:999px;padding:12px 20px;font-weight:900;font-size:14px;color:#fff;background:linear-gradient(135deg,#6366f1,#a855f7 55%,#ec4899);box-shadow:0 14px 34px rgba(124,58,237,.4)}
+.amdex-spaces-overlay{position:fixed;inset:0;z-index:115;background:linear-gradient(160deg,#f5f3ff,#fdf2f8 55%,#fff7ed);overflow:auto;padding:22px}
+.amdex-sp-shell{max-width:1180px;margin:0 auto}
+.amdex-sp-head{display:flex;align-items:center;gap:14px;background:rgba(255,255,255,.85);border:1px solid #ede9fe;border-radius:22px;padding:14px 18px;box-shadow:0 12px 32px rgba(76,29,149,.08)}
+.amdex-sp-logo{width:46px;height:46px;border-radius:14px}
+.amdex-sp-title{display:flex;flex-direction:column}
+.amdex-sp-title b{font-size:20px;color:#1e1b4b}
+.amdex-sp-title span{font-size:12.5px;color:#64748b}
+.amdex-sp-search{flex:1;margin-left:10px;padding:12px 16px;border:1px solid #ddd6fe;border-radius:999px;font-size:14.5px;background:#fff;outline:none}
+.amdex-sp-pill{border:1px solid #ddd6fe;background:#fff;border-radius:999px;padding:10px 16px;font-weight:800}
+.amdex-sp-pill.on{background:#1e1b4b;color:#fff}
+.amdex-sp-close{border:none;background:#f5f3ff;width:38px;height:38px;border-radius:12px;font-size:16px}
+.amdex-sp-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin:16px 0}
+.amdex-sp-stat{background:#fff;border:1px solid #ede9fe;border-radius:20px;padding:18px;box-shadow:0 10px 26px rgba(76,29,149,.06)}
+.amdex-sp-stat b{font-size:30px;color:#4c1d95;display:block}
+.amdex-sp-stat span{color:#64748b;font-size:13px;font-weight:700}
+.amdex-sp-tabs{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 16px}
+.amdex-sp-tabs button{display:inline-flex;align-items:center;gap:7px;border:1px solid #ddd6fe;background:#fff;border-radius:999px;padding:10px 16px;font-weight:800;font-size:14px;color:#312e81}
+.amdex-sp-tabs button.on{background:linear-gradient(135deg,#6366f1,#a855f7);color:#fff;border-color:transparent}
+.amdex-sp-tabs small{opacity:.75}
+.amdex-sp-badge{background:#ec4899;color:#fff;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:900}
+.amdex-sp-lockspace{margin-left:auto}
+.amdex-sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.amdex-sp-card{background:#fff;border:1px solid #ede9fe;border-radius:20px;padding:16px;box-shadow:0 10px 26px rgba(76,29,149,.06)}
+.amdex-sp-card-top{display:flex;align-items:center;gap:12px}
+.amdex-sp-dp{width:48px;height:48px;border-radius:16px;object-fit:cover;background:#f5f3ff;display:inline-flex;align-items:center;justify-content:center;font-size:22px}
+.amdex-sp-card-meta{display:flex;flex-direction:column;flex:1;min-width:0}
+.amdex-sp-card-meta b{color:#1e1b4b;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amdex-sp-card-meta span{color:#64748b;font-size:12.5px}
+.amdex-sp-quota{height:8px;background:#f1f5f9;border-radius:999px;margin-top:12px;overflow:hidden}
+.amdex-sp-quota div{height:100%;background:linear-gradient(90deg,#6366f1,#ec4899);border-radius:999px}
+.amdex-sp-quota-txt{font-size:11.5px;color:#94a3b8;margin-top:4px}
+.amdex-sp-open{width:100%;margin-top:14px;padding:11px;border:none;border-radius:13px;background:linear-gradient(135deg,#6366f1,#a855f7 55%,#ec4899);color:#fff;font-weight:900}
+.amdex-sp-empty{grid-column:1/-1;text-align:center;color:#64748b;padding:36px;background:#fff;border:1px dashed #ddd6fe;border-radius:20px}
+.amdex-sp-credit{text-align:center;color:#a78bfa;font-weight:800;margin:20px 0 6px}
