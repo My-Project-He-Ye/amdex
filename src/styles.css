@@ -16488,3 +16488,15 @@ html[data-theme="dark"] .amdex-home-chip, :root[data-theme="dark"] .amdex-home-c
 .amdex-sp-sec-head{display:flex;align-items:center;gap:9px;font-size:19px;font-weight:900;color:#1e1b4b;margin:2px 0 13px}
 .amdex-sp-sec-head img{width:27px;height:27px;object-fit:contain}
 .amdex-sp-sec-head small{color:#94a3b8;font-size:13px;font-weight:700}
+
+/* ===== 1.9.37 Soft Clean (Boss: softness, pyaar se) ===== */
+.amdex-home-fchips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:16px 0 4px}
+.amdex-home-fchip{display:inline-flex;align-items:center;gap:7px;padding:8px 15px;border-radius:999px;border:1px solid #e9e4fb;background:#fbfaff;color:#475569;font-weight:800;font-size:13px;cursor:pointer;transition:all .18s}
+.amdex-home-fchip img{width:17px;height:17px;object-fit:contain}
+.amdex-home-fchip:hover{border-color:#c7d2fe;transform:translateY(-1px)}
+.amdex-home-fchip.on{background:linear-gradient(135deg,#6366f1,#a855f7);color:#fff;border-color:transparent;box-shadow:0 8px 20px rgba(139,92,246,.35)}
+.amdex-home-card{border-radius:30px !important;box-shadow:0 30px 70px rgba(99,102,241,.16) !important}
+.amdex-home-chip{border-radius:16px !important;padding:12px 16px !important;transition:all .18s}
+.wx-chat-row{border-radius:18px !important;margin:3px 8px !important}
+.wx-rail-btn{border-radius:16px !important;transition:all .18s}
+.wx-rail-btn.active{box-shadow:0 8px 20px rgba(99,102,241,.30)}

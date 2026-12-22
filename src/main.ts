@@ -31308,7 +31308,10 @@ function amdexShowHome(): void {
     const accs: any[] = st?.accounts ?? [];
     const grps: any[] = st?.groupChats ?? [];
     const stealthOn = localStorage.getItem("amdex-lock-stealth") === "on";
-    const accChips = accs.filter((a) => !(stealthOn && amdexIsAccLocked(a.providerId, a.uuid) && !amdexSessionUnlocked.has(`acc:${a.providerId}:${a.uuid}`))).map((a) => `<button type="button" class="amdex-home-chip" data-home-acc="${escapeHtml(a.uuid)}" data-home-pid="${escapeHtml(a.providerId)}">${amdexProvChip(a.providerId)}<span>${escapeHtml(localizeAccountAlias(a.alias))}</span>${amdexIsAccLocked(a.providerId, a.uuid) ? "<span>🔒</span>" : ""}</button>`).join("");
+    const homeFilter = localStorage.getItem("amdex-home-filter") || "all";
+    const homeProviders = [...new Set(accs.map((a) => a.providerId))];
+    const filterChips = `<button type="button" class="amdex-home-fchip ${homeFilter === "all" ? "on" : ""}" data-home-filter="all">Sab</button>` + homeProviders.map((pid) => `<button type="button" class="amdex-home-fchip ${homeFilter === pid ? "on" : ""}" data-home-filter="${escapeHtml(pid)}">${PROVIDER_LOGOS[pid] ? `<img src="${escapeHtml(PROVIDER_LOGOS[pid].src)}" alt="" />` : ""}${escapeHtml(AMDEX_PROVIDER_NAMES[pid] ?? pid)}</button>`).join("");
+    const accChips = accs.filter((a) => (homeFilter === "all" || a.providerId === homeFilter) && !(stealthOn && amdexIsAccLocked(a.providerId, a.uuid) && !amdexSessionUnlocked.has(`acc:${a.providerId}:${a.uuid}`))).map((a) => `<button type="button" class="amdex-home-chip" data-home-acc="${escapeHtml(a.uuid)}" data-home-pid="${escapeHtml(a.providerId)}">${amdexProvChip(a.providerId)}<span>${escapeHtml(localizeAccountAlias(a.alias))}</span>${amdexIsAccLocked(a.providerId, a.uuid) ? "<span>🔒</span>" : ""}</button>`).join("");
     const grpChips = grps.filter((g) => !(stealthOn && amdexIsGroupLocked(g.id) && !amdexSessionUnlocked.has(`grp:${g.id}`))).map((g) => `<button type="button" class="amdex-home-chip" data-home-grp="${escapeHtml(g.id)}"><span>👥 ${escapeHtml(g.name)}</span>${amdexIsGroupLocked(g.id) ? "<span>🔒</span>" : ""}</button>`).join("");
     const ov = document.createElement("div");
     ov.className = "amdex-home-overlay";
@@ -31316,12 +31319,20 @@ function amdexShowHome(): void {
       <img src="/logos/amdex.png" alt="AMDEX" class="amdex-home-logo" />
       <div class="amdex-home-title">Assalam-o-Alaikum, Boss!</div>
       <div class="amdex-home-sub">Koi account khula nahi hai. Jo account ya group chahiye, us par click karein — tabhi khulega.</div>
-      ${accChips ? `<div class="amdex-home-sec">Accounts</div><div class="amdex-home-chips">${accChips}</div>` : ""}
+      <div class="amdex-home-fchips">${filterChips}</div>
+      ${accChips ? `<div class="amdex-home-sec">Accounts</div><div class="amdex-home-chips">${accChips}</div>` : `<div class="amdex-home-sec">Is service ka koi account nahi</div>`}
       ${grpChips ? `<div class="amdex-home-sec">Groups</div><div class="amdex-home-chips">${grpChips}</div>` : ""}
       <div class="amdex-home-credit">✦ Built by Ahmad ✦</div>
     </div>`;
     ov.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
+      const fBtn = t.closest<HTMLElement>("[data-home-filter]");
+      if (fBtn?.dataset.homeFilter) {
+        localStorage.setItem("amdex-home-filter", fBtn.dataset.homeFilter);
+        ov.remove();
+        amdexShowHome();
+        return;
+      }
       const accBtn = t.closest<HTMLElement>("[data-home-acc]");
       if (accBtn?.dataset.homeAcc) {
         const row = document.querySelector<HTMLElement>(`[data-switch-uuid="${accBtn.dataset.homeAcc}"]`);
@@ -31977,7 +31988,7 @@ function initAmdexZoomAndVpnChip(): void {
   }, true);
   amdexApplyLayout();
   amdexInitLockSystem();
-amdexInitSpacesButton();
+// Spaces removed on Boss order (1.9.37) — rail filter hi system hai
   // Boss order: Skills button lives in Settings now (no floating button).
   document.addEventListener("click", (e) => {
     const lb = (e.target as HTMLElement).closest<HTMLElement>("[data-amdex-layout]");
