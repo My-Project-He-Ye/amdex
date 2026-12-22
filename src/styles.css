@@ -16500,3 +16500,8 @@ html[data-theme="dark"] .amdex-home-chip, :root[data-theme="dark"] .amdex-home-c
 .wx-chat-row{border-radius:18px !important;margin:3px 8px !important}
 .wx-rail-btn{border-radius:16px !important;transition:all .18s}
 .wx-rail-btn.active{box-shadow:0 8px 20px rgba(99,102,241,.30)}
+
+/* ===== 1.9.38 Speed Pass (Boss: lag ho rahi hai) — blur/animation halka ===== */
+*{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
+.amdex-home-chip,.amdex-home-fchip,.wx-rail-btn,.wx-chat-row{transition:none !important}
+.amdex-home-chip:hover,.amdex-home-fchip:hover{transform:none !important}

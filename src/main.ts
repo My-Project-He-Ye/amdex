@@ -31353,7 +31353,7 @@ function amdexShowHome(): void {
   const timer = window.setInterval(() => {
     if (!amdexStartupGate) { window.clearInterval(timer); return; }
     ensure();
-  }, 600);
+  }, 2000);
   window.setTimeout(() => window.clearInterval(timer), 10 * 60 * 1000);
 }
 
