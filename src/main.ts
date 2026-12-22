@@ -31989,6 +31989,7 @@ function initAmdexZoomAndVpnChip(): void {
   amdexApplyLayout();
   amdexInitLockSystem();
 // Spaces removed on Boss order (1.9.37) — rail filter hi system hai
+void amdexInitSpacesButton;
   // Boss order: Skills button lives in Settings now (no floating button).
   document.addEventListener("click", (e) => {
     const lb = (e.target as HTMLElement).closest<HTMLElement>("[data-amdex-layout]");
