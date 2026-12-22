@@ -31384,7 +31384,8 @@ function amdexSpaces(): void {
     const locked = amdexIsAccLocked(a.providerId, a.uuid);
     const unread = unreadOf(a);
     const quota = typeof a.quotaPercent === "number" ? Math.max(0, Math.min(100, a.quotaPercent)) : null;
-    const dp = a.avatarUrl ? `<img class="amdex-sp-dp" src="${escapeHtml(a.avatarUrl)}" alt="" />` : `<span class="amdex-sp-dp amdex-sp-dp-fallback">${amdexProvChip(a.providerId)}</span>`;
+    const officialLogo = PROVIDER_LOGOS[a.providerId]?.src;
+    const dp = `<span class="amdex-sp-dp-wrap">${a.avatarUrl ? `<img class="amdex-sp-dp" src="${escapeHtml(a.avatarUrl)}" alt="" />` : officialLogo ? `<img class="amdex-sp-dp amdex-sp-dp-logo" src="${escapeHtml(officialLogo)}" alt="" />` : `<span class="amdex-sp-dp amdex-sp-dp-fallback">${amdexProvChip(a.providerId)}</span>`}${officialLogo && a.avatarUrl ? `<img class="amdex-sp-logo-badge" src="${escapeHtml(officialLogo)}" alt="" title="${escapeHtml(AMDEX_PROVIDER_NAMES[a.providerId] ?? a.providerId)}" />` : ""}</span>`;
     return `<div class="amdex-sp-card">
       <div class="amdex-sp-card-top">${dp}<div class="amdex-sp-card-meta">
         <b>${escapeHtml(localizeAccountAlias(a.alias))}</b>

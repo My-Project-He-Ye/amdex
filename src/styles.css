@@ -16475,3 +16475,7 @@ html[data-theme="dark"] .amdex-home-chip, :root[data-theme="dark"] .amdex-home-c
 .amdex-sp-open{width:100%;margin-top:14px;padding:11px;border:none;border-radius:13px;background:linear-gradient(135deg,#6366f1,#a855f7 55%,#ec4899);color:#fff;font-weight:900}
 .amdex-sp-empty{grid-column:1/-1;text-align:center;color:#64748b;padding:36px;background:#fff;border:1px dashed #ddd6fe;border-radius:20px}
 .amdex-sp-credit{text-align:center;color:#a78bfa;font-weight:800;margin:20px 0 6px}
+.amdex-sp-dp-wrap{position:relative;display:inline-flex;flex:none}
+.amdex-sp-dp-logo{object-fit:contain;padding:7px;background:#fff;border:1px solid #ede9fe}
+.amdex-sp-logo-badge{position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:7px;background:#fff;border:1px solid #ede9fe;padding:2px;object-fit:contain}
+.amdex-sp-tabs .amdex-prov-chip img{width:19px;height:19px}
