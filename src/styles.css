@@ -16510,3 +16510,8 @@ html[data-theme="dark"] .amdex-home-chip, :root[data-theme="dark"] .amdex-home-c
 .stage-orbit-ring,.stage-orbit-core,.wx-stage-loading *{animation:none !important}
 [class*="spin"],.icon-spin,.maam-spin,.group-sync-spin{animation-duration:2.4s !important}
 .amdex-node.live .amdex-node-dot,.presence-online,.online-dot{animation:none !important}
+
+/* ===== 1.9.40 Full Fix (Boss: sab sahi karo, koi bug nahi) ===== */
+*,*::before,*::after{animation-iteration-count:1 !important}
+.stage-orbit-ring,.stage-orbit-core,[class*="orbit"],[class*="loading"] img{animation:none !important;transform:none !important}
+img{image-rendering:auto}
