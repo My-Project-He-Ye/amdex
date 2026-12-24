@@ -1926,6 +1926,7 @@ const PROVIDER_LOGOS: Record<string, ProviderLogoSpec> = {
   whatsapp: { src: "/logos/whatsapp.svg", fullBleed: true },
   telegramweb: { src: "/logos/telegram.svg", fullBleed: true },
   instagram: { src: "/logos/instagram.svg", fullBleed: true },
+  gmail: { src: "/logos/gmail.svg", fullBleed: true },
 };
 
 const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set(["grok", "instinct", "hark", "cue", "xiaodou", "dot"]);
@@ -31361,7 +31362,7 @@ function amdexShowHome(): void {
 const AMDEX_PROVIDER_NAMES: Record<string, string> = {
   chatgpt: "ChatGPT", Muse: "Muse", gemini: "Gemini", geminiweb: "Gemini", muse: "Muse",
   deepseek: "DeepSeek", perplexity: "Perplexity", whatsapp: "WhatsApp", telegramweb: "Telegram",
-  instagram: "Instagram", grok: "Grok", kimi: "Kimi", qwen: "Qwen", doubao: "Doubao",
+  instagram: "Instagram", gmail: "Gmail", grok: "Grok", kimi: "Kimi", qwen: "Qwen", doubao: "Doubao",
 };
 function amdexSpaces(): void {
   document.querySelector(".amdex-spaces-overlay")?.remove();

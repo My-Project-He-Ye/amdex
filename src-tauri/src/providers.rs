@@ -83,7 +83,7 @@ impl ProviderId {
   pub fn is_builtin(&self) -> bool {
     matches!(
       self.as_str(),
-      "muse" | "hark" | "cue" | "xiaodou" | "dot" | "gemini" | "instinct" | "grok" | "chatgpt" | "claude" | "geminiweb" | "deepseek" | "kimi" | "perplexity" | "whatsapp" | "telegramweb" | "instagram"
+      "muse" | "hark" | "cue" | "xiaodou" | "dot" | "gemini" | "instinct" | "grok" | "chatgpt" | "claude" | "geminiweb" | "deepseek" | "kimi" | "perplexity" | "whatsapp" | "telegramweb" | "instagram" | "gmail"
     )
   }
 
@@ -182,6 +182,7 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
     // AMDEX messaging accounts (official web sessions; user signs in themselves).
     builtin_web_provider("whatsapp", "WhatsApp", "https://web.whatsapp.com/?lang=en", &["web.whatsapp.com", "whatsapp.com"]),
     builtin_web_provider("telegramweb", "Telegram", "https://web.telegram.org/k/", &["web.telegram.org", "telegram.org", "oauth.telegram.org"]),
+    builtin_web_provider("gmail", "Gmail", "https://mail.google.com/", &["mail.google.com", "google.com", "accounts.google.com", "gemini.google.com"]),
     builtin_web_provider("instagram", "Instagram", "https://www.instagram.com/", &["instagram.com", "www.instagram.com", "accountscenter.instagram.com"]),
 
     ProviderSpec {

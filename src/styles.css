@@ -16505,3 +16505,8 @@ html[data-theme="dark"] .amdex-home-chip, :root[data-theme="dark"] .amdex-home-c
 *{backdrop-filter:none !important;-webkit-backdrop-filter:none !important}
 .amdex-home-chip,.amdex-home-fchip,.wx-rail-btn,.wx-chat-row{transition:none !important}
 .amdex-home-chip:hover,.amdex-home-fchip:hover{transform:none !important}
+
+/* ===== 1.9.39 Loading calm (Boss: logo vibrate, loading tez) ===== */
+.stage-orbit-ring,.stage-orbit-core,.wx-stage-loading *{animation:none !important}
+[class*="spin"],.icon-spin,.maam-spin,.group-sync-spin{animation-duration:2.4s !important}
+.amdex-node.live .amdex-node-dot,.presence-online,.online-dot{animation:none !important}
