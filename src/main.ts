@@ -31587,7 +31587,7 @@ function amdexActivationGate(): void {
     <img src="/logos/amdex.png" alt="AMDEX" style="width:72px !important;height:72px !important;max-width:72px;border-radius:20px;display:block;margin:0 auto" />
     <div class="amdex-tools-sec" style="font-size:22px">AMDEX Activation</div>
     <p style="color:#334155;font-weight:800">App chalane ke liye activation key likhein.</p>
-    <input id="amdex-act-key" placeholder="AMDEX-XXXX-XXXX" style="width:100% !important;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid #e9e4fb;text-align:center;font-weight:800;letter-spacing:1px;font-size:16px" />
+    <input id="amdex-act-key" placeholder="AMDEX-XXXX-XXXX" oninput="this.value=this.value.toUpperCase()" style="text-transform:uppercase" style="width:100% !important;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid #e9e4fb;text-align:center;font-weight:800;letter-spacing:1px;font-size:16px" />
     <div class="amdex-tools-btns" style="justify-content:center;margin-top:14px"><button type="button" class="primary" data-act-go>Activate</button></div>
     <div class="amdex-tools-msg" data-act-msg></div>
   </div>`;
@@ -31655,7 +31655,7 @@ function amdexCouncilModal(): void {
        <div style="white-space:pre-wrap;background:#fff;border:1px solid #e9e4fb;border-radius:16px;padding:16px;font-weight:600;color:#334155">${escapeHtml(scored[0].text)}</div>`;
   });
 }
-function amdexInitCouncilButton(): void {
+function amdexInitCouncilButton(): void { void 0;
   if (document.querySelector(".amdex-council-fab")) return;
   const fab = document.createElement("button");
   fab.type = "button"; fab.className = "amdex-council-fab"; fab.textContent = "👑 Council";
@@ -32161,6 +32161,7 @@ function initAmdexZoomAndVpnChip(): void {
   amdexApplyLayout();
   amdexInitLockSystem();
   amdexInitToolsButton();
+  void amdexInitCouncilButton;
 // Spaces removed on Boss order (1.9.37) — rail filter hi system hai
 void amdexInitSpacesButton;
   // Boss order: Skills button lives in Settings now (no floating button).
