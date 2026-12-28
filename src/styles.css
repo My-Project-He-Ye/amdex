@@ -16578,3 +16578,10 @@ input,textarea,select{border-radius:12px !important}
 .setting-label,.appearance-title{color:inherit}
 .btn{font-weight:800}
 input::placeholder,textarea::placeholder{opacity:.85}
+/* Auto dark/light adjustment */
+@media (prefers-color-scheme: dark){
+ .amdex-tools-card{background:#1e1b2e !important;color:#f5f3ff !important}
+ .amdex-tools-card label{color:#c4b5fd !important}
+ .amdex-tools-card textarea,.amdex-tools-card input{background:#2a2640 !important;color:#fff !important;border-color:#4c1d95 !important}
+ .wx-hdr-btn{background:#2a2640 !important;color:#e9d5ff !important;border-color:#4c1d95 !important}
+}
