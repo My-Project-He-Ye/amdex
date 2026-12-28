@@ -31507,6 +31507,7 @@ function amdexToolsModal(): void {
   ov.className = "amdex-tools-ov";
   ov.innerHTML = `<div class="amdex-tools-card">
     <div class="amdex-tools-head"><img src="/logos/amdex.png" alt="" /><div><b>AMDEX Tools</b><small>Proxy · Backup · Memory Saver</small></div><button type="button" data-tools-close>✕</button></div>
+    <div class="amdex-tools-btns"><button type="button" class="primary" data-open-council>👑 AI Council Verdict</button></div>
     <div class="amdex-tools-sec">🌐 Proxy Settings</div>
     <div class="amdex-tools-row"><label>Protocol<select id="amdex-proxy-proto"><option ${proxy.proto==="HTTP"?"selected":""}>HTTP</option><option ${proxy.proto==="SOCKS5"?"selected":""}>SOCKS5</option></select></label>
     <label style="flex:2">IP / Host<input id="amdex-proxy-host" placeholder="proxy.example.com" value="${escapeHtml(proxy.host||"")}" /></label>
@@ -31530,6 +31531,7 @@ function amdexToolsModal(): void {
   ov.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     if (t.closest("[data-tools-close]") || t === ov) { ov.remove(); try { amdexShowPanes(); } catch { /* ignore */ } return; }
+    if (t.closest("[data-open-council]")) { ov.remove(); amdexCouncilModal(); return; }
     if (t.closest("[data-key-gen]")) {
       const hours = Math.max(1, Number((ov.querySelector("#amdex-key-hours") as HTMLInputElement).value) || 24);
       const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
@@ -31556,7 +31558,7 @@ function amdexToolsModal(): void {
     if (t.closest("[data-backup]")) {
       const dump: Record<string,string> = {};
       for (let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k) dump[k]=localStorage.getItem(k)||""; }
-      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.51",data:dump},null,2)],{type:"application/json"});
+      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.52",data:dump},null,2)],{type:"application/json"});
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="amdex-backup.json"; a.click();
       msg.textContent = "✅ Backup download ho gaya.";
     }
@@ -31881,7 +31883,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.51";
+  const VERSION = "1.9.52";
   // AMDEX: remove the dead local Built-in Brain agent once (it needed a local server Boss does not run).
   if (localStorage.getItem("amdex-brain-cleaned") !== "1") {
     const brainTimer = window.setInterval(() => {
@@ -32159,7 +32161,6 @@ function initAmdexZoomAndVpnChip(): void {
   amdexApplyLayout();
   amdexInitLockSystem();
   amdexInitToolsButton();
-  amdexInitCouncilButton();
 // Spaces removed on Boss order (1.9.37) — rail filter hi system hai
 void amdexInitSpacesButton;
   // Boss order: Skills button lives in Settings now (no floating button).
