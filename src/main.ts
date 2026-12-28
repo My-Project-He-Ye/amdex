@@ -31513,14 +31513,28 @@ function amdexToolsModal(): void {
     <div class="amdex-tools-sec">💾 Backup / Restore</div>
     <div class="amdex-tools-btns"><button type="button" data-backup>⬇ Back up</button><button type="button" data-restore>↻ Restore</button>
     <label class="amdex-tools-check" style="margin:0"><input type="checkbox" id="amdex-mem-saver" ${localStorage.getItem("amdex-mem-saver")==="on"?"checked":""} /> Memory Saver</label></div>
-    <div class="amdex-tools-sec">🔑 Activation</div>
-    <div class="amdex-tools-msg">${localStorage.getItem("amdex-activated")==="yes" ? "✅ AMDEX activated hai." : "Activation pending hai."}</div>
+    <div class="amdex-tools-sec">🔑 Activation Key Generator (Boss)</div>
+    <div class="amdex-tools-row"><label>Time (hours)<input id="amdex-key-hours" type="number" value="24" min="1" /></label>
+    <label style="flex:2">Generated Key<input id="amdex-key-out" readonly placeholder="Key yahan banegi" /></label></div>
+    <div class="amdex-tools-btns"><button type="button" class="primary" data-key-gen>Key Banao</button><button type="button" data-key-copy>Copy</button></div>
+    <div class="amdex-tools-msg" data-key-msg>${localStorage.getItem("amdex-act-expiry") ? "Current key expiry: " + new Date(Number(localStorage.getItem("amdex-act-expiry"))).toLocaleString() : "Boss key: hamesha wali."}</div>
   </div>`;
   document.body.appendChild(ov);
   const msg = ov.querySelector<HTMLElement>("[data-tools-msg]")!;
   ov.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     if (t.closest("[data-tools-close]") || t === ov) { ov.remove(); return; }
+    if (t.closest("[data-key-gen]")) {
+      const hours = Math.max(1, Number((ov.querySelector("#amdex-key-hours") as HTMLInputElement).value) || 24);
+      const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+      const key = "AMDEX-" + hours + "H-" + rand + "-" + amdexKeyCheck(hours, rand);
+      (ov.querySelector("#amdex-key-out") as HTMLInputElement).value = key;
+      (ov.querySelector("[data-key-msg]") as HTMLElement).textContent = "✅ " + hours + " ghante ki key ban gayi. Ek key, ek computer.";
+    }
+    if (t.closest("[data-key-copy]")) {
+      const v = (ov.querySelector("#amdex-key-out") as HTMLInputElement).value;
+      if (v) navigator.clipboard?.writeText(v);
+    }
     if (t.closest("[data-proxy-save]")) {
       const data = { proto: (ov.querySelector("#amdex-proxy-proto") as HTMLSelectElement).value,
         host: (ov.querySelector("#amdex-proxy-host") as HTMLInputElement).value.trim(),
@@ -31536,7 +31550,7 @@ function amdexToolsModal(): void {
     if (t.closest("[data-backup]")) {
       const dump: Record<string,string> = {};
       for (let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k) dump[k]=localStorage.getItem(k)||""; }
-      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.41",data:dump},null,2)],{type:"application/json"});
+      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.42",data:dump},null,2)],{type:"application/json"});
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="amdex-backup.json"; a.click();
       msg.textContent = "✅ Backup download ho gaya.";
     }
@@ -31550,8 +31564,14 @@ function amdexToolsModal(): void {
     localStorage.setItem("amdex-mem-saver", (e.target as HTMLInputElement).checked ? "on" : "off");
   });
 }
+function amdexKeyCheck(hours: number, rand: string): string {
+  let h = 0; const str = hours + "H" + rand + "AMDEX-BOSS-SECRET";
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+  return h.toString(36).toUpperCase().padStart(4, "0").slice(0, 4);
+}
 function amdexActivationGate(): void {
-  if (localStorage.getItem("amdex-activated") === "yes") return;
+  const expiry = Number(localStorage.getItem("amdex-act-expiry") || 0);
+  if (localStorage.getItem("amdex-activated") === "yes" && (!expiry || Date.now() < expiry)) return;
   const ov = document.createElement("div");
   ov.className = "amdex-tools-ov amdex-activation-ov";
   ov.innerHTML = `<div class="amdex-tools-card" style="text-align:center">
@@ -31565,8 +31585,13 @@ function amdexActivationGate(): void {
   document.body.appendChild(ov);
   ov.querySelector("[data-act-go]")?.addEventListener("click", () => {
     const key = (ov.querySelector("#amdex-act-key") as HTMLInputElement).value.trim().toUpperCase();
-    if (key === "AMDEX-BOSS-7861" || /^AMDEX-[A-Z0-9]{4}-[0-9]{4}$/.test(key)) {
-      localStorage.setItem("amdex-activated", "yes"); ov.remove();
+    const m = key.match(/^AMDEX-(\d+)H-([A-Z0-9]{4})-([A-Z0-9]{4})$/);
+    if (key === "AMDEX-BOSS-7861") {
+      localStorage.setItem("amdex-activated", "yes"); localStorage.removeItem("amdex-act-expiry"); ov.remove();
+    } else if (m && amdexKeyCheck(Number(m[1]), m[2]) === m[3]) {
+      localStorage.setItem("amdex-activated", "yes");
+      localStorage.setItem("amdex-act-expiry", String(Date.now() + Number(m[1]) * 3600 * 1000));
+      ov.remove();
     } else {
       (ov.querySelector("[data-act-msg]") as HTMLElement).textContent = "⚠️ Key sahi nahi hai.";
     }
@@ -31801,7 +31826,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.41";
+  const VERSION = "1.9.42";
   // AMDEX: remove the dead local Built-in Brain agent once (it needed a local server Boss does not run).
   if (localStorage.getItem("amdex-brain-cleaned") !== "1") {
     const brainTimer = window.setInterval(() => {
