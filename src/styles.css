@@ -16540,3 +16540,6 @@ img{image-rendering:auto}
 .amdex-activation-ov .amdex-tools-card{width:min(420px,94vw) !important;text-align:center}
 .amdex-activation-ov img{width:72px !important;height:72px !important}
 .amdex-activation-ov input{width:100% !important;box-sizing:border-box}
+.amdex-tools-fab{left:12px !important;bottom:12px !important;padding:8px 14px !important;font-size:13px !important}
+.amdex-council-fab{left:12px !important;bottom:54px !important;padding:8px 14px !important;font-size:13px !important}
+.amdex-tools-ov{z-index:9999 !important}

@@ -31500,6 +31500,7 @@ function amdexInitSpacesButton(): void {
 
 // ===== AMDEX Upgrade Pack (Boss: AR Tool Hub jaisi clean discipline) =====
 function amdexToolsModal(): void {
+  try { amdexHidePanes(); } catch { /* ignore */ }
   document.querySelector(".amdex-tools-ov")?.remove();
   const proxy = JSON.parse(localStorage.getItem("amdex-proxy") || "{}");
   const ov = document.createElement("div");
@@ -31528,7 +31529,7 @@ function amdexToolsModal(): void {
   const msg = ov.querySelector<HTMLElement>("[data-tools-msg]")!;
   ov.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest("[data-tools-close]") || t === ov) { ov.remove(); return; }
+    if (t.closest("[data-tools-close]") || t === ov) { ov.remove(); try { amdexShowPanes(); } catch { /* ignore */ } return; }
     if (t.closest("[data-key-gen]")) {
       const hours = Math.max(1, Number((ov.querySelector("#amdex-key-hours") as HTMLInputElement).value) || 24);
       const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
@@ -31555,7 +31556,7 @@ function amdexToolsModal(): void {
     if (t.closest("[data-backup]")) {
       const dump: Record<string,string> = {};
       for (let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k) dump[k]=localStorage.getItem(k)||""; }
-      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.48",data:dump},null,2)],{type:"application/json"});
+      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.49",data:dump},null,2)],{type:"application/json"});
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="amdex-backup.json"; a.click();
       msg.textContent = "✅ Backup download ho gaya.";
     }
@@ -31614,6 +31615,7 @@ function amdexInitToolsButton(): void {
 
 // ===== AI Council Verdict (Boss surprise) =====
 function amdexCouncilModal(): void {
+  try { amdexHidePanes(); } catch { /* ignore */ }
   document.querySelector(".amdex-council-ov")?.remove();
   const providers = ["ChatGPT", "Muse", "Gemini", "DeepSeek", "Perplexity", "Muse"];
   const ov = document.createElement("div");
@@ -31631,7 +31633,7 @@ function amdexCouncilModal(): void {
   document.body.appendChild(ov);
   ov.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest("[data-council-close]") || t === ov) { ov.remove(); return; }
+    if (t.closest("[data-council-close]") || t === ov) { ov.remove(); try { amdexShowPanes(); } catch { /* ignore */ } return; }
     if (!t.closest("[data-council-run]")) return;
     const answers = Array.from(ov.querySelectorAll<HTMLTextAreaElement>("[data-council-answer]"))
       .map((ta) => ({ name: ta.dataset.councilAnswer || "", text: ta.value.trim() }))
@@ -31878,7 +31880,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.48";
+  const VERSION = "1.9.49";
   // AMDEX: remove the dead local Built-in Brain agent once (it needed a local server Boss does not run).
   if (localStorage.getItem("amdex-brain-cleaned") !== "1") {
     const brainTimer = window.setInterval(() => {
