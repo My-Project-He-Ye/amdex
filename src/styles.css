@@ -16515,3 +16515,24 @@ html[data-theme="dark"] .amdex-home-chip, :root[data-theme="dark"] .amdex-home-c
 *,*::before,*::after{animation-iteration-count:1 !important}
 .stage-orbit-ring,.stage-orbit-core,[class*="orbit"],[class*="loading"] img{animation:none !important;transform:none !important}
 img{image-rendering:auto}
+
+/* ===== 1.9.41 Upgrade Pack — clean discipline, 3D softness ===== */
+.amdex-tools-fab{position:fixed;left:18px;bottom:18px;z-index:95;padding:12px 20px;border:0;border-radius:999px;background:linear-gradient(135deg,#6366f1,#a855f7);color:#fff;font-weight:900;box-shadow:0 14px 34px rgba(139,92,246,.45);cursor:pointer}
+.amdex-tools-ov{position:fixed;inset:0;z-index:200;background:rgba(15,10,40,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+.amdex-tools-card{background:#fffdf9;border-radius:28px;padding:26px;width:min(560px,94vw);max-height:92vh;overflow:auto;box-shadow:0 34px 80px rgba(30,27,75,.35)}
+.amdex-tools-head{display:flex;align-items:center;gap:13px;margin-bottom:8px}
+.amdex-tools-head img{width:46px;height:46px;border-radius:14px}
+.amdex-tools-head b{font-size:20px;color:#1e1b4b;display:block}
+.amdex-tools-head small{color:#94a3b8;font-weight:700}
+.amdex-tools-head button{margin-left:auto;border:0;background:#f1f0ff;width:36px;height:36px;border-radius:12px;cursor:pointer;font-weight:900}
+.amdex-tools-sec{font-size:16px;font-weight:900;color:#1e1b4b;margin:20px 0 10px}
+.amdex-tools-row{display:flex;gap:10px;margin-bottom:10px}
+.amdex-tools-row label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:800;color:#64748b;flex:1}
+.amdex-tools-row input,.amdex-tools-row select{padding:12px;border-radius:13px;border:1px solid #e9e4fb;background:#fff;font-weight:700}
+.amdex-tools-check{display:flex;gap:9px;align-items:center;font-weight:800;color:#475569;margin:8px 0}
+.amdex-tools-btns{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.amdex-tools-btns button{padding:12px 20px;border-radius:14px;border:1px solid #e9e4fb;background:#fbfaff;font-weight:900;cursor:pointer;color:#4338ca}
+.amdex-tools-btns button.primary{background:linear-gradient(135deg,#6366f1,#a855f7);color:#fff;border:0;box-shadow:0 10px 24px rgba(139,92,246,.4)}
+.amdex-tools-msg{color:#64748b;font-weight:700;margin-top:10px;font-size:13px}
+.wx-chat-row{box-shadow:0 4px 16px rgba(99,102,241,.07)}
+.lg-dock-app-tile{box-shadow:0 8px 20px rgba(99,102,241,.22) !important;border-radius:15px !important}

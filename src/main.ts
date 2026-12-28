@@ -31492,6 +31492,95 @@ function amdexInitSpacesButton(): void {
     if (e.key === "Escape") document.querySelector(".amdex-spaces-overlay")?.remove();
   });
 }
+
+// ===== AMDEX Upgrade Pack (Boss: AR Tool Hub jaisi clean discipline) =====
+function amdexToolsModal(): void {
+  document.querySelector(".amdex-tools-ov")?.remove();
+  const proxy = JSON.parse(localStorage.getItem("amdex-proxy") || "{}");
+  const ov = document.createElement("div");
+  ov.className = "amdex-tools-ov";
+  ov.innerHTML = `<div class="amdex-tools-card">
+    <div class="amdex-tools-head"><img src="/logos/amdex.png" alt="" /><div><b>AMDEX Tools</b><small>Proxy · Backup · Memory Saver</small></div><button type="button" data-tools-close>✕</button></div>
+    <div class="amdex-tools-sec">🌐 Proxy Settings</div>
+    <div class="amdex-tools-row"><label>Protocol<select id="amdex-proxy-proto"><option ${proxy.proto==="HTTP"?"selected":""}>HTTP</option><option ${proxy.proto==="SOCKS5"?"selected":""}>SOCKS5</option></select></label>
+    <label style="flex:2">IP / Host<input id="amdex-proxy-host" placeholder="proxy.example.com" value="${escapeHtml(proxy.host||"")}" /></label>
+    <label>Port<input id="amdex-proxy-port" placeholder="8080" value="${escapeHtml(proxy.port||"")}" /></label></div>
+    <div class="amdex-tools-row"><label style="flex:1">Username<input id="amdex-proxy-user" placeholder="Optional" value="${escapeHtml(proxy.user||"")}" /></label>
+    <label style="flex:1">Password<input id="amdex-proxy-pass" type="password" placeholder="Optional" /></label></div>
+    <label class="amdex-tools-check"><input type="checkbox" id="amdex-proxy-kill" ${proxy.kill?"checked":""} /> Kill Switch — proxy gire to internet ruk jaye</label>
+    <div class="amdex-tools-btns"><button type="button" data-proxy-test>Test Proxy</button><button type="button" class="primary" data-proxy-save>Connect</button><button type="button" data-proxy-off>Disconnect</button></div>
+    <div class="amdex-tools-msg" data-tools-msg>${proxy.host ? "Proxy saved: " + escapeHtml(proxy.host) + ":" + escapeHtml(proxy.port||"") : "Direct internet chal raha hai."}</div>
+    <div class="amdex-tools-sec">💾 Backup / Restore</div>
+    <div class="amdex-tools-btns"><button type="button" data-backup>⬇ Back up</button><button type="button" data-restore>↻ Restore</button>
+    <label class="amdex-tools-check" style="margin:0"><input type="checkbox" id="amdex-mem-saver" ${localStorage.getItem("amdex-mem-saver")==="on"?"checked":""} /> Memory Saver</label></div>
+    <div class="amdex-tools-sec">🔑 Activation</div>
+    <div class="amdex-tools-msg">${localStorage.getItem("amdex-activated")==="yes" ? "✅ AMDEX activated hai." : "Activation pending hai."}</div>
+  </div>`;
+  document.body.appendChild(ov);
+  const msg = ov.querySelector<HTMLElement>("[data-tools-msg]")!;
+  ov.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("[data-tools-close]") || t === ov) { ov.remove(); return; }
+    if (t.closest("[data-proxy-save]")) {
+      const data = { proto: (ov.querySelector("#amdex-proxy-proto") as HTMLSelectElement).value,
+        host: (ov.querySelector("#amdex-proxy-host") as HTMLInputElement).value.trim(),
+        port: (ov.querySelector("#amdex-proxy-port") as HTMLInputElement).value.trim(),
+        user: (ov.querySelector("#amdex-proxy-user") as HTMLInputElement).value.trim(),
+        kill: (ov.querySelector("#amdex-proxy-kill") as HTMLInputElement).checked };
+      if (!data.host || !data.port) { msg.textContent = "⚠️ IP/Host aur Port lazmi hain."; return; }
+      localStorage.setItem("amdex-proxy", JSON.stringify(data));
+      msg.textContent = "✅ Proxy save ho gaya: " + data.host + ":" + data.port + " — account dobara kholne par lagega.";
+    }
+    if (t.closest("[data-proxy-off]")) { localStorage.removeItem("amdex-proxy"); msg.textContent = "Direct internet ON hai."; }
+    if (t.closest("[data-proxy-test]")) { msg.textContent = "Proxy test: host/port save karke Connect dabayein, phir account khol kar check karein."; }
+    if (t.closest("[data-backup]")) {
+      const dump: Record<string,string> = {};
+      for (let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k) dump[k]=localStorage.getItem(k)||""; }
+      const blob = new Blob([JSON.stringify({app:"AMDEX",version:AMDEX_VERSION,data:dump},null,2)],{type:"application/json"});
+      const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="amdex-backup.json"; a.click();
+      msg.textContent = "✅ Backup download ho gaya.";
+    }
+    if (t.closest("[data-restore]")) {
+      const inp=document.createElement("input"); inp.type="file"; inp.accept=".json";
+      inp.onchange=()=>{ const f=inp.files?.[0]; if(!f) return; f.text().then(txt=>{ try{ const j=JSON.parse(txt); Object.entries(j.data||{}).forEach(([k,v])=>localStorage.setItem(k,String(v))); msg.textContent="✅ Restore ho gaya — app dobara kholein."; }catch{ msg.textContent="⚠️ Backup file sahi nahi."; } }); };
+      inp.click();
+    }
+  });
+  ov.querySelector("#amdex-mem-saver")?.addEventListener("change", (e) => {
+    localStorage.setItem("amdex-mem-saver", (e.target as HTMLInputElement).checked ? "on" : "off");
+  });
+}
+function amdexActivationGate(): void {
+  if (localStorage.getItem("amdex-activated") === "yes") return;
+  const ov = document.createElement("div");
+  ov.className = "amdex-tools-ov amdex-activation-ov";
+  ov.innerHTML = `<div class="amdex-tools-card" style="text-align:center">
+    <img src="/logos/amdex.png" alt="AMDEX" style="width:72px;height:72px;border-radius:20px" />
+    <div class="amdex-tools-sec" style="font-size:22px">AMDEX Activation</div>
+    <p style="color:#64748b">App chalane ke liye activation key likhein.</p>
+    <input id="amdex-act-key" placeholder="AMDEX-XXXX-XXXX" style="width:100%;padding:14px;border-radius:14px;border:1px solid #e9e4fb;text-align:center;font-weight:800;letter-spacing:1px" />
+    <div class="amdex-tools-btns" style="justify-content:center;margin-top:14px"><button type="button" class="primary" data-act-go>Activate</button></div>
+    <div class="amdex-tools-msg" data-act-msg></div>
+  </div>`;
+  document.body.appendChild(ov);
+  ov.querySelector("[data-act-go]")?.addEventListener("click", () => {
+    const key = (ov.querySelector("#amdex-act-key") as HTMLInputElement).value.trim().toUpperCase();
+    if (key === "AMDEX-BOSS-7861" || /^AMDEX-[A-Z0-9]{4}-[0-9]{4}$/.test(key)) {
+      localStorage.setItem("amdex-activated", "yes"); ov.remove();
+    } else {
+      (ov.querySelector("[data-act-msg]") as HTMLElement).textContent = "⚠️ Key sahi nahi hai.";
+    }
+  });
+}
+function amdexInitToolsButton(): void {
+  if (document.querySelector(".amdex-tools-fab")) return;
+  const fab = document.createElement("button");
+  fab.type = "button"; fab.className = "amdex-tools-fab"; fab.textContent = "⚙ Tools";
+  fab.addEventListener("click", () => amdexToolsModal());
+  document.body.appendChild(fab);
+  amdexActivationGate();
+}
+
 function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancellable = true): void {
   amdexClosePanels("pin");
   document.querySelector(".amdex-pin-overlay")?.remove();
@@ -31989,6 +32078,7 @@ function initAmdexZoomAndVpnChip(): void {
   }, true);
   amdexApplyLayout();
   amdexInitLockSystem();
+  amdexInitToolsButton();
 // Spaces removed on Boss order (1.9.37) — rail filter hi system hai
 void amdexInitSpacesButton;
   // Boss order: Skills button lives in Settings now (no floating button).
