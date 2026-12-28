@@ -16543,3 +16543,5 @@ img{image-rendering:auto}
 .amdex-tools-fab{left:12px !important;bottom:12px !important;padding:8px 14px !important;font-size:13px !important}
 .amdex-council-fab{left:12px !important;bottom:54px !important;padding:8px 14px !important;font-size:13px !important}
 .amdex-tools-ov{z-index:9999 !important}
+.amdex-activation-ov{background:linear-gradient(160deg,#fffdf9,#eef2ff 55%,#fdf2f8) !important;z-index:99999 !important}
+.amdex-activation-ov .amdex-tools-card{box-shadow:0 30px 70px rgba(99,102,241,.25)}

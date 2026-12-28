@@ -31556,7 +31556,7 @@ function amdexToolsModal(): void {
     if (t.closest("[data-backup]")) {
       const dump: Record<string,string> = {};
       for (let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k) dump[k]=localStorage.getItem(k)||""; }
-      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.49",data:dump},null,2)],{type:"application/json"});
+      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.50",data:dump},null,2)],{type:"application/json"});
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="amdex-backup.json"; a.click();
       msg.textContent = "✅ Backup download ho gaya.";
     }
@@ -31576,6 +31576,7 @@ function amdexKeyCheck(hours: number, rand: string): string {
   return h.toString(36).toUpperCase().padStart(4, "0").slice(0, 4);
 }
 function amdexActivationGate(): void {
+  try { amdexHidePanes(); } catch { /* ignore */ }
   const expiry = Number(localStorage.getItem("amdex-act-expiry") || 0);
   if (localStorage.getItem("amdex-activated") === "yes" && (!expiry || Date.now() < expiry)) return;
   const ov = document.createElement("div");
@@ -31593,7 +31594,7 @@ function amdexActivationGate(): void {
     const key = (ov.querySelector("#amdex-act-key") as HTMLInputElement).value.trim().toUpperCase();
     const m = key.match(/^AMDEX-(\d+)H-([A-Z0-9]{4})-([A-Z0-9]{4})$/);
     if (key === "AMDEX-BOSS-7861") {
-      localStorage.setItem("amdex-activated", "yes"); localStorage.removeItem("amdex-act-expiry"); ov.remove();
+      localStorage.setItem("amdex-activated", "yes"); localStorage.removeItem("amdex-act-expiry"); ov.remove(); try { amdexShowPanes(); } catch { /* ignore */ }
     } else if (m && amdexKeyCheck(Number(m[1]), m[2]) === m[3]) {
       localStorage.setItem("amdex-activated", "yes");
       localStorage.setItem("amdex-act-expiry", String(Date.now() + Number(m[1]) * 3600 * 1000));
@@ -31880,7 +31881,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.49";
+  const VERSION = "1.9.50";
   // AMDEX: remove the dead local Built-in Brain agent once (it needed a local server Boss does not run).
   if (localStorage.getItem("amdex-brain-cleaned") !== "1") {
     const brainTimer = window.setInterval(() => {
