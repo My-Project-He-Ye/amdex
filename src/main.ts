@@ -31545,7 +31545,7 @@ function amdexToolsModal(): void {
     if (t.closest("[data-backup]")) {
       const dump: Record<string,string> = {};
       for (let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k) dump[k]=localStorage.getItem(k)||""; }
-      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.45",data:dump},null,2)],{type:"application/json"});
+      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.46",data:dump},null,2)],{type:"application/json"});
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="amdex-backup.json"; a.click();
       msg.textContent = "✅ Backup download ho gaya.";
     }
@@ -31570,10 +31570,10 @@ function amdexActivationGate(): void {
   const ov = document.createElement("div");
   ov.className = "amdex-tools-ov amdex-activation-ov";
   ov.innerHTML = `<div class="amdex-tools-card" style="text-align:center">
-    <img src="/logos/amdex.png" alt="AMDEX" style="width:72px;height:72px;border-radius:20px" />
+    <img src="/logos/amdex.png" alt="AMDEX" style="width:72px !important;height:72px !important;max-width:72px;border-radius:20px;display:block;margin:0 auto" />
     <div class="amdex-tools-sec" style="font-size:22px">AMDEX Activation</div>
     <p style="color:#64748b">App chalane ke liye activation key likhein.</p>
-    <input id="amdex-act-key" placeholder="AMDEX-XXXX-XXXX" style="width:100%;padding:14px;border-radius:14px;border:1px solid #e9e4fb;text-align:center;font-weight:800;letter-spacing:1px" />
+    <input id="amdex-act-key" placeholder="AMDEX-XXXX-XXXX" style="width:100% !important;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid #e9e4fb;text-align:center;font-weight:800;letter-spacing:1px;font-size:16px" />
     <div class="amdex-tools-btns" style="justify-content:center;margin-top:14px"><button type="button" class="primary" data-act-go>Activate</button></div>
     <div class="amdex-tools-msg" data-act-msg></div>
   </div>`;
@@ -31868,7 +31868,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.45";
+  const VERSION = "1.9.46";
   // AMDEX: remove the dead local Built-in Brain agent once (it needed a local server Boss does not run).
   if (localStorage.getItem("amdex-brain-cleaned") !== "1") {
     const brainTimer = window.setInterval(() => {

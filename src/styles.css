@@ -16537,3 +16537,6 @@ img{image-rendering:auto}
 .wx-chat-row{box-shadow:0 4px 16px rgba(99,102,241,.07)}
 .lg-dock-app-tile{box-shadow:0 8px 20px rgba(99,102,241,.22) !important;border-radius:15px !important}
 .amdex-council-fab{position:fixed;left:18px;bottom:74px;z-index:95;padding:12px 20px;border:0;border-radius:999px;background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;font-weight:900;box-shadow:0 14px 34px rgba(249,115,22,.45);cursor:pointer}
+.amdex-activation-ov .amdex-tools-card{width:min(420px,94vw) !important;text-align:center}
+.amdex-activation-ov img{width:72px !important;height:72px !important}
+.amdex-activation-ov input{width:100% !important;box-sizing:border-box}
