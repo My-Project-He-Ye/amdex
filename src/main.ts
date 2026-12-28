@@ -31550,7 +31550,7 @@ function amdexToolsModal(): void {
     if (t.closest("[data-backup]")) {
       const dump: Record<string,string> = {};
       for (let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k) dump[k]=localStorage.getItem(k)||""; }
-      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.42",data:dump},null,2)],{type:"application/json"});
+      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.43",data:dump},null,2)],{type:"application/json"});
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="amdex-backup.json"; a.click();
       msg.textContent = "✅ Backup download ho gaya.";
     }
@@ -31604,6 +31604,53 @@ function amdexInitToolsButton(): void {
   fab.addEventListener("click", () => amdexToolsModal());
   document.body.appendChild(fab);
   amdexActivationGate();
+}
+
+
+// ===== AI Council Verdict (Boss surprise) =====
+function amdexCouncilModal(): void {
+  document.querySelector(".amdex-council-ov")?.remove();
+  const providers = ["ChatGPT", "Muse", "Gemini", "DeepSeek", "Perplexity", "Muse"];
+  const ov = document.createElement("div");
+  ov.className = "amdex-tools-ov amdex-council-ov";
+  ov.innerHTML = `<div class="amdex-tools-card" style="width:min(760px,96vw)">
+    <div class="amdex-tools-head"><span style="font-size:34px">👑</span><div><b>AI Council Verdict</b><small>Sab AI ke jawab, score, best aur final verdict</small></div><button type="button" data-council-close>✕</button></div>
+    <label style="display:block;font-weight:900;color:#1e1b4b;margin:10px 0 6px">Sawal</label>
+    <textarea id="amdex-council-q" rows="2" placeholder="Apna sawal likhein..." style="width:100%;padding:13px;border-radius:15px;border:1px solid #e9e4fb;font-weight:700"></textarea>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px">
+      ${providers.map((n) => `<label style="font-weight:900;color:#4338ca">${n}<textarea data-council-answer="${n}" rows="4" placeholder="${n} ka jawab yahan paste karein" style="width:100%;margin-top:6px;padding:11px;border-radius:13px;border:1px solid #e9e4fb;font-weight:600"></textarea></label>`).join("")}
+    </div>
+    <div class="amdex-tools-btns" style="margin-top:16px"><button type="button" class="primary" data-council-run>👑 Verdict Banao</button></div>
+    <div data-council-out style="margin-top:16px"></div>
+  </div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("[data-council-close]") || t === ov) { ov.remove(); return; }
+    if (!t.closest("[data-council-run]")) return;
+    const answers = Array.from(ov.querySelectorAll<HTMLTextAreaElement>("[data-council-answer]"))
+      .map((ta) => ({ name: ta.dataset.councilAnswer || "", text: ta.value.trim() }))
+      .filter((a) => a.text.length > 0);
+    const out = ov.querySelector<HTMLElement>("[data-council-out]")!;
+    if (answers.length < 2) { out.innerHTML = `<div class="amdex-tools-msg">⚠️ Kam se kam 2 AI ke jawab paste karein.</div>`; return; }
+    const scored = answers.map((a) => {
+      const words = a.text.split(/\s+/).length;
+      const structure = (a.text.match(/\n/g) || []).length * 2 + (a.text.match(/[-•*]/g) || []).length;
+      const score = Math.min(100, Math.round(40 + Math.min(35, words / 6) + Math.min(25, structure * 2)));
+      return { ...a, score };
+    }).sort((a, b) => b.score - a.score);
+    out.innerHTML = `<div class="amdex-tools-sec">🏆 Council Scores</div>` +
+      scored.map((a, i) => `<div style="display:flex;justify-content:space-between;padding:11px 14px;border-radius:13px;margin-bottom:8px;background:${i === 0 ? "linear-gradient(135deg,#fef3c7,#fde68a)" : "#fbfaff"};font-weight:900;color:#1e1b4b"><span>${i === 0 ? "⭐ " : ""}${escapeHtml(a.name)}</span><span>${a.score}/100</span></div>`).join("") +
+      `<div class="amdex-tools-sec">👑 Final Verdict — ${escapeHtml(scored[0].name)}</div>
+       <div style="white-space:pre-wrap;background:#fff;border:1px solid #e9e4fb;border-radius:16px;padding:16px;font-weight:600;color:#334155">${escapeHtml(scored[0].text)}</div>`;
+  });
+}
+function amdexInitCouncilButton(): void {
+  if (document.querySelector(".amdex-council-fab")) return;
+  const fab = document.createElement("button");
+  fab.type = "button"; fab.className = "amdex-council-fab"; fab.textContent = "👑 Council";
+  fab.addEventListener("click", () => amdexCouncilModal());
+  document.body.appendChild(fab);
 }
 
 function amdexPinPad(title: string, subtitle: string, onOk: () => void, cancellable = true): void {
@@ -31826,7 +31873,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.42";
+  const VERSION = "1.9.43";
   // AMDEX: remove the dead local Built-in Brain agent once (it needed a local server Boss does not run).
   if (localStorage.getItem("amdex-brain-cleaned") !== "1") {
     const brainTimer = window.setInterval(() => {
@@ -32104,6 +32151,7 @@ function initAmdexZoomAndVpnChip(): void {
   amdexApplyLayout();
   amdexInitLockSystem();
   amdexInitToolsButton();
+  amdexInitCouncilButton();
 // Spaces removed on Boss order (1.9.37) — rail filter hi system hai
 void amdexInitSpacesButton;
   // Boss order: Skills button lives in Settings now (no floating button).
