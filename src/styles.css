@@ -16571,3 +16571,5 @@ body{font-family:"Segoe UI",system-ui,sans-serif !important;letter-spacing:.1px}
 button{border-radius:12px}
 input,textarea,select{border-radius:12px !important}
 .amdex-tools-card{font-family:"Segoe UI",system-ui,sans-serif}
+#group-knowledge-btn,#group-consensus-btn,#group-fusion-btn,#group-tournament-btn,#group-mission-btn,#group-alchemist-btn,#group-clip-btn,#group-briefing-btn,#group-surprise-btn,#group-schedule-btn,#group-xexam-btn,#group-verify-btn,#group-board-btn,#group-notes-btn,#group-auto-btn,#group-fork-btn,#group-negotiate-btn,#group-docintel-btn,#group-workflow-btn{display:none !important}
+.wx-hdr-btn{font-weight:800 !important}
