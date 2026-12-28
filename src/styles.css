@@ -16563,3 +16563,4 @@ img{image-rendering:auto}
 .amdex-tools-btns button.primary{background:linear-gradient(135deg,#6366f1,#d946ef) !important;color:#fff !important}
 .amdex-activation-ov{background:linear-gradient(150deg,#312e81,#7c3aed 55%,#db2777) !important}
 #amdex-vpn-chip{display:none !important}
+.amdex-greet,.amdex-greeting{display:none !important}
