@@ -16585,3 +16585,4 @@ input::placeholder,textarea::placeholder{opacity:.85}
  .amdex-tools-card textarea,.amdex-tools-card input{background:#2a2640 !important;color:#fff !important;border-color:#4c1d95 !important}
  .wx-hdr-btn{background:#2a2640 !important;color:#e9d5ff !important;border-color:#4c1d95 !important}
 }
+.amdex-tools-fab{z-index:50 !important}
