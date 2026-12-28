@@ -8995,10 +8995,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     const settingsTabs: Array<{ id: SettingsTab; label: string }> = [
       { id: "general", label: t("常规") },
       { id: "appearance", label: t("外观") },
-      { id: "automation", label: t("智能与保活") },
-      { id: "notifications", label: t("消息提醒") },
-      ...(!isMobile ? [{ id: "integrations" as const, label: t("扩展与通道") }] : []),
-      { id: "network" as const, label: t("网络与诊断") },
       { id: "vpn" as const, label: "🛡️ VPN & IP" },
     ];
     const requestedTab = modal.tab;
@@ -31550,7 +31546,7 @@ function amdexToolsModal(): void {
     if (t.closest("[data-backup]")) {
       const dump: Record<string,string> = {};
       for (let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k) dump[k]=localStorage.getItem(k)||""; }
-      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.43",data:dump},null,2)],{type:"application/json"});
+      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.44",data:dump},null,2)],{type:"application/json"});
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="amdex-backup.json"; a.click();
       msg.textContent = "✅ Backup download ho gaya.";
     }
@@ -31873,7 +31869,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.43";
+  const VERSION = "1.9.44";
   // AMDEX: remove the dead local Built-in Brain agent once (it needed a local server Boss does not run).
   if (localStorage.getItem("amdex-brain-cleaned") !== "1") {
     const brainTimer = window.setInterval(() => {
