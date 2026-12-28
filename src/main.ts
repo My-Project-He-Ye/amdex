@@ -9161,6 +9161,14 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <span class="setting-label">🌙 Night Shift (roz raat ko AI khud briefing banaye)</span>
           <input id="modal-amdex-nightshift" type="checkbox" ${localStorage.getItem("amdex-nightshift") === "on" ? "checked" : ""} />
         </label>
+        <label class="setting-row" for="modal-amdex-guard-autolock">
+          <span class="setting-label">🔒 Auto-Lock Guard (app chhupte hi PIN lock)</span>
+          <input id="modal-amdex-guard-autolock" type="checkbox" ${localStorage.getItem("amdex-guard-autolock") === "on" ? "checked" : ""} />
+        </label>
+        <label class="setting-row" for="modal-amdex-guard-session">
+          <span class="setting-label">👁️ Session Watch (login expire ho to foran bataaye)</span>
+          <input id="modal-amdex-guard-session" type="checkbox" ${localStorage.getItem("amdex-guard-session") !== "off" ? "checked" : ""} />
+        </label>
         <label class="setting-row" for="modal-amdex-nightshift-hour">
           <span class="setting-label">Night Shift time (hour, 0-23)</span>
           <input id="modal-amdex-nightshift-hour" class="modal-input setting-select" type="number" min="0" max="23" value="${escapeHtml(localStorage.getItem("amdex-nightshift-hour") ?? "2")}" />
