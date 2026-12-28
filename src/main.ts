@@ -31514,6 +31514,12 @@ function amdexToolsModal(): void {
     <div class="amdex-tools-head"><img src="/logos/amdex.png" alt="" /><div><b>AMDEX Tools</b><small>Proxy · Backup · Memory Saver</small></div><button type="button" data-tools-close>✕</button></div>
     <div class="amdex-tools-btns"><button type="button" class="primary" data-open-council>👑 AI Council Verdict</button></div>
     <div class="amdex-tools-sec">🌐 Proxy Settings</div>
+    <div class="amdex-tools-btns">
+      <button type="button" data-proxy-preset="socks5://127.0.0.1:40000">🇺🇸 WARP (Muft)</button>
+      <button type="button" data-proxy-preset="socks5://127.0.0.1:9050">🧅 Tor (Muft)</button>
+      <button type="button" data-proxy-preset="">❌ Proxy Band</button>
+    </div>
+    <p style="color:#475569;font-weight:700">WARP: 1.1.1.1 app install karein. Tor: Tor Browser chalayein. Phir button dabayein, IP badal jayegi.</p>
     <div class="amdex-tools-row"><label>Protocol<select id="amdex-proxy-proto"><option ${proxy.proto==="HTTP"?"selected":""}>HTTP</option><option ${proxy.proto==="SOCKS5"?"selected":""}>SOCKS5</option></select></label>
     <label style="flex:2">IP / Host<input id="amdex-proxy-host" placeholder="proxy.example.com" value="${escapeHtml(proxy.host||"")}" /></label>
     <label>Port<input id="amdex-proxy-port" placeholder="8080" value="${escapeHtml(proxy.port||"")}" /></label></div>
@@ -31548,6 +31554,8 @@ function amdexToolsModal(): void {
       const v = (ov.querySelector("#amdex-key-out") as HTMLInputElement).value;
       if (v) navigator.clipboard?.writeText(v);
     }
+    const preset = t.closest("[data-proxy-preset]") as HTMLElement | null;
+    if (preset) { const v = preset.dataset.proxyPreset || ""; const inp = ov.querySelector("#amdex-proxy-input") as HTMLInputElement | null; if (inp) inp.value = v; localStorage.setItem("amdex-proxy", v); return; }
     if (t.closest("[data-proxy-save]")) {
       const data = { proto: (ov.querySelector("#amdex-proxy-proto") as HTMLSelectElement).value,
         host: (ov.querySelector("#amdex-proxy-host") as HTMLInputElement).value.trim(),
