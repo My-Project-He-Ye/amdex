@@ -2532,6 +2532,7 @@ let snapshotEventSeq = 0;
 
 let snapshot: ManagerSnapshot | null = null;
 function isSnapshotNewerOrEqual(nextSnap: ManagerSnapshot): boolean {
+  if (!nextSnap) return false;
   return !(
     snapshot &&
     typeof snapshot.stateVersion === "number" &&
@@ -9093,10 +9094,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         </div>
         <div class="appearance-section amdex-set-sec">
           <div class="appearance-row-head"><div><div class="appearance-title">🧩 AMDEX Tools</div><div class="appearance-sub">Skills, updates aur roz ke kaam</div></div></div>
-<div class="setting-row">
-          <span class="setting-label">🧩 Skills & Plugins — ready skills, plugins aur Yaad</span>
-          <button id="modal-amdex-skills" type="button" class="btn">🧩 Kholein</button>
-        </div>
         <div class="setting-row">
           <span class="setting-label">🆕 What's New — is version mein kya naya hai</span>
           <button id="modal-amdex-whatsnew" type="button" class="btn">🆕 Dekhein</button>
