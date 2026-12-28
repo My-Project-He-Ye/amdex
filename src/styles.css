@@ -16550,3 +16550,9 @@ img{image-rendering:auto}
 .amdex-activation-ov .amdex-tools-sec{color:#1e1b4b !important}
 .amdex-activation-ov input{background:#f8fafc !important;color:#1e1b4b !important;border:2px solid #c7d2fe !important}
 .amdex-activation-ov input::placeholder{color:#64748b !important}
+.amdex-tools-card{background:#ffffff !important;color:#1e1b4b !important}
+.amdex-tools-card label{color:#4338ca !important}
+.amdex-tools-card textarea,.amdex-tools-card input,.amdex-tools-card select{background:#f8fafc !important;color:#1e1b4b !important;border:1.5px solid #c7d2fe !important;width:100% !important;box-sizing:border-box}
+.amdex-tools-card textarea::placeholder,.amdex-tools-card input::placeholder{color:#64748b !important}
+.amdex-tools-head b{color:#1e1b4b !important}
+.amdex-tools-head small{color:#475569 !important}
