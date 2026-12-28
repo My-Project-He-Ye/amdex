@@ -31556,7 +31556,7 @@ function amdexToolsModal(): void {
     if (t.closest("[data-backup]")) {
       const dump: Record<string,string> = {};
       for (let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k) dump[k]=localStorage.getItem(k)||""; }
-      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.50",data:dump},null,2)],{type:"application/json"});
+      const blob = new Blob([JSON.stringify({app:"AMDEX",version:"1.9.51",data:dump},null,2)],{type:"application/json"});
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="amdex-backup.json"; a.click();
       msg.textContent = "✅ Backup download ho gaya.";
     }
@@ -31584,7 +31584,7 @@ function amdexActivationGate(): void {
   ov.innerHTML = `<div class="amdex-tools-card" style="text-align:center">
     <img src="/logos/amdex.png" alt="AMDEX" style="width:72px !important;height:72px !important;max-width:72px;border-radius:20px;display:block;margin:0 auto" />
     <div class="amdex-tools-sec" style="font-size:22px">AMDEX Activation</div>
-    <p style="color:#64748b">App chalane ke liye activation key likhein.</p>
+    <p style="color:#334155;font-weight:800">App chalane ke liye activation key likhein.</p>
     <input id="amdex-act-key" placeholder="AMDEX-XXXX-XXXX" style="width:100% !important;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid #e9e4fb;text-align:center;font-weight:800;letter-spacing:1px;font-size:16px" />
     <div class="amdex-tools-btns" style="justify-content:center;margin-top:14px"><button type="button" class="primary" data-act-go>Activate</button></div>
     <div class="amdex-tools-msg" data-act-msg></div>
@@ -31881,7 +31881,7 @@ function amdexWhatsNew(): void {
       rerenderPreservingScroll();
     }
   } catch { /* ignore */ }
-  const VERSION = "1.9.50";
+  const VERSION = "1.9.51";
   // AMDEX: remove the dead local Built-in Brain agent once (it needed a local server Boss does not run).
   if (localStorage.getItem("amdex-brain-cleaned") !== "1") {
     const brainTimer = window.setInterval(() => {

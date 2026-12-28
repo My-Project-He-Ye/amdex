@@ -16545,3 +16545,8 @@ img{image-rendering:auto}
 .amdex-tools-ov{z-index:9999 !important}
 .amdex-activation-ov{background:linear-gradient(160deg,#fffdf9,#eef2ff 55%,#fdf2f8) !important;z-index:99999 !important}
 .amdex-activation-ov .amdex-tools-card{box-shadow:0 30px 70px rgba(99,102,241,.25)}
+.amdex-activation-ov{background:#eef2ff !important}
+.amdex-activation-ov .amdex-tools-card{background:#ffffff !important;color:#1e1b4b !important}
+.amdex-activation-ov .amdex-tools-sec{color:#1e1b4b !important}
+.amdex-activation-ov input{background:#f8fafc !important;color:#1e1b4b !important;border:2px solid #c7d2fe !important}
+.amdex-activation-ov input::placeholder{color:#64748b !important}
