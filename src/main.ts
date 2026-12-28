@@ -6997,7 +6997,7 @@ function effectiveSwitchingKey(state: ManagerSnapshot): AccountKey | null {
   if (!key) { amdexSwitchingSince = 0; return null; }
   if (!amdexSwitchingSince) amdexSwitchingSince = Date.now();
   // Boss: account add/open par loading atki rehti hai — 6 second baad zabardasti kholo.
-  if (Date.now() - amdexSwitchingSince > 6000) {
+  if (Date.now() - amdexSwitchingSince > 3000) {
     amdexSwitchingSince = 0;
     try { (window as any).__amdexForceShowPanes?.(); } catch { /* ignore */ }
     return null;
