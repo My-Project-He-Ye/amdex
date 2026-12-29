@@ -16593,3 +16593,4 @@ body{background:linear-gradient(160deg,#fffdf9,#eef2ff 60%,#fdf2f8) !important}
 .amdex-built-badge,.amdex-credit{position:static !important}
 .amdex-tools-fab{bottom:76px !important;right:16px !important;z-index:40 !important}
 *{transition:none !important;animation:none !important}
+.amdex-tools-fab{width:auto !important;max-width:140px !important;left:auto !important}
