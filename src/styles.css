@@ -16586,11 +16586,3 @@ input::placeholder,textarea::placeholder{opacity:.85}
  .wx-hdr-btn{background:#2a2640 !important;color:#e9d5ff !important;border-color:#4c1d95 !important}
 }
 .amdex-tools-fab{z-index:50 !important}
-/* === AMDEX NEW LOOK 1.9.53 === */
-body{background:linear-gradient(160deg,#fffdf9,#eef2ff 60%,#fdf2f8) !important}
-.wx-chat-row{min-height:76px !important;padding:14px !important;border-radius:20px !important;margin:8px !important;background:rgba(255,255,255,.92) !important;box-shadow:0 8px 24px rgba(99,102,241,.12)}
-.wx-chat-name{white-space:normal !important;overflow:visible !important;text-overflow:clip !important;font-size:16px !important;font-weight:900 !important;color:#1e1b4b !important}
-.amdex-built-badge,.amdex-credit{position:static !important}
-.amdex-tools-fab{bottom:76px !important;right:16px !important;z-index:40 !important}
-*{transition:none !important;animation:none !important}
-.amdex-tools-fab{width:auto !important;max-width:140px !important;left:auto !important}
